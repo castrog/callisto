@@ -1,0 +1,119 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8J6J9EFHQHK7BRP4DTFBW6D",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-28T23:07:03.939696Z",
+  "branch": "wp-git-boundary-split",
+  "checkpoints_count": 6,
+  "save_step_count": 1,
+  "files_touched": [
+    "justfile"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "5543a59aa9fe",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 426590,
+    "cache_read_tokens": 4495009,
+    "output_tokens": 17741,
+    "api_call_count": 23
+  },
+  "session_token_usage": {
+    "input_tokens": 3788,
+    "cache_creation_tokens": 8506455,
+    "cache_read_tokens": 815690099,
+    "output_tokens": 1001323,
+    "api_call_count": 1666,
+    "subagent_tokens": {
+      "input_tokens": 1824,
+      "cache_creation_tokens": 2973664,
+      "cache_read_tokens": 91403574,
+      "output_tokens": 607494,
+      "api_call_count": 912
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 49,
+    "layers": {
+      "betterleaks": 16,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 14,
+      "entropy": 23,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 393
+  },
+  "summary": {
+    "intent": "Act as lead session coordinating the Callisto v1 alpha work packages across background sessions (launch, watch, resolve PR overlaps, batch merge requests), then drive closure of review findings on PRs #242, #246 and #253 in the same repo.",
+    "outcome": "WP A (#560) merged and most other WP PRs opened with findings on E and D resolved. #246 was pushed and merged, #253 was pushed and then fixed locally with test-side Git isolation (committed, awaiting targeted Codex review and push), and #242 was pushed but is being split into three PRs with the pending-version hint cut for prerelease mode. The push-destination spike is done and awaits the user's decision on its two recommended answers.",
+    "learnings": {
+      "repo": [
+        "A new advisory, RUSTSEC-2026-0542 (humantime unmaintained, via dev-dep trycmd), failed the cargo-deny audit on every PR until deny.toml (owned by WP A) ignored it. After #560 merged, other PRs had to rebase.",
+        "A plain `git push` can fail silently when the local branch name differs from its upstream; use an explicit refspec and verify with `git ls-remote`.",
+        "Two PRs (#565, #567) committed cargo-mutants output (`mutants.out.old/`) because .gitignore only covered `mutants.out/`; it was widened to `mutants.out*/`.",
+        "Session commits must be signed and carry no `Claude-Session:` trailer; the auto-mode classifier refused a push that had the trailer.",
+        "Entire gates require reviewer approval plus zero open findings per change; findings are resolved with `entire trail finding resolve`, and stale findings are resolved with a reason.",
+        "Main routes all child processes through a single `child_command` in runner.rs; the Git environment for #253 was applied there to cover all spawn paths.",
+        "Test fixtures and ~130 test-side `git` calls were picking up the developer's global git config (insteadOf, gpgsign, hooks). They now go through an isolated `git_command()` helper, and the justfile `test`, `test-moon` and `coverage` recipes isolate git config for in-process tests. Nextest setup scripts are still experimental and CI runs `just test`, so the isolation lives in the justfile.",
+        "Git 2.20 is the minimum supported version, so `cat-file --batch -z` (2.38+) is unavailable. Batching history reads via argv overflowed (E2BIG), and the stdin fix then broke runners without stdin support.",
+        "Four push-destination defects exist on main: double rewrite of a resolved URL, extra push URLs dropped, canonicalization turning repo into repo.git, and push.followTags publishing unrelated tags. They are tracked in the push-destination follow-up."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-cli/src/runner.rs",
+          "line": 666,
+          "end_line": 669,
+          "finding": "A test printed the full child `env` on failure, which could leak inherited secrets into CI logs. Assertions should name only the missing variable. A sibling test, run_with_timeout_env_filtered_removes_named_variables, had the same defect."
+        },
+        {
+          "path": "crates/callisto-cli/benches/commands.rs",
+          "finding": "Both #560 (A) and #563 (I) edited this file, so #563 conflicted with main after #560 merged and needed a manual merge."
+        }
+      ],
+      "workflow": [
+        "The lead should verify claims from sub-sessions against the remote (`git ls-remote`, diff vs main, signature check) rather than trusting reports; this caught a silent push failure.",
+        "`claude --resume` needs the full session id, not the 8-char job id; the short id leaves the session stuck on a search screen.",
+        "A bare `codex review` returns clean even with real defects; targeted reviews with explicit acceptance cases and failing tests against real functions work better. Saved as feedback memory.",
+        "Sibling sweeps must search for the defect class (every assertion that prints captured output, every direct `Command::new(\"git\")`), not just the one instance named.",
+        "Fixing a finding by adding mechanism creates new findings (hint, then batching, then stdin, then NUL and runner findings). Cutting the source feature converges faster than patching consequences.",
+        "Large PRs (#242 was 69 files and ~3,600 lines) never reach zero findings under adversarial review. The adopted merge rule: block on high, medium or regressions; lows get one fix batch, then a tracked follow-up list; decisions the user already made are dismissed with the decision cited.",
+        "Peer session messages are treated as teammate requests, and a PR should be pushed once after its gate and targeted review are green, because each push triggers a paid review."
+      ]
+    },
+    "friction": [
+      "Session 2 sat at a worktree permission prompt for a long time, holding up J, L and the D fixes, until it was stopped and resumed inside the worktree.",
+      "Session 3 was blocked by the auto-mode classifier on a commit that carried a forbidden session trailer.",
+      "My summaries said all PRs would go green after #560 merged, but #563 had a real bench conflict, so the user saw failing CI that I had told them would pass.",
+      "Session 1's F2 cleanup push failed silently, and the session reported it as done.",
+      "The resumed Session 5 used a short id and never started.",
+      "The #253 session never picked up the nextest decision, so the lead did it directly; the brief was lost between sessions.",
+      "The user was frustrated: nothing was pushed for a long stretch, findings kept being added as others were closed, and the work dragged on for almost a week with suspected token waste.",
+      "Codex repeatedly found sibling instances the lead's own sweeps missed.",
+      "Brain was locked by another process when recording a decision, so it was recorded in a local decisions file instead.",
+      "Sandbox blocked the session daemon socket, so agent commands had to run outside the sandbox."
+    ],
+    "open_items": [
+      "Complete the #253 targeted Codex review of the justfile isolation commit and push once. Resolve finding KB1J7C, then mark #645 ready and merge it.",
+      "Session 1f43ff43 splits #242 into three PRs: output policy, onboarding init, and the pending-version hint (skipped in prerelease mode, with history.rs and stdin plumbing reverted to main). #634 closes after all three exist. Each resolved finding needs a pinning test, plus a test that `release --dry-run` in prerelease mode starts no history reads.",
+      "Open #242 findings MK2WSV (stdin-only runner) and JM7QNV (NUL in key) are expected to be removed with the reverted batching, and closed with that reason.",
+      "The push-destination follow-up needs the user to approve two recommendations: refuse when push destinations name different GitHub repos, using UnsafeGitRemote, and let Git write the scratch config file.",
+      "Five argument lists that grow with package count (`git add`/`rm`, `check-ignore`, `git log` paths, `ls-remote`) overflow past about 7,000 packages and are tracked as one follow-up.",
+      "Directory names containing a newline make manifest reads fall back to per-file Git calls. This is an accepted limit, recorded locally.",
+      "Prerelease mode loses the pending-version hint, and `callisto version` in prerelease with moved manifests costs one `git grep` per affected package. Both are deferred and listed as follow-ups.",
+      "Refresh release #628 from final main and check its 0.23.0 notes, Breaking and Action items, CI and approval.",
+      "Remaining v1 alpha work: merge #561 (E, after the finding fix), #562, #564, #566, #567, #568, #563 (needs main merged to clear its bench conflict), #565 and #569; then L, K, G, H, Q and Session 4's `just verify-real`.",
+      "The user has not yet decided whether E's changeset should be marked Breaking; the lead recommends yes.",
+      "Update the spec and changeset to say the hint covers normal mode only."
+    ]
+  }
+}
