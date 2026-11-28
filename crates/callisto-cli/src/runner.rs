@@ -661,8 +661,7 @@ mod tests {
         assert!(output.success());
         assert!(
             !output.stdout.lines().any(|line| line.starts_with("PATH=")),
-            "{}",
-            output.stdout
+            "PATH reached the child; its environment is not printed because it can hold inherited secrets"
         );
     }
 

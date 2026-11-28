@@ -6,6 +6,18 @@ use std::path::Path;
 
 use callisto_model::{CommandError, CommandOutput, CommandRunner};
 
+/// A `git` child that ignores the machine's global, system and command-line config, so a developer's `insteadOf`,
+/// signing or hooks never reach a fixture; repository config and the caller's own environment still apply.
+pub fn git_command() -> std::process::Command {
+    let mut command = std::process::Command::new("git");
+    command
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .env_remove("GIT_CONFIG_COUNT");
+    command
+}
+
 /// A [`CommandRunner`] that runs the real `git`, for tests that read a
 /// fixture repository through `callisto_model::vcs::GitAccess`. Every other program
 /// succeeds with no output.
@@ -30,7 +42,7 @@ impl CommandRunner for GitRunner {
                 stderr: String::new(),
             });
         }
-        let output = std::process::Command::new(program)
+        let output = git_command()
             .args(args)
             .current_dir(cwd)
             .envs(env.iter().copied())
@@ -59,7 +71,7 @@ impl CommandRunner for GitRunner {
                 reason: "the fixture runner only pipes input to git".to_string(),
             });
         }
-        let mut child = std::process::Command::new(program)
+        let mut child = git_command()
             .args(args)
             .current_dir(cwd)
             .stdin(std::process::Stdio::piped())
@@ -94,7 +106,7 @@ impl CommandRunner for GitRunner {
 /// Runs `git` with `args` in `dir`, panicking if `git` is unavailable or the
 /// invocation fails. Test-only helper for building fixture repos.
 pub fn run_git(dir: &Path, args: &[&str]) {
-    let status = std::process::Command::new("git")
+    let status = git_command()
         .args(args)
         .current_dir(dir)
         .status()
