@@ -432,8 +432,20 @@ impl GitAccess<'_> {
         needle: &str,
         pathspecs: &[Pathspec],
     ) -> Result<Vec<PathBuf>, VcsError> {
-        // A user's `color.grep=always` would color the names this reads.
-        let mut args = vec!["grep", "--no-color", "-l", "-z", "-F", "-i", "-e", needle, rev, "--"];
+        // A user's `color.grep=always` would color the names, and `grep.fullName=true` make them repository-relative.
+        let mut args = vec![
+            "grep",
+            "--no-color",
+            "--no-full-name",
+            "-l",
+            "-z",
+            "-F",
+            "-i",
+            "-e",
+            needle,
+            rev,
+            "--",
+        ];
         args.extend(pathspecs.iter().map(Pathspec::as_str));
         let output = self.runner.run("git", &args, &self.root)?;
         if output.exit_code == Some(1) {

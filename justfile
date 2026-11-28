@@ -1,7 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Tests ignore the machine's global and system git config, so a developer's insteadOf, hooks or signing never reach them.
-isolated_git := "GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"
+# Tests ignore the machine's global, system and command-line git config, so a developer's insteadOf, hooks or signing never reach them.
+isolated_git := "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"
 
 # Default recipe: fast local CI pipeline (no coverage) via moon & just.
 # Use `just ci` explicitly for full CI parity including coverage.

@@ -655,3 +655,17 @@ fn a_workspace_prefix_keeps_its_leading_and_trailing_spaces() {
 
     assert_eq!(prefix, PathBuf::from("  release-work /"));
 }
+
+#[test]
+fn files_containing_at_names_files_relative_to_the_workspace_whatever_the_grep_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    init_repo(root);
+    commit_file(root, "ws/pkg/package.json", b"{\"name\": \"Foo\"}", "add");
+    git(root, &["config", "grep.fullName", "true"]);
+    git(root, &["config", "color.grep", "always"]);
+    let found = GitAccess::new(root.join("ws"), &SystemGit)
+        .files_containing_at("HEAD", "foo", &[crate::vcs::Pathspec::literal(Path::new("pkg"))])
+        .unwrap();
+    assert_eq!(found, vec![PathBuf::from("pkg/package.json")]);
+}
