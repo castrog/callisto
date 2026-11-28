@@ -373,7 +373,7 @@ fn decision_write_failure_is_finished_by_a_retry_without_a_second_bump() {
         first.is_err(),
         "writing into a read-only directory must fail after apply"
     );
-    let staged = std::process::Command::new("git")
+    let staged = callisto_fixtures::git::git_command()
         .args(["diff", "--cached", "--quiet"])
         .current_dir(root)
         .status()

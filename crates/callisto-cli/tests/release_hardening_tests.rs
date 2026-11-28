@@ -27,7 +27,7 @@ fn execute_raw(
 ) -> Output {
     let path = format!("{}:{}", p.bin.display(), std::env::var("PATH").unwrap());
     let head = git(root, &["rev-parse", "HEAD"]);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args([

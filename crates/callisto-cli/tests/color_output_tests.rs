@@ -4,7 +4,7 @@
 //! covers the real (piped, non-TTY) stdout comfy-table and anstream see.
 
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use tempfile::TempDir;
 
 const ESC: u8 = 0x1b;
@@ -33,13 +33,13 @@ fn fixture() -> TempDir {
     fs::write(root.join("crates/demo/src/lib.rs"), "pub fn hi() {}\n").unwrap();
     fs::write(root.join("callisto.toml"), "").unwrap();
 
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "init"])
         .current_dir(root)
         .status()
@@ -51,10 +51,11 @@ fn fixture() -> TempDir {
 
 /// Runs the real binary with a piped (non-TTY) stdout/stderr and the given extra env vars.
 fn run(root: &std::path::Path, args: &[&str], env: &[(&str, &str)]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", &root.to_string_lossy()])
         .args(args)
         .env_clear()
+        .envs(callisto_fixtures::git::MACHINE_GIT_CONFIG_OFF)
         .envs(env.iter().copied())
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", std::env::var_os("HOME").unwrap_or_default())

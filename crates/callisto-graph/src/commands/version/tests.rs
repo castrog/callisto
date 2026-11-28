@@ -34,7 +34,7 @@ fn git_init_with_commit(root: &Path) {
     callisto_fixtures::git::init_repo(root);
     std::fs::write(root.join(".gitkeep"), "").unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(&args)
             .current_dir(root)
             .output()
@@ -43,7 +43,7 @@ fn git_init_with_commit(root: &Path) {
 }
 
 fn tag(root: &Path, name: &str) {
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["-c", "tag.gpgSign=false", "tag", "-m", "release", name])
         .current_dir(root)
         .output()
@@ -51,12 +51,12 @@ fn tag(root: &Path, name: &str) {
 }
 
 fn commit_all(root: &Path, message: &str) {
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .expect("git add");
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", message])
         .current_dir(root)
         .output()
@@ -185,7 +185,7 @@ fn check_partial_run_refuses_a_staged_only_bump_in_a_workspace_below_the_reposit
     write_changeset(&root, "a.md");
     commit_all(repo, "cs");
     write_pkg_a(&root, "1.1.0");
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "ws/pkg-a/Cargo.toml"])
         .current_dir(repo)
         .output()
@@ -233,7 +233,7 @@ fn check_partial_run_propagates_fatal_staged_manifest_inspection_errors() {
     write_pkg_a(root, "1.0.0");
     commit_all(root, "add pkg-a");
     write_pkg_a(root, "1.1.0");
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "pkg-a/Cargo.toml"])
         .current_dir(root)
         .output()
@@ -2191,7 +2191,7 @@ fn plan_version_links_the_compare_range_to_origin_when_no_repository_is_configur
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     style_repo(root, None, Some("pkg-a@1.0.0"));
-    let status = std::process::Command::new("git")
+    let status = callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/acme/widgets.git"])
         .current_dir(root)
         .status()

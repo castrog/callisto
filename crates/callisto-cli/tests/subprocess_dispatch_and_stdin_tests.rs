@@ -12,7 +12,7 @@
 mod common;
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use common::setup_polyglot_git_repo;
 
@@ -30,13 +30,13 @@ fn subprocess_lifecycle_exercises_every_main_dispatch_arm() {
     let root_str = root.to_string_lossy().to_string();
 
     let run = |args: &[&str]| -> std::process::Output {
-        Command::new(bin())
+        callisto_fixtures::git::fixture_command(bin())
             .args(args)
             .output()
             .unwrap_or_else(|e| panic!("failed to spawn callisto {args:?}: {e}"))
     };
 
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(root)
         .status()
@@ -82,7 +82,7 @@ fn subprocess_lifecycle_exercises_every_main_dispatch_arm() {
         String::from_utf8_lossy(&add.stderr)
     );
 
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(root)
         .status()
@@ -109,14 +109,14 @@ fn subprocess_lifecycle_exercises_every_main_dispatch_arm() {
         String::from_utf8_lossy(&version.stderr)
     );
 
-    let head = std::process::Command::new("git")
+    let head = callisto_fixtures::git::git_command()
         .args(["rev-parse", "HEAD"])
         .current_dir(root)
         .output()
         .unwrap();
     let head_sha = String::from_utf8(head.stdout).unwrap().trim().to_string();
     std::fs::write(root.join("release-pr-dispatch-check.txt"), b"dispatch coverage\n").unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
@@ -156,12 +156,12 @@ fn compose_pr_body_existing_body_dash_reads_from_stdin() {
     let root = dir.path();
     let root_str = root.to_string_lossy().to_string();
 
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(root)
         .status()
         .unwrap();
-    let init = Command::new(bin())
+    let init = callisto_fixtures::git::fixture_command(bin())
         .args([
             "--cwd",
             &root_str,
@@ -177,7 +177,7 @@ fn compose_pr_body_existing_body_dash_reads_from_stdin() {
         .unwrap();
     assert!(init.status.success());
 
-    let add = Command::new(bin())
+    let add = callisto_fixtures::git::fixture_command(bin())
         .args([
             "--cwd",
             &root_str,
@@ -193,7 +193,7 @@ fn compose_pr_body_existing_body_dash_reads_from_stdin() {
         .unwrap();
     assert!(add.status.success());
 
-    let mut child = Command::new(bin())
+    let mut child = callisto_fixtures::git::fixture_command(bin())
         .args([
             "--cwd",
             &root_str,

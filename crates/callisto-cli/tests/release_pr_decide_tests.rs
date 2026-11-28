@@ -1,7 +1,7 @@
 //! `release-pr decide` against real workspaces: what opens a release PR and what fails before one.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use callisto_fixtures::git::{init_repo, run_git};
 
@@ -32,7 +32,7 @@ fn decide(root: &Path) -> Output {
         vec![],
     )
     .unwrap();
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--cwd",
             root.to_str().unwrap(),
@@ -77,7 +77,7 @@ fn a_merged_inferred_release_is_settled_by_its_tag() {
     std::fs::write(root.join("lib.rs"), "pub fn feature() {}\n").unwrap();
     run_git(root, &["add", "."]);
     run_git(root, &["commit", "-q", "-m", "feat: add a feature"]);
-    let version = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let version = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap(), "version", "--no-refresh-lockfiles"])
         .output()
         .unwrap();

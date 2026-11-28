@@ -1,7 +1,6 @@
 mod common;
 
 use std::fs;
-use std::process::Command;
 
 use callisto_cli::cli::{AddArgs, GlobalArgs, OutputFormat, PreArgs, VersionArgs};
 use callisto_cli::commands;
@@ -94,12 +93,12 @@ fn failed_pre_state_deletion_is_finished_by_a_retry() {
         "pre enter failed: {}",
         String::from_utf8_lossy(&enter.stderr)
     );
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .status()
         .unwrap();
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-m", "enter prerelease mode"])
         .current_dir(root)
         .status()
@@ -219,7 +218,7 @@ fn run_callisto_cli(
     args: &[&str],
     git: Option<(&std::ffi::OsStr, &std::path::Path, &std::path::Path)>,
 ) -> std::process::Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"));
     command
         .args(["--cwd", root.to_str().unwrap(), "--format", "text"])
         .args(args);
@@ -372,7 +371,7 @@ fn test_pre_enter_stages_pre_json_via_git_add() {
         std::process::ExitCode::SUCCESS
     );
 
-    let output = Command::new("git")
+    let output = callisto_fixtures::git::git_command()
         .args(["status", "--porcelain"])
         .current_dir(root)
         .output()
@@ -416,7 +415,7 @@ fn test_pre_exit_stages_pre_json_via_git_add() {
         .expect("pre enter must succeed"),
         std::process::ExitCode::SUCCESS
     );
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-m", "enter pre mode"])
         .current_dir(root)
         .status()
@@ -427,7 +426,7 @@ fn test_pre_exit_stages_pre_json_via_git_add() {
         std::process::ExitCode::SUCCESS
     );
 
-    let output = Command::new("git")
+    let output = callisto_fixtures::git::git_command()
         .args(["status", "--porcelain"])
         .current_dir(root)
         .output()
@@ -540,7 +539,7 @@ fn test_pre_mode_rerun_does_not_duplicate_changelog_entry() {
 mod python_baselines {
     use std::fs;
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     use callisto_model::atomic::atomic_write;
     use callisto_model::ApplyPermit;
@@ -554,7 +553,11 @@ mod python_baselines {
     }
 
     fn git(root: &Path, args: &[&str]) {
-        let output = Command::new("git").args(args).current_dir(root).output().unwrap();
+        let output = callisto_fixtures::git::git_command()
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap();
         assert!(
             output.status.success(),
             "git {args:?}: {}",
@@ -602,7 +605,7 @@ mod python_baselines {
     }
 
     fn callisto(root: &Path, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_callisto"))
+        callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
             .args(["--cwd", root.to_str().unwrap(), "--format", "json"])
             .args(args)
             .output()
@@ -1107,7 +1110,11 @@ mod python_baselines {
 }
 
 fn git_out(root: &std::path::Path, args: &[&str]) -> String {
-    let out = Command::new("git").args(args).current_dir(root).output().unwrap();
+    let out = callisto_fixtures::git::git_command()
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
     assert!(out.status.success(), "git {args:?} failed");
     String::from_utf8(out.stdout).unwrap()
 }

@@ -1101,7 +1101,7 @@ mod tests {
             cwd: &Path,
             env: &[(&str, &str)],
         ) -> Result<CommandOutput, CommandError> {
-            let output = std::process::Command::new(program)
+            let output = crate::vcs::tests::hermetic(program)
                 .args(args)
                 .current_dir(cwd)
                 .env_remove("GIT_DIR")
@@ -1123,7 +1123,7 @@ mod tests {
     }
 
     fn real_git(dir: &Path, args: &[&str]) {
-        let status = std::process::Command::new("git")
+        let status = crate::vcs::tests::hermetic("git")
             .args([
                 "-c",
                 "commit.gpgsign=false",
@@ -1158,7 +1158,7 @@ mod tests {
         std::fs::write(root.join("new.md"), "untracked\n").unwrap();
         let git = GitAccess::new(root.clone(), &RealGit);
         let status = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::vcs::tests::hermetic("git")
                 .args(args)
                 .current_dir(&root)
                 .output()

@@ -1,7 +1,7 @@
 //! `callisto add --package` rejects a package named twice instead of writing a changeset Callisto cannot read back.
 
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 fn workspace() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -26,7 +26,7 @@ fn workspace() -> tempfile::TempDir {
 }
 
 fn add(root: &Path, packages: &[&str]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut cmd = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"));
     cmd.args(["--cwd", root.to_str().unwrap(), "add", "--summary", "s"]);
     for package in packages {
         cmd.args(["--package", package]);

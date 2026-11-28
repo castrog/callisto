@@ -3,10 +3,14 @@
 //! so durable release observes it over `curl`, never through `pip`, and `release plan` accepts a PyPI
 //! publish target at plan time.
 
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").args(args).current_dir(root).output().unwrap();
+    let output = callisto_fixtures::git::git_command()
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
     assert!(
         output.status.success(),
         "git {args:?} failed: {}",
@@ -16,7 +20,7 @@ fn git(root: &Path, args: &[&str]) -> String {
 }
 
 fn callisto(root: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args(args)
         .output()

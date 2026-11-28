@@ -1,7 +1,7 @@
 //! Changing a package's `tag-template` must not silently orphan the tags the
 //! previous template produced.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use callisto_fixtures::git::run_git as git;
 
@@ -31,7 +31,7 @@ fn red_c3_renamed_tag_template_still_finds_prior_tags() {
     git(root, &["commit", "-m", "initial"]);
     git(root, &["tag", "foo@1.0.0"]);
 
-    let status = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let status = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap(), "status"])
         .output()
         .unwrap();

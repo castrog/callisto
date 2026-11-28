@@ -849,7 +849,7 @@ mod tests {
         let root = dir.path();
         callisto_fixtures::git::init_repo(root);
         let run = |args: &[&str]| {
-            let output = std::process::Command::new("git")
+            let output = callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(root)
                 .output()
