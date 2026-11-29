@@ -739,7 +739,7 @@ mod tests {
         let ws = tmp.path().join("ws");
         fs::create_dir(&ws).unwrap();
         fs::write(ws.join("callisto.toml"), "").unwrap();
-        let Some(_locked) = callisto_fixtures::locked_dir::LockedDir::lock(&ws) else {
+        let Some(_locked) = callisto_fixtures::locked::Locked::unreadable(&ws) else {
             return;
         };
         assert!(matches!(load(&ws), Err(ConfigError::Read { .. })));

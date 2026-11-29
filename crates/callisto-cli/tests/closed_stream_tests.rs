@@ -251,21 +251,13 @@ fn help_and_version_output_goes_through_the_stdout_sink() {
 /// A closed stdout does not excuse a storage failure: a changeset that cannot be written still fails the command.
 #[test]
 fn a_storage_failure_still_fails_with_stdout_closed() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = solo();
     let root = dir.path();
     init(root);
     let changesets = root.join(".changeset");
-    fs::set_permissions(&changesets, fs::Permissions::from_mode(0o555)).unwrap();
-    // Root can write into a 0o555 directory, so there is no storage failure to observe.
-    let probe = changesets.join(".write-probe");
-    if fs::write(&probe, b"probe").is_ok() {
-        fs::remove_file(&probe).ok();
-        fs::set_permissions(&changesets, fs::Permissions::from_mode(0o755)).unwrap();
-        eprintln!("skipping: this process can write into a 0o555 directory (likely root)");
+    let Some(_locked) = callisto_fixtures::locked::Locked::read_only_dir(&changesets) else {
         return;
-    }
+    };
     for format in ["text", "json"] {
         let run = callisto(
             root,
@@ -284,5 +276,4 @@ fn a_storage_failure_still_fails_with_stdout_closed() {
         .unwrap();
         assert_eq!(run.status.code(), Some(1), "{format}: {}", stderr(&run));
     }
-    fs::set_permissions(&changesets, fs::Permissions::from_mode(0o755)).unwrap();
 }

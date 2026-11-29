@@ -1614,7 +1614,7 @@ fn init_guards_report_a_file_they_cannot_look_up_instead_of_assuming_it_is_absen
     let ws = tmp.path().join("ws");
     std::fs::create_dir(&ws).unwrap();
     std::fs::write(ws.join("callisto.toml"), "").unwrap();
-    let Some(_locked) = callisto_fixtures::locked_dir::LockedDir::lock(&ws) else {
+    let Some(_locked) = callisto_fixtures::locked::Locked::unreadable(&ws) else {
         return;
     };
     assert!(matches!(ensure_uninitialized(&ws), Err(GraphError::InitIo { .. })));
