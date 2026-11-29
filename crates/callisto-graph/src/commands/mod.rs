@@ -24,7 +24,7 @@ pub use release::{
     build_release_intent, ci_release_route, origin_tag_probe, pending_releases, plan_loaded_release,
     plan_workspace_release, plan_workspace_release_offline, validate_local_release_intent, validate_release_intent,
     ArtifactBuildPolicy, CiReleaseRoute, LocalReleasePlan, LocalReleaseSource, OriginTagProbe, ReleasePreflight,
-    ReleaseProviderSet, ValidatedReleaseIntent,
+    ReleaseProviderSet, UncheckedName, ValidatedReleaseIntent,
 };
 pub use release_artifacts::{
     require_sealed_publishes, seal_npm_tarballs, seal_python_distributions, verify_artifact_manifest,

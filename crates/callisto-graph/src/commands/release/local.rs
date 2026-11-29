@@ -10,7 +10,7 @@ use crate::{DependencyResolver, GraphError, Workspace};
 
 use super::capability::{
     derive_release_intent_unmoved, names_taken_by_other_projects, observe_source, published_packages,
-    unsatisfied_packages, ReleaseCheckout,
+    unsatisfied_packages, ReleaseCheckout, UncheckedName,
 };
 use super::derive::{derive_release_intent_with_prepared, ArtifactBuildPolicy, GitRemoteRequirement};
 
@@ -147,6 +147,9 @@ pub struct LocalReleasePlan {
     pub intent: ReleaseIntentV1,
     /// A preview only: why `origin` cannot bind tags, so they carry no remote and a run would refuse.
     pub tags_unbound: Option<crate::error::OriginRefusal>,
+    /// First releases whose registry could not be asked whether another project holds their version; empty when the
+    /// plan did not check names.
+    pub names_unchecked: Vec<UncheckedName>,
     /// Advisory findings from derivation (e.g. an artifact owner selected without its product).
     pub diagnostics: Vec<callisto_model::Diagnostic>,
 }
@@ -259,7 +262,7 @@ fn refuse_a_crate_crates_io_would_reject<R: CommandRunner, D: DependencyResolver
     Ok(())
 }
 
-/// Refuses a first release whose name another project already owns.
+/// Refuses a first release whose name another project already owns, and returns the first releases it could not check.
 ///
 /// A package this repository has never tagged has no history here, so a version of it that the registry already holds
 /// under a different repository is that project's, not ours; adopting it would tag this commit as their release.
@@ -270,25 +273,23 @@ fn refuse_a_name_another_project_owns<R: CommandRunner, D: DependencyResolver>(
     source: &SourceIdentity,
     profile: ExecutionTrustProfileV1,
     mode: LocalReleaseSource,
-) -> Result<(), GraphError> {
+) -> Result<Vec<UncheckedName>, GraphError> {
     let first_releases = first_release_packages(workspace, decision)?;
     // Without an `origin` push URL a preview cannot tell whose repository the registry names.
     if first_releases.is_empty() || (mode == LocalReleaseSource::Preview && workspace.origin()?.preview().is_none()) {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let (_, prepared) =
         derive_release_intent_with_prepared(workspace, decision, source.clone(), profile, None, &mut Vec::new())?;
-    match names_taken_by_other_projects(&workspace.root, workspace.runner, &prepared, &first_releases)?
-        .into_iter()
-        .next()
-    {
+    let check = names_taken_by_other_projects(&workspace.root, workspace.runner, &prepared, &first_releases)?;
+    match check.taken.into_iter().next() {
         Some(taken) => Err(GraphError::ReleaseNameTaken {
             package: taken.package.to_string(),
             version: taken.version,
             registry_repository: taken.registry_repository,
             origin: taken.origin,
         }),
-        None => Ok(()),
+        None => Ok(check.unchecked),
     }
 }
 
@@ -416,10 +417,12 @@ fn plan_release<R: CommandRunner, D: DependencyResolver>(
     };
     let profile = ExecutionTrustProfileV1::GitCommit;
     let source = local_source(workspace, profile, mode)?;
-    if check_taken_names {
+    let names_unchecked = if check_taken_names {
         refuse_a_crate_crates_io_would_reject(workspace, &decision)?;
-        refuse_a_name_another_project_owns(workspace, &decision, &source, profile, mode)?;
-    }
+        refuse_a_name_another_project_owns(workspace, &decision, &source, profile, mode)?
+    } else {
+        Vec::new()
+    };
     refuse_a_published_version_left_behind(workspace, &decision, &resumable, &source, profile, mode, observation)?;
     let remote = match mode {
         LocalReleaseSource::Preview => GitRemoteRequirement::OptionalForPreview,
@@ -464,6 +467,7 @@ fn plan_release<R: CommandRunner, D: DependencyResolver>(
     Ok(Some(LocalReleasePlan {
         intent,
         tags_unbound,
+        names_unchecked,
         diagnostics,
     }))
 }
