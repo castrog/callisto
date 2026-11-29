@@ -1,0 +1,81 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8MF1EQXG9BNN7Z5P14DA3NR",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T20:13:28.657962Z",
+  "branch": "wp-onboarding-init-hint",
+  "checkpoints_count": 11,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "5f0ea11fdeaa",
+  "checkpoint_transcript_start": 23774,
+  "transcript_lines_at_start": 23774,
+  "compact_transcript_start": 2168,
+  "token_usage": {
+    "input_tokens": 110,
+    "cache_creation_tokens": 680345,
+    "cache_read_tokens": 16137034,
+    "output_tokens": 33929,
+    "api_call_count": 52
+  },
+  "session_token_usage": {
+    "input_tokens": 4036,
+    "cache_creation_tokens": 9497906,
+    "cache_read_tokens": 848725072,
+    "output_tokens": 1068839,
+    "api_call_count": 1784,
+    "subagent_tokens": {
+      "input_tokens": 1824,
+      "cache_creation_tokens": 2973664,
+      "cache_read_tokens": 91403574,
+      "output_tokens": 607494,
+      "api_call_count": 912
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 51,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 14,
+      "entropy": 23,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 410
+  },
+  "summary": {
+    "intent": "Drive the split of change #242 into two PRs on trail #487 through merge, open follow-up PRs for deferred issues on appropriate Entire trails, and keep all open Callisto changes free of findings (including addressing #256's findings).",
+    "outcome": "PR 1 (#255) merged; PR 2 (#648) is mergeable with CI running; follow-up PR #649 (root-safe permission tests) is pushed, and three more follow-ups (push destinations, bounded argv, prerelease history) are in progress. A new trail #504 was created, #634 was closed, and fixes with red/green tests for #256's findings were committed and sent into a gate plus targeted Codex review.",
+    "learnings": {
+      "repo": [
+        "Work follows a merge rule: full gate (pre-push, lint, doc-check, test), plus fuzz-check and bench when model signatures or Git processes are touched, then at most two targeted Codex review rounds, then one push with a trail link. Each push triggers a paid review, so extra pushes are avoided.",
+        "Entire trails are linked with `entire trail link <id> --branch <b> --base <base>`, and `entire trail ci-pr` opens the PR. Trail #494 covers Git resolution, #490 PR CI reliability, #487 onboarding, and #504 (new) large workspaces.",
+        "FINDINGS-LEDGER.md needs a row added for each finding resolved by a follow-up PR.",
+        "Changing a PR's base branch from a stacked branch to main may delay Callisto CI. In this session it started on its own after a while, so close-and-reopen was not needed.",
+        "The orin-dx project spans multiple repos (Callisto and caliper) with separate change numbers. A 'findings clear' claim must state which repo it covers; #325 is in caliper, trail #469.",
+        "Release PR #628 (0.23.0) must be refreshed from main after merges, and its notes checked for every `**Breaking:**` and `**Action:**` paragraph.",
+        "A preview of a broken pre.json reports error code E114, so tests should pin the user-visible message rather than guess the code.",
+        "Test-only changes need no changeset and no fuzz-check/bench."
+      ],
+      "code": [],
+      "workflow": [
+        "Verify that new tests are real by running a red/green check: each test must fail with the fix removed (e.g. 16 vs 24 Git processes for the prerelease cut).",
+        "Parallel follow-up work runs in separate worktrees as sessions that report back via cross-session messages. The lead session tells them which trail to link rather than letting each create its own.",
+        "Prefer helpers that probe whether a failure injection actually takes effect and skip otherwise (e.g. the Locked fixture under root), instead of probing after restoring permissions.",
+        "Scope claims explicitly. Answering 'are we clear' only for the repo you checked led to a user correction."
+      ]
+    },
+    "friction": null,
+    "open_items": null
+  }
+}
