@@ -572,6 +572,9 @@ pub(crate) mod tests {
             cwd: &std::path::Path,
             stdin: &[u8],
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            if program != "git" {
+                return self.run(program, args, cwd);
+            }
             RealGitRunner.run_with_stdin(program, args, cwd, stdin)
         }
     }
@@ -776,6 +779,9 @@ pub(crate) mod tests {
             cwd: &std::path::Path,
             stdin: &[u8],
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            if program != "git" {
+                return self.run(program, args, cwd);
+            }
             RealGitRunner.run_with_stdin(program, args, cwd, stdin)
         }
     }

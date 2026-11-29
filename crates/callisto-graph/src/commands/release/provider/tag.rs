@@ -331,6 +331,9 @@ mod tests {
             cwd: &std::path::Path,
             stdin: &[u8],
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            if matches!(args.first(), Some(&("remote" | "ls-remote"))) {
+                return self.run(program, args, cwd);
+            }
             callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
         }
     }

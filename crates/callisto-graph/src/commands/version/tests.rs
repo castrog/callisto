@@ -36,6 +36,10 @@ impl CommandRunner for IndexInspectionFailureRunner {
         cwd: &std::path::Path,
         stdin: &[u8],
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        let failed: Vec<&str> = self.failed_args.iter().map(String::as_str).collect();
+        if program == "git" && args.starts_with(&failed) {
+            return self.run(program, args, cwd);
+        }
         callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
     }
 }

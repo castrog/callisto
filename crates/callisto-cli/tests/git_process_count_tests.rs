@@ -236,7 +236,11 @@ fn pre_json_keys_read_from_history_start_no_git_process_per_package() {
     ];
     let mut counts = Vec::new();
     for (shape, fixture) in fixtures {
-        for args in [&["--dry-run", "version"][..], &["--dry-run", "release"][..]] {
+        for args in [
+            &["--dry-run", "version"][..],
+            &["--dry-run", "release"][..],
+            &["status"][..],
+        ] {
             let few = git_processes_in(fixture(2).path(), args);
             let many = git_processes_in(fixture(6).path(), args);
             counts.push((shape, args, few, many));

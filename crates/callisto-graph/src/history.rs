@@ -1,6 +1,6 @@
 //! Which package owned a shared name at an earlier commit, judged by the manifests that commit contained.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use callisto_manifests::read_identity;
@@ -21,6 +21,8 @@ pub(crate) struct Rosters {
     names: Vec<String>,
     /// Read together at the first read of each revision.
     manifests: Vec<PathBuf>,
+    /// Revisions whose batch read failed, read one file at a time from then on rather than retried for every lookup.
+    unbatched: HashSet<String>,
 }
 
 impl Rosters {
@@ -37,19 +39,24 @@ impl Rosters {
             texts: HashMap::new(),
             names: names.into_iter().collect(),
             manifests,
+            unbatched: HashSet::new(),
         }
     }
 
     /// Reads every `(rev, path)` not read yet in one `git cat-file --batch`, so the lookups that follow cost no process.
     ///
-    /// A failed batch is not an error: the lookups then read one at a time, as they always could.
+    /// A failed batch is not an error: the lookups at its revisions then read one at a time, as they always could.
     pub(crate) fn prefetch(&mut self, git: &GitAccess<'_>, wanted: &[(String, PathBuf)]) {
-        let missing: Vec<&(String, PathBuf)> = wanted.iter().filter(|key| !self.texts.contains_key(*key)).collect();
+        let missing: Vec<&(String, PathBuf)> = wanted
+            .iter()
+            .filter(|key| !self.texts.contains_key(*key) && !self.unbatched.contains(&key.0))
+            .collect();
         let objects: Vec<String> = missing
             .iter()
             .map(|(rev, path)| format!("{rev}:./{}", path.display()))
             .collect();
         let Ok(blobs) = batch_blobs(git.runner(), git.root(), &objects) else {
+            self.unbatched.extend(missing.into_iter().map(|(rev, _)| rev.clone()));
             return;
         };
         for (key, blob) in missing.into_iter().zip(blobs) {
@@ -229,7 +236,7 @@ mod tests {
 
     use callisto_fixtures::git::{init_repo, GitRunner};
     use callisto_model::vcs::GitAccess;
-    use callisto_model::Package;
+    use callisto_model::{CommandError, CommandOutput, CommandRunner, Package};
 
     use super::*;
     use crate::resolver::DependencyResolver;
@@ -310,6 +317,58 @@ mod tests {
             rosters.declaring_at(&git, "HEAD~1", "my_pkg").unwrap(),
             BTreeSet::from([Ecosystem::Pypi])
         );
+    }
+
+    /// Real `git`, except that every `cat-file --batch` fails; counts the batches.
+    #[derive(Default)]
+    struct FailingBatches(std::sync::atomic::AtomicUsize);
+
+    impl CommandRunner for FailingBatches {
+        fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
+            GitRunner.run(program, args, cwd)
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &Path,
+            stdin: &[u8],
+        ) -> Result<CommandOutput, CommandError> {
+            if args.first() == Some(&"cat-file") {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return Ok(CommandOutput {
+                    exit_code: Some(128),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                });
+            }
+            GitRunner.run_with_stdin(program, args, cwd, stdin)
+        }
+    }
+
+    /// A revision whose manifests cannot be read in one batch is read a file at a time, not batched again per lookup.
+    #[test]
+    fn a_revision_whose_batch_failed_is_not_batched_again() {
+        let dir = repository();
+        let locator = crate::locate::IgnoreWalkLocator::new(dir.path());
+        let ws = crate::Workspace::load(dir.path().to_path_buf(), &locator, &GitRunner).expect("load");
+        let runner = FailingBatches::default();
+        let git = GitAccess::new(dir.path(), &runner);
+        let packages: Vec<&Package> = ws.graph.packages().collect();
+        let manifests = packages
+            .iter()
+            .filter_map(|p| p.canonical_manifests().next().map(|manifest| manifest.path.clone()))
+            .collect();
+        let mut rosters = Rosters::new(&ws.graph, &ws.identity, manifests);
+        let held: Vec<bool> = packages
+            .iter()
+            .map(|p| first_manifest_declares_at(&git, "HEAD~1", p, p.id.name(), &mut rosters).unwrap())
+            .collect();
+        // The PyPI manifest moved since, so only the Cargo one sat at its current path.
+        let expected: Vec<bool> = packages.iter().map(|p| p.id.name() == "foo_bar").collect();
+        assert_eq!(held, expected);
+        assert_eq!(runner.0.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
