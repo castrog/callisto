@@ -94,7 +94,7 @@ target="$(uname -m | sed s/arm64/aarch64/)-$(uname -s | sed 's/Darwin/apple-darw
 curl -sL "https://github.com/orin-dx/callisto/releases/latest/download/callisto-$target.tar.gz" | tar -xz
 ```
 
-For a fixed version, use `releases/download/callisto@<version>/` in place of `releases/latest/download/`. Available targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`.
+On a musl system such as Alpine, set `target=x86_64-unknown-linux-musl`. For a fixed version, use `releases/download/callisto@<version>/` in place of `releases/latest/download/`. Available targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`.
 
 ## Quick start
 
