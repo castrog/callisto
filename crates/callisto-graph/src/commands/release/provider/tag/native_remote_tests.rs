@@ -9,8 +9,13 @@ use callisto_model::{
 };
 
 use super::*;
-use crate::commands::release::binding::prepared_git_remote;
+use crate::commands::release::binding::{Origin, PreparedGitRemote};
 use crate::commands::release::provider::ProviderContext;
+
+/// `origin` as a real release prepares it.
+fn prepared_git_remote(root: &Path, runner: &dyn CommandRunner) -> Result<PreparedGitRemote, crate::GraphError> {
+    Origin::read(root, runner)?.required()
+}
 
 const HOST: &str = "https://github.com/example/";
 

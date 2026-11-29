@@ -8,6 +8,8 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use callisto_cli::cli::{GlobalArgs, OutputFormat, ReleaseCommandArgs};
+use callisto_cli::commands;
 use callisto_fixtures::git::{init_repo, run_git};
 
 /// A pipe whose reading end is already closed: every write to it fails with `BrokenPipe`.
@@ -15,6 +17,19 @@ fn closed_pipe() -> Stdio {
     let (reader, writer) = io::pipe().expect("create a pipe");
     drop(reader);
     writer.into()
+}
+
+/// A stream that refuses every write.
+struct Unwritable;
+
+impl io::Write for Unwritable {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
 }
 
 fn callisto(root: &Path, args: &[&str]) -> Command {
@@ -53,6 +68,55 @@ fn init(root: &Path) {
     run_git(root, &["commit", "-q", "-m", "init"]);
 }
 
+/// A selection with nothing to release refuses with E169 whether or not its pending-work note can be written.
+#[test]
+fn a_failed_note_never_replaces_the_refusal_it_explains() {
+    let dir = solo();
+    let root = dir.path();
+    init(root);
+    run_git(root, &["tag", "-a", "-m", "Release solo@0.1.0", "solo@0.1.0"]);
+    let added = callisto(
+        root,
+        &["add", "--package", "cargo/solo:patch", "--summary", "Fix a thing"],
+    )
+    .output()
+    .unwrap();
+    assert!(added.status.success(), "{}", stderr(&added));
+    run_git(root, &["add", "."]);
+    run_git(root, &["commit", "-q", "-m", "changeset"]);
+
+    for dry_run in [true, false] {
+        let global = GlobalArgs {
+            format: OutputFormat::Json,
+            cwd: root.to_path_buf(),
+            dry_run,
+        };
+        let args = || ReleaseCommandArgs {
+            command: None,
+            packages: vec!["cargo/solo".to_owned()],
+            receipt: None,
+        };
+        // The note is written when stderr works, so the failing run below reaches it.
+        let mut written = Vec::new();
+        let control = commands::release::run(args(), &global, &mut written).unwrap_err();
+        let code = |error: &callisto_cli::error::CliError| miette::Diagnostic::code(error).map(|code| code.to_string());
+        assert_eq!(
+            code(&control).as_deref(),
+            Some("E169"),
+            "dry run {dry_run}: {control:?}"
+        );
+        let note = String::from_utf8(written).unwrap();
+        assert!(note.contains("run `callisto version`"), "dry run {dry_run}: {note}");
+
+        let refused = commands::release::run(args(), &global, &mut Unwritable).unwrap_err();
+        assert_eq!(
+            code(&refused).as_deref(),
+            Some("E169"),
+            "dry run {dry_run}: {refused:?}"
+        );
+    }
+}
+
 /// A usage error keeps exit 2 in both formats when its error card cannot be written.
 #[test]
 fn a_closed_stderr_keeps_the_usage_exit_status() {
@@ -70,11 +134,17 @@ fn a_closed_stderr_keeps_the_usage_exit_status() {
     }
 }
 
-/// `init`'s notes are best effort: the preview's unbound-tags note cannot fail a preview.
+/// `init`'s notes are best effort: the missing-origin note and the failed pending-work check cannot fail a preview.
 #[test]
 fn a_closed_stderr_never_fails_an_init_preview() {
     let dir = solo();
     let root = dir.path();
+    fs::create_dir_all(root.join(".changeset")).unwrap();
+    fs::write(
+        root.join(".changeset/broken.md"),
+        "---\n\"cargo/solo\": nonsense\n---\n\nText.\n",
+    )
+    .unwrap();
     let args = [
         "--format",
         "text",
@@ -87,7 +157,12 @@ fn a_closed_stderr_never_fails_an_init_preview() {
     let control = callisto(root, &args).output().unwrap();
     assert!(control.status.success(), "{}", stderr(&control));
     assert!(
-        stderr(&control).contains("tag operations are unbound"),
+        stderr(&control).contains("No `origin` remote is configured"),
+        "{}",
+        stderr(&control)
+    );
+    assert!(
+        stderr(&control).contains("could not check for pending version work"),
         "{}",
         stderr(&control)
     );
