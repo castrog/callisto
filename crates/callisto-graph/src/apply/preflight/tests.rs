@@ -148,7 +148,7 @@ fn an_unreadable_manifest_directory_is_rejected() {
     let pkg = dir.path().join("pkg");
     std::fs::create_dir(&pkg).unwrap();
     std::fs::write(pkg.join("Cargo.toml"), "x").unwrap();
-    let Some(_locked) = callisto_fixtures::locked_dir::LockedDir::lock(&pkg) else {
+    let Some(_locked) = callisto_fixtures::locked::Locked::unreadable(&pkg) else {
         return;
     };
     let problems = check_plan(dir.path(), &plan_writing(&["pkg/Cargo.toml"])).unwrap_err();

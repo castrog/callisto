@@ -894,17 +894,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_uninspectable_workspace_is_an_error_not_npm() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let locked = dir.path().join("locked");
         std::fs::create_dir(&locked).unwrap();
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let result = detect_npm_package_manager(&locked);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-        if std::fs::read_dir(&locked).is_ok() && result.is_ok() {
-            // Running with privileges that ignore directory modes (root): nothing to observe.
+        let Some(guard) = callisto_fixtures::locked::Locked::unreadable(&locked) else {
             return;
-        }
+        };
+        let result = detect_npm_package_manager(&locked);
+        drop(guard);
         assert!(result.is_err(), "{result:?}");
     }
 
