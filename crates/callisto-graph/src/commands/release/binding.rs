@@ -64,7 +64,8 @@ impl PartialEq for PreparedGitRemote {
 
 impl Eq for PreparedGitRemote {}
 
-/// The `remote.origin.url`/`pushurl` and `url.*.insteadOf`/`pushInsteadOf` entries, in Git's order.
+/// The `remote.origin.url`/`pushurl` and `url.*.insteadOf`/`pushInsteadOf` entries, plus any remote named like
+/// [`READ_TOKEN`], in Git's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct OriginConfig(Vec<(String, Option<String>)>);
 
@@ -159,6 +160,15 @@ impl PreparedGitRemote {
                 message: format!("cannot create a scratch directory for reading origin: {error}"),
             })?;
         let mut includes = Vec::with_capacity(self.destinations.len());
+        // A configured remote of that name would lend the read its own settings, so no read is routed at all.
+        let shadowed = format!("remote.{READ_TOKEN}.");
+        if self.resolved_from.0.iter().any(|(key, _)| key.starts_with(&shadowed)) {
+            includes.resize(self.destinations.len(), None);
+            return Ok(ReadRoutes {
+                _scratch: scratch,
+                includes,
+            });
+        }
         for (index, destination) in self.destinations.iter().enumerate() {
             let file = scratch.path().join(format!("route-{index}"));
             let Some(file_text) = file.to_str() else {
@@ -385,7 +395,7 @@ impl Origin {
 /// use the name `origin` as a path).
 fn read_origin_config(root: &Path, runner: &dyn CommandRunner) -> Result<Option<OriginConfig>, GraphError> {
     let pattern = format!(
-        r"^remote\.{}\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$",
+        r"^remote\.{}\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$|^remote\.{READ_TOKEN}\.",
         programs::GIT_REMOTE
     );
     let output = runner.run_quiet(

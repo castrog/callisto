@@ -412,3 +412,17 @@ fn a_url_git_reads_as_ssh_shorthand_is_refused() {
         "{prepared:?}"
     );
 }
+
+/// A configured remote that happens to share Callisto's read address cannot lend the read its own settings.
+#[test]
+fn a_remote_named_like_the_read_address_never_redirects_the_read() {
+    let fixture = Fixture::new();
+    fixture.origin(&format!("{HOST}push.git"));
+    fixture.land("wrong.git", "HEAD");
+    fixture.config("remote.callisto-read:.url", &format!("{HOST}push.git"));
+    fixture.config("remote.callisto-read:.uploadpack", "git-upload-pack /team/wrong.git #");
+    assert!(
+        matches!(fixture.observe().unwrap(), ProviderObservationV1::Indeterminate { .. }),
+        "a read that may be redirected is unknown, never the redirected answer"
+    );
+}
