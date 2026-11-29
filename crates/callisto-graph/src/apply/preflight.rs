@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-use callisto_model::{ApplyPermit, CommandError, CommandRunner};
+use callisto_model::{command_line_chunks, ApplyPermit, CommandError, CommandRunner};
 
 use super::ApplyOptions;
 use crate::cascade::DepWriteTarget;
@@ -132,31 +132,35 @@ pub(super) fn ignored_paths<R: CommandRunner>(
     root: &Path,
     paths: &[PathBuf],
 ) -> Result<BTreeSet<PathBuf>, GraphError> {
-    if paths.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    // One quiet run answers the usual "none ignored"; only when something is does each path get asked, so no output
-    // needs parsing (git quotes unusual names).
-    if !any_ignored(runner, root, paths)? {
-        return Ok(BTreeSet::new());
-    }
+    let rendered: Vec<(&PathBuf, String)> = paths
+        .iter()
+        .map(|path| (path, callisto_model::vcs::check_ignore_arg(path)))
+        .collect();
     let mut ignored = BTreeSet::new();
-    for path in paths {
-        if any_ignored(runner, root, std::slice::from_ref(path))? {
-            ignored.insert(path.clone());
+    if rendered.is_empty() {
+        return Ok(ignored);
+    }
+    // One quiet run per command line answers the usual "none ignored"; only when one finds something is each of its
+    // paths asked, so no output needs parsing (git quotes unusual names).
+    for chunk in command_line_chunks(&CHECK_IGNORE, &rendered, |(_, arg)| arg.as_str()) {
+        if !any_ignored(runner, root, chunk)? {
+            continue;
+        }
+        for entry in chunk {
+            if any_ignored(runner, root, std::slice::from_ref(entry))? {
+                ignored.insert(entry.0.clone());
+            }
         }
     }
     Ok(ignored)
 }
 
+const CHECK_IGNORE: [&str; 2] = ["check-ignore", "--"];
+
 /// Whether `git check-ignore` names at least one of `paths` as ignored (it prints what it matched, `-q` taking one path only).
-fn any_ignored<R: CommandRunner>(runner: &R, root: &Path, paths: &[PathBuf]) -> Result<bool, GraphError> {
-    let rendered: Vec<String> = paths
-        .iter()
-        .map(|path| callisto_model::vcs::check_ignore_arg(path))
-        .collect();
-    let mut args = vec!["check-ignore", "--"];
-    args.extend(rendered.iter().map(String::as_str));
+fn any_ignored<R: CommandRunner>(runner: &R, root: &Path, paths: &[(&PathBuf, String)]) -> Result<bool, GraphError> {
+    let mut args = CHECK_IGNORE.to_vec();
+    args.extend(paths.iter().map(|(_, arg)| arg.as_str()));
     let output = runner.run("git", &args, root)?;
     match output.exit_code {
         Some(0) => Ok(!output.stdout.trim().is_empty()),

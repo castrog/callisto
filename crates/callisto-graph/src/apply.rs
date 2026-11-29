@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use callisto_manifests::{open, Manifest, OpenContext, WorkspaceCargoResolver};
 use callisto_model::vcs::Pathspec;
 use callisto_model::{
-    ApplyPermit, CommandError, CommandRunner, DepKind, Ecosystem, LockfileRefreshResult, ManifestFormat, ManifestRole,
-    Version,
+    command_line_chunks, ApplyPermit, CommandError, CommandRunner, DepKind, Ecosystem, LockfileRefreshResult,
+    ManifestFormat, ManifestRole, Version,
 };
 
 use crate::cascade::DepWriteTarget;
@@ -640,8 +640,8 @@ fn active_ecosystems(plan: &VersionPlan) -> HashSet<Ecosystem> {
     active
 }
 
-/// Runs `git <prefix> <paths...>` in `root` with each path matched literally, mapping a non-zero exit to
-/// `GraphError::Command`.
+/// Runs `git <prefix> <paths...>` in `root` with each path matched literally, as many times as the command line needs,
+/// mapping a non-zero exit to `GraphError::Command`.
 fn run_git_on_paths<R: CommandRunner>(
     runner: &R,
     root: &Path,
@@ -649,15 +649,17 @@ fn run_git_on_paths<R: CommandRunner>(
     paths: &[&PathBuf],
 ) -> Result<(), GraphError> {
     let rendered: Vec<Pathspec> = paths.iter().map(|p| Pathspec::literal(p)).collect();
-    let mut args: Vec<&str> = prefix.to_vec();
-    args.extend(rendered.iter().map(Pathspec::as_str));
-    let output = runner.run("git", &args, root)?;
-    if !output.success() {
-        return Err(GraphError::Command(CommandError::Failed {
-            program: "git".to_string(),
-            exit_code: output.exit_code,
-            stderr: output.redacted_stderr(),
-        }));
+    for chunk in command_line_chunks(prefix, &rendered, Pathspec::as_str) {
+        let mut args: Vec<&str> = prefix.to_vec();
+        args.extend(chunk.iter().map(Pathspec::as_str));
+        let output = runner.run("git", &args, root)?;
+        if !output.success() {
+            return Err(GraphError::Command(CommandError::Failed {
+                program: "git".to_string(),
+                exit_code: output.exit_code,
+                stderr: output.redacted_stderr(),
+            }));
+        }
     }
     Ok(())
 }

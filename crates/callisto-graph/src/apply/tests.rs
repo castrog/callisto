@@ -31,6 +31,27 @@ fn staging_a_written_path_named_with_a_glob_stages_only_that_path() {
     assert_eq!(staged.stdout, "p/odd*/a\n");
 }
 
+/// A path list too long for one command line is staged in full.
+#[test]
+fn staging_a_path_list_longer_than_one_command_line_stages_every_path() {
+    let dir = tempfile::tempdir().expect("create tempdir");
+    let root = dir.path();
+    callisto_fixtures::git::init_repo(root);
+    let paths = callisto_fixtures::git::paths_over_arg_max();
+    std::fs::create_dir_all(root.join(paths[0].parent().unwrap())).unwrap();
+    for path in &paths {
+        std::fs::write(root.join(path), "1\n").unwrap();
+    }
+
+    let refs: Vec<&PathBuf> = paths.iter().collect();
+    run_git_on_paths(&callisto_fixtures::git::GitRunner, root, &["add", "--"], &refs).unwrap();
+
+    let staged = callisto_fixtures::git::GitRunner
+        .run("git", &["diff", "--cached", "--name-only", "-z"], root)
+        .unwrap();
+    assert_eq!(staged.stdout.split_terminator('\0').count(), paths.len());
+}
+
 /// A no-op runner that always reports success for any git command.
 struct NoopRunner;
 

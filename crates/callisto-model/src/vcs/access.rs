@@ -4,7 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::release_pr::REGULAR_FILE_MODE;
-use crate::{ApplyPermit, CommandOutput, CommandRunner, CommitSha, StagedChangeKindV1, StagedChangeV1, TagName};
+use crate::{
+    command_line_chunks, ApplyPermit, CommandOutput, CommandRunner, CommitSha, StagedChangeKindV1, StagedChangeV1,
+    TagName,
+};
 
 use crate::vcs::{GitCommit, GitStdout, LogEntry, Pathspec, TagSignPolicy, VcsError};
 
@@ -423,17 +426,12 @@ impl GitAccess<'_> {
         Err(probe_failed(&args, &self.root, &output))
     }
 
-    /// Files in `rev`'s tree matching one of `pathspecs` whose text contains `needle`, ignoring case.
+    /// Files in `rev`'s tree matching `pathspec` whose text contains `needle`, ignoring case.
     ///
     /// No match is an empty list; a revision that cannot be searched is an error.
-    pub fn files_containing_at(
-        &self,
-        rev: &str,
-        needle: &str,
-        pathspecs: &[Pathspec],
-    ) -> Result<Vec<PathBuf>, VcsError> {
+    pub fn files_containing_at(&self, rev: &str, needle: &str, pathspec: &Pathspec) -> Result<Vec<PathBuf>, VcsError> {
         // A user's `color.grep=always` would color the names, and `grep.fullName=true` make them repository-relative.
-        let mut args = vec![
+        let args = [
             "grep",
             "--no-color",
             "--no-full-name",
@@ -445,8 +443,8 @@ impl GitAccess<'_> {
             needle,
             rev,
             "--",
+            pathspec.as_str(),
         ];
-        args.extend(pathspecs.iter().map(Pathspec::as_str));
         let output = self.runner.run("git", &args, &self.root)?;
         if output.exit_code == Some(1) {
             return Ok(Vec::new());
@@ -496,28 +494,33 @@ impl GitAccess<'_> {
         Ok((!sha.is_empty()).then(|| sha.to_string()))
     }
 
-    /// The commits on HEAD's first-parent line that changed `pathspecs`, newest first. A merge commit counts when
-    /// it changes them relative to its first parent, so a squash or merge landing a release is one entry.
-    pub fn first_parent_commits_touching(&self, pathspecs: &[PathBuf]) -> Result<Vec<String>, VcsError> {
-        let mut args: Vec<String> = ["log", "--no-show-signature", "--first-parent", "--format=%H", "--"]
-            .map(str::to_owned)
-            .into();
-        args.extend(pathspecs.iter().map(|path| Pathspec::literal(path).as_str().to_owned()));
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let output = GitStdout::of(self.runner.run("git", &arg_refs, &self.root)?)
-            .map_err(|output| probe_failed(&arg_refs, &self.root, &output))?;
+    /// The commits on HEAD's first-parent line that changed `path`, newest first. A merge commit counts when it
+    /// changes it relative to its first parent, so a squash or merge landing a release is one entry.
+    pub fn first_parent_commits_touching(&self, path: &Path) -> Result<Vec<String>, VcsError> {
+        let path = Pathspec::literal(path);
+        let args = [
+            "log",
+            "--no-show-signature",
+            "--first-parent",
+            "--format=%H",
+            "--",
+            path.as_str(),
+        ];
+        let output = GitStdout::of(self.runner.run("git", &args, &self.root)?)
+            .map_err(|output| probe_failed(&args, &self.root, &output))?;
         Ok(output.lines().map(str::to_owned).collect())
     }
 
-    /// [`Self::first_parent_commits_touching`] for many paths in one `git log`, so each path's commits cost no process
-    /// of their own.
+    /// [`Self::first_parent_commits_touching`] for many paths in one `git log` (one per command line a long list
+    /// needs), so each path's commits cost no process of their own.
     pub fn first_parent_commits_by_path(&self, paths: &[PathBuf]) -> Result<FirstParentTouches, VcsError> {
         let mut touches = FirstParentTouches::default();
         if paths.is_empty() {
             return Ok(touches);
         }
         // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL.
-        let mut args: Vec<String> = [
+        let format = LogEntry::format("%H");
+        let head = [
             "log",
             "--no-show-signature",
             "--first-parent",
@@ -526,23 +529,78 @@ impl GitAccess<'_> {
             "-z",
             "--name-only",
             "--relative",
-            &LogEntry::format("%H"),
+            &format,
             "--",
-        ]
-        .map(str::to_owned)
-        .into();
-        args.extend(paths.iter().map(|path| Pathspec::literal(path).as_str().to_owned()));
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let output = self.runner.run("git", &arg_refs, &self.root)?;
-        let output = GitStdout::of(output).map_err(|output| probe_failed(&arg_refs, &self.root, &output))?;
-        for entry in output.log_entries()? {
+        ];
+        let pathspecs: Vec<Pathspec> = paths.iter().map(|path| Pathspec::literal(path)).collect();
+        let chunks = command_line_chunks(&head, &pathspecs, Pathspec::as_str);
+        let mut entries: Vec<(String, Vec<PathBuf>)> = Vec::new();
+        for chunk in &chunks {
+            let mut args = head.to_vec();
+            args.extend(chunk.iter().map(Pathspec::as_str));
+            let output = self.runner.run("git", &args, &self.root)?;
+            let output = GitStdout::of(output).map_err(|output| probe_failed(&args, &self.root, &output))?;
+            for entry in output.log_entries()? {
+                entries.push((entry.header.to_owned(), entry.files.iter().map(PathBuf::from).collect()));
+            }
+        }
+        if chunks.len() > 1 {
+            entries = self.in_walk_order(
+                &["--first-parent", "HEAD"],
+                entries,
+                |entry| &entry.0,
+                |kept, entry| {
+                    kept.1.extend(entry.1);
+                },
+            )?;
+        }
+        for (commit, files) in entries {
             let index = touches.commits.len();
-            touches.commits.push(entry.header.to_owned());
-            for file in entry.files {
-                touches.by_path.entry(PathBuf::from(file)).or_default().push(index);
+            touches.commits.push(commit);
+            for file in files {
+                let positions = touches.by_path.entry(file).or_default();
+                if positions.last() != Some(&index) {
+                    positions.push(index);
+                }
             }
         }
         Ok(touches)
+    }
+
+    /// `items`, gathered from several `git log` runs over parts of one path list, as a single run would list them: in
+    /// the order `git rev-list <walk>` lists their commits, each commit once, `merge` folding a repeat into the first.
+    fn in_walk_order<T>(
+        &self,
+        walk: &[&str],
+        items: Vec<T>,
+        commit: impl Fn(&T) -> &str,
+        mut merge: impl FnMut(&mut T, T),
+    ) -> Result<Vec<T>, VcsError> {
+        let mut args = vec!["rev-list"];
+        args.extend(walk);
+        let output = GitStdout::of(self.runner.run("git", &args, &self.root)?)
+            .map_err(|output| probe_failed(&args, &self.root, &output))?;
+        let position: std::collections::HashMap<&str, usize> =
+            output.lines().enumerate().map(|(index, sha)| (sha, index)).collect();
+        let mut by_position: std::collections::BTreeMap<usize, T> = std::collections::BTreeMap::new();
+        for item in items {
+            let Some(&at) = position.get(commit(&item)) else {
+                return Err(VcsError::MalformedLogOutput {
+                    detail: format!(
+                        "in `{}`: `git log` listed `{}`, which `git rev-list` did not",
+                        self.root.display(),
+                        commit(&item)
+                    ),
+                });
+            };
+            match by_position.entry(at) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(item);
+                }
+                std::collections::btree_map::Entry::Occupied(mut kept) => merge(kept.get_mut(), item),
+            }
+        }
+        Ok(by_position.into_values().collect())
     }
 
     /// Lists tag names, optionally filtered by `glob` (a [`globset::Glob`]
@@ -652,48 +710,58 @@ impl GitAccess<'_> {
     /// A `since_ref` that is given but does not resolve is
     /// [`VcsError::RefNotFound`], never a silent unbounded walk.
     pub fn commits_since(&self, since_ref: Option<&str>, pathspecs: &[PathBuf]) -> Result<Vec<GitCommit>, VcsError> {
-        let mut args: Vec<String> = vec![
-            "log".to_string(),
-            "--no-show-signature".to_string(),
-            "--no-merges".to_string(),
-            "--full-history".to_string(),
-            "-z".to_string(),
-            "--format=%H%n%B".to_string(),
-        ];
-
-        match since_ref {
-            Some(r) => args.push(format!("{r}..HEAD")),
-            None => args.push("HEAD".to_string()),
-        }
-
-        if !pathspecs.is_empty() {
-            args.push("--".to_string());
-            args.extend(pathspecs.iter().map(|p| Pathspec::literal(p).as_str().to_owned()));
-        }
-
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let output = match GitStdout::of(self.runner.run("git", &arg_refs, &self.root)?) {
-            Ok(output) => output,
-            Err(output) => {
-                if let Some(r) = since_ref
-                    && self.resolve_commit(r)?.is_none()
-                {
-                    return Err(VcsError::RefNotFound {
-                        ref_name: r.to_string(),
-                    });
-                }
-                if self.head_is_unborn() {
-                    return Ok(Vec::new());
-                }
-                return Err(VcsError::Git(format!(
-                    "`git log` failed in `{}`: {}",
-                    self.root.display(),
-                    output.redacted_stderr()
-                )));
-            }
+        let range = match since_ref {
+            Some(r) => format!("{r}..HEAD"),
+            None => "HEAD".to_owned(),
         };
+        let walk = ["--no-merges", "--full-history", range.as_str()];
+        let mut head = vec![
+            "log",
+            "--no-show-signature",
+            walk[0],
+            walk[1],
+            "-z",
+            "--format=%H%n%B",
+            walk[2],
+        ];
+        let pathspecs: Vec<Pathspec> = pathspecs.iter().map(|path| Pathspec::literal(path)).collect();
+        if !pathspecs.is_empty() {
+            head.push("--");
+        }
+        let chunks = command_line_chunks(&head, &pathspecs, Pathspec::as_str);
+        let mut commits = Vec::new();
+        for chunk in &chunks {
+            let mut args = head.clone();
+            args.extend(chunk.iter().map(Pathspec::as_str));
+            match GitStdout::of(self.runner.run("git", &args, &self.root)?) {
+                Ok(output) => commits.extend(parse_git_log_output(&output, &self.root)?),
+                Err(output) => return self.log_failed(since_ref, &output),
+            }
+        }
+        if chunks.len() > 1 {
+            commits = self.in_walk_order(&walk, commits, |commit| commit.sha.as_str(), |_, _| ())?;
+        }
+        Ok(commits)
+    }
 
-        parse_git_log_output(&output, &self.root)
+    /// Why `git log` over `since_ref..HEAD` failed: a bound that does not resolve, or an unborn HEAD, which has no
+    /// commits to list.
+    fn log_failed(&self, since_ref: Option<&str>, output: &CommandOutput) -> Result<Vec<GitCommit>, VcsError> {
+        if let Some(r) = since_ref
+            && self.resolve_commit(r)?.is_none()
+        {
+            return Err(VcsError::RefNotFound {
+                ref_name: r.to_string(),
+            });
+        }
+        if self.head_is_unborn() {
+            return Ok(Vec::new());
+        }
+        Err(VcsError::Git(format!(
+            "`git log` failed in `{}`: {}",
+            self.root.display(),
+            output.redacted_stderr()
+        )))
     }
 
     /// A repository with no commits yet; a damaged one must not look empty, so HEAD is not peeled.
@@ -1238,14 +1306,14 @@ mod tests {
             Some("hello needle")
         );
         assert_eq!(git.read_at("HEAD", Path::new("nope.txt")).unwrap(), None);
-        let named_a = [Pathspec::named_anywhere("a.txt")];
+        let named_a = Pathspec::named_anywhere("a.txt");
         assert_eq!(
             git.files_containing_at("HEAD", "NEEDLE", &named_a).unwrap(),
             [PathBuf::from("a.txt")]
         );
         assert!(git.files_containing_at("HEAD", "absent", &named_a).unwrap().is_empty());
         assert!(git
-            .files_containing_at("HEAD", "needle", &[Pathspec::named_anywhere("[a].txt")])
+            .files_containing_at("HEAD", "needle", &Pathspec::named_anywhere("[a].txt"))
             .unwrap()
             .is_empty());
         assert!(git.commit_adding(Path::new("a.txt")).unwrap().is_some());
@@ -1265,7 +1333,7 @@ mod tests {
         assert!(git.path_exists_at("HEAD", Path::new("a.txt")).is_err());
         assert!(git.read_at("HEAD", Path::new("a.txt")).is_err());
         assert!(git
-            .files_containing_at("HEAD", "x", &[Pathspec::named_anywhere("a")])
+            .files_containing_at("HEAD", "x", &Pathspec::named_anywhere("a"))
             .is_err());
         assert!(git.commit_adding(Path::new("a.txt")).is_err());
         assert!(git.list_tags(None).is_err());
@@ -1841,5 +1909,98 @@ mod tests {
             .unwrap();
 
         assert!(touches.touching(&[PathBuf::from("Cargo.toml")]).is_empty());
+    }
+
+    /// Paths whose literal pathspecs together exceed every platform's `ARG_MAX`; none of them exists.
+    fn paths_over_arg_max() -> Vec<PathBuf> {
+        let dir = "d".repeat(199);
+        (0..5000)
+            .map(|i| PathBuf::from(format!("{dir}/{dir}/{dir}/{i:0>99}")))
+            .collect()
+    }
+
+    fn commit_at(root: &Path, date: &str, file: &str) {
+        std::fs::write(root.join(file), date).unwrap();
+        real_git(root, &["add", file]);
+        let status = crate::vcs::tests::hermetic("git")
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+            ])
+            .args(["commit", "-q", "-m", date])
+            .env("GIT_AUTHOR_DATE", date)
+            .env("GIT_COMMITTER_DATE", date)
+            .current_dir(root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    /// A history whose commits to `a.txt` and `b.txt` interleave by date across a merge, so path lists split across
+    /// several runs must be merged back into git's own order.
+    fn interleaved_history() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        real_git(&root, &["init", "-q", "-b", "main"]);
+        commit_at(&root, "1000000000 +0000", "a.txt");
+        real_git(&root, &["checkout", "-q", "-b", "side"]);
+        commit_at(&root, "1000003000 +0000", "b.txt");
+        real_git(&root, &["checkout", "-q", "main"]);
+        commit_at(&root, "1000002000 +0000", "a.txt");
+        commit_at(&root, "1000004000 +0000", "b.txt");
+        let status = crate::vcs::tests::hermetic("git")
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+            ])
+            .args(["merge", "-q", "--no-ff", "-X", "theirs", "-m", "merge", "side"])
+            .env("GIT_AUTHOR_DATE", "1000005000 +0000")
+            .env("GIT_COMMITTER_DATE", "1000005000 +0000")
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        (dir, root)
+    }
+
+    /// Path lists too long for one command line are split, and the commits come back as one run would list them.
+    #[test]
+    fn commits_since_answers_a_path_list_longer_than_one_command_line() {
+        let (_dir, root) = interleaved_history();
+        let git = GitAccess::new(root, &RealGit);
+        let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
+        let mut long = vec![real[0].clone()];
+        long.extend(paths_over_arg_max());
+        long.push(real[1].clone());
+
+        let expected = git.commits_since(None, &real).unwrap();
+        assert_eq!(expected.len(), 4, "{expected:?}");
+        assert_eq!(git.commits_since(None, &long).unwrap(), expected);
+    }
+
+    /// Path lists too long for one command line are split, and each path's commits come back newest first.
+    #[test]
+    fn first_parent_commits_by_path_answers_a_path_list_longer_than_one_command_line() {
+        let (_dir, root) = interleaved_history();
+        let git = GitAccess::new(root, &RealGit);
+        let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
+        let mut long = vec![real[0].clone()];
+        long.extend(paths_over_arg_max());
+        long.push(real[1].clone());
+
+        let expected = git.first_parent_commits_by_path(&real).unwrap();
+        let touches = git.first_parent_commits_by_path(&long).unwrap();
+        assert_eq!(expected.touching(&real).len(), 4);
+        for paths in [&real[..1], &real[1..], &real[..]] {
+            assert_eq!(touches.touching(paths), expected.touching(paths), "{paths:?}");
+        }
     }
 }

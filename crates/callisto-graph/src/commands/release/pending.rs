@@ -35,7 +35,7 @@ pub fn pending_releases<R: CommandRunner, D: DependencyResolver>(
     from: Option<&CommitSha>,
 ) -> Result<Vec<PendingRelease>, GraphError> {
     let git = workspace.git_access();
-    let mut commits = git.first_parent_commits_touching(&[decision_path.to_path_buf()])?;
+    let mut commits = git.first_parent_commits_touching(decision_path)?;
     if let Some(from) = from {
         let at = commits
             .iter()

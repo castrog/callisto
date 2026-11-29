@@ -259,10 +259,61 @@ pub fn check_git_version(reported: &str) -> Result<(), CommandError> {
     }
 }
 
+/// Argument bytes one command line carries at most: the smallest `ARG_MAX` Linux has had, which leaves the environment
+/// room under every supported platform's limit.
+const COMMAND_LINE_BUDGET: usize = 128 * 1024;
+
+/// `tail` split into consecutive runs that each fit on one command line after `head`, `arg` naming each item's
+/// argument: one run, possibly empty, when all of it fits. An item too long for any command line gets a run of its own.
+pub fn command_line_chunks<'t, T>(head: &[&str], tail: &'t [T], arg: impl Fn(&T) -> &str) -> Vec<&'t [T]> {
+    // The kernel counts each argument's bytes, its terminating NUL and its pointer.
+    let cost = |text: &str| text.len() + 1 + std::mem::size_of::<usize>();
+    let head_cost: usize = head.iter().map(|text| cost(text)).sum();
+    let mut chunks = Vec::new();
+    let (mut start, mut used) = (0, head_cost);
+    for (index, item) in tail.iter().enumerate() {
+        let item_cost = cost(arg(item));
+        if index > start && used + item_cost > COMMAND_LINE_BUDGET {
+            chunks.push(&tail[start..index]);
+            (start, used) = (index, head_cost);
+        }
+        used += item_cost;
+    }
+    chunks.push(&tail[start..]);
+    chunks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A list that fits is one run; a longer one is split in order into runs within the budget, the head counted in
+    /// each, and an item longer than the budget runs alone.
+    #[test]
+    fn command_line_chunks_split_only_what_does_not_fit() {
+        let head = ["log", "--"];
+        let short = ["a".to_owned(), "b".to_owned()];
+        assert_eq!(command_line_chunks(&head, &short, String::as_str), [&short[..]]);
+        assert_eq!(
+            command_line_chunks(&head, &[] as &[String], String::as_str),
+            [&[] as &[String]]
+        );
+
+        let mut long: Vec<String> = (0..1000).map(|i| format!("{i:0>500}")).collect();
+        long.insert(500, "x".repeat(COMMAND_LINE_BUDGET));
+        let chunks = command_line_chunks(&head, &long, String::as_str);
+        assert!(chunks.len() > 2, "{}", chunks.len());
+        assert_eq!(chunks.concat(), long);
+        for chunk in &chunks {
+            let bytes: usize = head
+                .iter()
+                .copied()
+                .chain(chunk.iter().map(String::as_str))
+                .map(|a| a.len() + 1 + std::mem::size_of::<usize>())
+                .sum();
+            assert!(bytes <= COMMAND_LINE_BUDGET || chunk.len() == 1, "{bytes}");
+        }
+    }
     #[test]
     fn parses_git_version() {
         assert!(check_git_version("git version 2.39.5").is_ok());

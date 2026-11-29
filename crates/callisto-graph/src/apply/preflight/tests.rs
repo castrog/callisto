@@ -255,3 +255,17 @@ fn ignore_check_reads_paths_literally() {
     assert_eq!(ask("core/Cargo.toml"), 1);
     assert_eq!(ask("notes*/x"), 0);
 }
+
+/// A path list too long for one command line is still checked, and an ignored path in it is still found.
+#[test]
+fn ignore_check_answers_a_path_list_longer_than_one_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    repo_ignoring(root, "core/\n");
+    let mut paths = callisto_fixtures::git::paths_over_arg_max();
+    paths.push(PathBuf::from("core/Cargo.toml"));
+
+    let ignored = ignored_paths(&callisto_fixtures::git::GitRunner, root, &paths).unwrap();
+
+    assert_eq!(ignored, BTreeSet::from([PathBuf::from("core/Cargo.toml")]));
+}
