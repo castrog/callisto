@@ -175,17 +175,15 @@ fn release(
         advise(&mut *err, format_args!("{}\n", tag_missing_from_origin_note(&tag)));
     }
     let plan = match planned {
-        Err(error)
-            if matches!(
-                &error,
-                GraphError::ReleaseSelectionInvalid {
-                    reason: callisto_graph::error::ReleaseSelectionInvalidReason::NotARelease,
-                    ..
-                }
-            ) =>
-        {
-            // The version work that would make the selection a release is the answer to the refusal.
-            let pending = PendingWork::of(pending_version_work(&workspace, &selections));
+        Err(error) if not_a_release(&error).is_some() => {
+            // Only version work for the refused package answers the refusal; work elsewhere would not clear it.
+            let refused = not_a_release(&error).cloned();
+            let pending = PendingWork::of(pending_version_work(&workspace, &selections).map(|packages| {
+                packages
+                    .into_iter()
+                    .filter(|package| Some(package) == refused.as_ref())
+                    .collect()
+            }));
             write_release_preview_notes(None, &pending, &mut *err);
             return Err(error.into());
         }
@@ -993,6 +991,17 @@ fn read_artifact_manifest(path: &std::path::Path) -> Result<ArtifactManifestV1, 
         path: path.display().to_string(),
         detail: error.to_string(),
     })
+}
+
+/// The package a selection refusal names when it is not a release.
+fn not_a_release(error: &GraphError) -> Option<&callisto_model::ReleasePackageId> {
+    match error {
+        GraphError::ReleaseSelectionInvalid {
+            package,
+            reason: callisto_graph::error::ReleaseSelectionInvalidReason::NotARelease,
+        } => Some(package),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

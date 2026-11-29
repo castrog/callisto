@@ -163,7 +163,8 @@ pub fn pending_version_work<R: CommandRunner, D: DependencyResolver>(
     workspace: &Workspace<'_, R, D>,
     selections: &[ReleasePackageId],
 ) -> Result<Vec<ReleasePackageId>, GraphError> {
-    if workspace.root.join(workspace.config.pre_json_path()).exists() {
+    // Read with `version`'s own parser, so a broken `pre.json` is reported rather than taken for a cycle.
+    if super::version::read_pre_json(workspace)?.is_some() || super::version::changesets_bump_nothing(workspace)? {
         return Ok(Vec::new());
     }
     let options = super::VersionOptions {

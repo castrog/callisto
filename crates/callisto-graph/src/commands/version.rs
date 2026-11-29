@@ -140,21 +140,49 @@ pub fn plan_version<R: CommandRunner, D: DependencyResolver, I: SeverityInferenc
     plan_version_dated(ws, inference, opts, None)
 }
 
-/// `pre.json`, resolved against the workspace, and its text as read.
-fn read_pre_state<R: CommandRunner, D: DependencyResolver>(
+/// `pre.json` as written, read and parsed but with no key resolved against Git history, and its text.
+pub(crate) fn read_pre_json<R: CommandRunner, D: DependencyResolver>(
     ws: &Workspace<'_, R, D>,
-) -> Result<(Option<callisto_model::format::PreState>, Option<String>), GraphError> {
+) -> Result<Option<(callisto_model::format::PreState, String)>, GraphError> {
     let pre_path = ws.root.join(ws.config.pre_json_path());
     let pre_text = callisto_model::strict_fs::read_optional(&pre_path).map_err(|e| GraphError::PreJsonRead {
         path: pre_path.clone(),
         message: e.to_string(),
     })?;
     let Some(text) = pre_text else {
-        return Ok((None, None));
+        return Ok(None);
     };
     let state = callisto_model::format::parse_pre_json(&text).map_err(GraphError::PreJson)?;
+    Ok(Some((state, text)))
+}
+
+/// `pre.json`, resolved against the workspace, and its text as read.
+fn read_pre_state<R: CommandRunner, D: DependencyResolver>(
+    ws: &Workspace<'_, R, D>,
+) -> Result<(Option<callisto_model::format::PreState>, Option<String>), GraphError> {
+    let Some((state, text)) = read_pre_json(ws)? else {
+        return Ok((None, None));
+    };
     let state = ws.resolve_pre_state_from_json(state, &text)?;
     Ok((Some(state), Some(text)))
+}
+
+/// Whether the changesets outside a prerelease cycle bump nothing, decided before any version-only check runs.
+pub(crate) fn changesets_bump_nothing<R: CommandRunner, D: DependencyResolver>(
+    ws: &Workspace<'_, R, D>,
+) -> Result<bool, GraphError> {
+    let base_versions = ws.base_versions()?;
+    let agg = aggregate(
+        &ws.graph,
+        &ws.identity,
+        &ws.config,
+        ws.git_access(),
+        ws.tags()?,
+        &base_versions,
+        None,
+        &crate::infer::NoInference,
+    )?;
+    Ok(agg.severities().is_empty())
 }
 
 pub fn plan_version_dated<R: CommandRunner, D: DependencyResolver, I: SeverityInference>(

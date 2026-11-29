@@ -749,6 +749,68 @@ fn dry_run_with_pending_changesets_points_at_version() {
     );
 }
 
+/// A refused selection points at `callisto version` only when that work would clear the refusal: pending work for
+/// another selected package would leave the refused one refused.
+#[test]
+fn a_refusal_points_at_version_only_for_the_refused_package() {
+    let (dir, release_commit) = on_branch();
+    let root = dir.path();
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/core\", \"crates/other\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("crates/other/src")).unwrap();
+    fs::write(
+        root.join("crates/other/Cargo.toml"),
+        "[package]\nname = \"other\"\nversion = \"0.1.0\"\nedition = \"2021\"\ndescription = \"t\"\nlicense = \"MIT\"\n",
+    )
+    .unwrap();
+    fs::write(root.join("crates/other/src/lib.rs"), "").unwrap();
+    git(root, &["add", "."]);
+    git(root, &["commit", "-q", "-m", "add other"]);
+    let rig = Rig::new(&release_commit);
+    let released = rig.run(root, &["release"]);
+    assert!(released.status.success(), "{}", stderr(&released));
+    let added = callisto(
+        root,
+        &["add", "--package", "cargo/other:patch", "--summary", "Fix other"],
+    );
+    assert!(added.status.success(), "{}", stderr(&added));
+
+    let run = rig.run(
+        root,
+        &[
+            "--format",
+            "text",
+            "--dry-run",
+            "release",
+            "--package",
+            "cargo/core-crate",
+            "--package",
+            "cargo/other",
+        ],
+    );
+    assert!(!run.status.success(), "{}", stderr(&run));
+    assert!(stderr(&run).contains("E169"), "{}", stderr(&run));
+    assert!(!stderr(&run).contains("callisto version"), "{}", stderr(&run));
+}
+
+/// A `pre.json` that cannot be read as one is reported, not taken for a prerelease cycle that hides the hint.
+#[test]
+fn a_broken_pre_json_is_reported_by_the_pending_check() {
+    let (dir, release_commit) = on_branch();
+    let root = dir.path();
+    let rig = Rig::new(&release_commit);
+    fs::write(root.join(".changeset/pre.json"), "{ not json").unwrap();
+    let preview = rig.run(root, &["--format", "text", "--dry-run", "release"]);
+    assert!(
+        stderr(&preview).contains("could not check for pending version work (E114)"),
+        "{}",
+        stderr(&preview)
+    );
+}
+
 /// `--package` narrows the pending-work hint to what the selection would release.
 #[test]
 fn the_pending_work_hint_follows_the_release_selection() {
