@@ -553,7 +553,7 @@ mod tests {
     }
 
     fn git(root: &Path, args: &[&str]) {
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()

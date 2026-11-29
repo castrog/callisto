@@ -288,6 +288,9 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
 }
 
 #[cfg(test)]
+mod native_remote_tests;
+
+#[cfg(test)]
 mod tests {
     use super::super::loopback::fixtures;
     use super::*;
@@ -750,7 +753,7 @@ mod tests {
         callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
         callisto_fixtures::git::run_git(dir.path(), &["branch", "v1"]);
         callisto_fixtures::git::run_git(dir.path(), &["tag", "-a", "-m", "v1", "--no-sign", "v1"]);
-        let head = std::process::Command::new("git")
+        let head = callisto_fixtures::git::git_command()
             .args(["rev-parse", "HEAD"])
             .current_dir(dir.path())
             .output()
@@ -763,7 +766,7 @@ mod tests {
         let endpoint = remote.path().to_str().unwrap();
         push_tag(&callisto_fixtures::git::GitRunner, dir.path(), endpoint, &operation).unwrap();
 
-        let refs = std::process::Command::new("git")
+        let refs = callisto_fixtures::git::git_command()
             .args(["for-each-ref", "--format=%(refname)"])
             .current_dir(remote.path())
             .output()

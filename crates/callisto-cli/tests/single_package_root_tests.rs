@@ -215,7 +215,7 @@ fn root_package_release_commit_accepts_default_and_configured_changelog_paths() 
             assert!(root.join(changelog_path).exists());
             run_git(root, &["add", "."]);
             run_git(root, &["commit", "-q", "-m", "release root package"]);
-            let head = std::process::Command::new("git")
+            let head = callisto_fixtures::git::git_command()
                 .args(["rev-parse", "HEAD"])
                 .current_dir(root)
                 .output()
@@ -225,7 +225,7 @@ fn root_package_release_commit_accepts_default_and_configured_changelog_paths() 
             run_git(root, &["checkout", "--detach", &commit]);
             let external = tempfile::tempdir().unwrap();
             let intent_path = external.path().join("intent.json");
-            let out = std::process::Command::new(env!("CARGO_BIN_EXE_callisto"))
+            let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
                 .args([
                     "--cwd",
                     root.to_str().unwrap(),

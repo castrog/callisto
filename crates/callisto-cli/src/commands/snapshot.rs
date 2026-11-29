@@ -93,19 +93,19 @@ mod tests {
             std::process::ExitCode::SUCCESS
         );
 
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(["add", "."])
             .current_dir(root)
             .status()
             .unwrap()
             .success());
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(["-c", "commit.gpgSign=false", "commit", "-m", "seed", "--allow-empty"])
             .current_dir(root)
             .status()
             .unwrap()
             .success());
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(["rev-parse", "--verify", "HEAD"])
             .current_dir(root)
             .status()

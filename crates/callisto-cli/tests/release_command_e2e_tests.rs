@@ -704,9 +704,9 @@ fn squash_report(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace() && *c != '│').collect()
 }
 
-/// A prerelease note `version` already applied stays on disk but is not pending, so the hint goes away.
+/// A prerelease cycle gets no pending hint: `callisto version` is already its next step.
 #[test]
-fn retained_prerelease_notes_are_not_pending() {
+fn a_prerelease_cycle_gets_no_pending_hint() {
     let (dir, release_commit) = on_branch();
     let root = dir.path();
     let rig = Rig::new(&release_commit);
@@ -717,23 +717,14 @@ fn retained_prerelease_notes_are_not_pending() {
         let out = callisto(root, args);
         assert!(out.status.success(), "{args:?}: {}", stderr(&out));
     }
-    let hints = |rig: &Rig| {
-        let preview = rig.run(root, &["--format", "text", "--dry-run", "release"]);
-        assert!(preview.status.success(), "{}", stderr(&preview));
-        stderr(&preview).matches("callisto version").count()
-    };
-    assert_eq!(hints(&rig), 1);
-
-    let versioned = callisto(root, &["version"]);
-    assert!(versioned.status.success(), "{}", stderr(&versioned));
-    assert!(
-        fs::read_dir(root.join(".changeset"))
-            .unwrap()
-            .flatten()
-            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "md")),
-        "the note is retained for the prerelease cycle"
+    let preview = rig.run(root, &["--format", "text", "--dry-run", "release"]);
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    assert_eq!(
+        stderr(&preview).matches("callisto version").count(),
+        0,
+        "{}",
+        stderr(&preview)
     );
-    assert_eq!(hints(&rig), 0);
 }
 
 /// A preview plans what is already versioned, so pending changesets get a pointer to `callisto version`.

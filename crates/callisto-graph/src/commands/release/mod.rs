@@ -121,7 +121,7 @@ pub(crate) mod tests {
                     stderr: format!("error: could not find `{spec}` in registry `crates-io`\n"),
                 });
             }
-            let output = std::process::Command::new(program)
+            let output = callisto_fixtures::git::fixture_command(program)
                 .args(args)
                 .current_dir(cwd)
                 .output()
@@ -205,7 +205,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -253,7 +253,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -387,7 +387,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -653,7 +653,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -807,7 +807,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -960,7 +960,7 @@ pub(crate) mod tests {
             ["commit", "-q", "-m", "fixture"].as_slice(),
             ["checkout", "--detach", "-q", "HEAD"].as_slice(),
         ] {
-            assert!(std::process::Command::new("git")
+            assert!(callisto_fixtures::git::git_command()
                 .args(args)
                 .current_dir(dir.path())
                 .status()
@@ -1105,7 +1105,7 @@ pub(crate) mod tests {
             .id()
             .clone();
         let tag_name = "release-fixture@1.2.3";
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args([
                 "-c",
                 "tag.gpgSign=false",
@@ -1161,13 +1161,13 @@ pub(crate) mod tests {
             .expect("tag operation")
             .id()
             .clone();
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(["commit", "--allow-empty", "-qm", "other"])
             .current_dir(dir.path())
             .status()
             .unwrap()
             .success());
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args([
                 "-c",
                 "tag.gpgSign=false",

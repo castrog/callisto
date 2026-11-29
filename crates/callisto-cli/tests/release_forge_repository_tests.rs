@@ -1,6 +1,6 @@
 //! `[release].forge-repository` is the one release destination; profiles are gone.
 
-use std::{fs, process::Command};
+use std::fs;
 
 const HEAD: &str = "[release]\nproduct-package = \"cargo/core-crate\"\n";
 const ARTIFACTS: &str = "\n[[release.artifact]]\npackage = \"cargo/core-crate\"\ntarget = \"aarch64-apple-darwin\"\nasset-name = \"callisto-aarch64-apple-darwin.tar.gz\"\n\n[[release.artifact]]\npackage = \"cargo/core-crate\"\ntarget = \"x86_64-unknown-linux-gnu\"\nasset-name = \"callisto-x86_64-unknown-linux-gnu.tar.gz\"\n\n[[release.artifact]]\npackage = \"cargo/core-crate\"\ntarget = \"x86_64-unknown-linux-musl\"\nasset-name = \"callisto-x86_64-unknown-linux-musl.tar.gz\"\n\n[[release.artifact]]\npackage = \"cargo/core-crate\"\ntarget = \"wasm32-wasip1\"\nasset-name = \"callisto-moon.wasm\"\n";
@@ -27,7 +27,7 @@ fn status_with(keys: &str, fragment: &str) -> (bool, Vec<String>, String) {
     fs::write(root.join("callisto.toml"), format!("{HEAD}{keys}{ARTIFACTS}{fragment}")).unwrap();
     git(root, &["add", "."]);
     git(root, &["commit", "-m", "initial"]);
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap(), "status"])
         .output()
         .unwrap();
@@ -52,7 +52,7 @@ fn status_with(keys: &str, fragment: &str) -> (bool, Vec<String>, String) {
 
 /// Runs `callisto <args>` from a directory that does not exist, so any workspace load would fail.
 fn without_workspace(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", "/nonexistent/callisto-workspace"])
         .args(args)
         .output()

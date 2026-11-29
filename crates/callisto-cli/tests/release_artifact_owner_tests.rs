@@ -255,7 +255,7 @@ fn a_preview_with_an_unreachable_origin_prints_no_git_error() {
         dir.path(),
         &["remote", "set-url", "origin", "git@github.com:example/core-crate.git"],
     );
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--format",
             "json",

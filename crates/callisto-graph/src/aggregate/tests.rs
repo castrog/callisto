@@ -61,7 +61,7 @@ struct RealGitRunner;
 
 impl CommandRunner for RealGitRunner {
     fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
-        let output = std::process::Command::new(program)
+        let output = callisto_fixtures::git::fixture_command(program)
             .args(args)
             .current_dir(cwd)
             .output()
@@ -268,7 +268,7 @@ fn test_aggregate_scopes_inference_window_to_last_tag() {
     run_git(root, &["add", "."]);
     run_git(root, &["commit", "-q", "-m", "feat: add changes file"]);
 
-    let expected_sha_output = std::process::Command::new("git")
+    let expected_sha_output = callisto_fixtures::git::git_command()
         .args(["rev-parse", "--verify", "--quiet", &format!("{tag_name}^{{commit}}")])
         .current_dir(root)
         .output()
@@ -629,7 +629,7 @@ fn test_aggregate_resolves_since_to_the_tag_commit() {
     run_git(root, &["add", "."]);
     run_git(root, &["commit", "-q", "-m", "feat: add changes file"]);
 
-    let expected_sha_output = std::process::Command::new("git")
+    let expected_sha_output = callisto_fixtures::git::git_command()
         .args(["rev-parse", "--verify", "--quiet", &format!("{tag_name}^{{commit}}")])
         .current_dir(root)
         .output()
@@ -2381,7 +2381,7 @@ fn auto_package_with_tag_of_tag() -> (tempfile::TempDir, SinglePackageGraph, Com
     run_git(root, &["tag", "-a", "pkg-a@1.0.0", "-m", "outer", "inner"]);
     std::fs::create_dir_all(root.join(".changeset")).unwrap();
     std::fs::write(root.join(".changeset/fix.md"), "---\npkg-a: patch\n---\n\nFix a bug.\n").unwrap();
-    let head = std::process::Command::new("git")
+    let head = callisto_fixtures::git::git_command()
         .args(["rev-parse", "HEAD"])
         .current_dir(root)
         .output()
@@ -2560,7 +2560,7 @@ fn active_inference_needing_full_history_fails_in_a_shallow_clone() {
     let clone_dir = tempfile::tempdir().unwrap();
     let clone = clone_dir.path().join("clone");
     let url = format!("file://{}", origin.path().display());
-    let status = std::process::Command::new("git")
+    let status = callisto_fixtures::git::git_command()
         .args(["clone", "-q", "--depth", "1", "--no-single-branch", &url])
         .arg(&clone)
         .status()

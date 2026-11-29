@@ -10,7 +10,6 @@
 //! discovery, the dependency graph, and the cascade solver.
 
 use std::path::Path;
-use std::process::Command;
 
 use tempfile::TempDir;
 
@@ -23,13 +22,13 @@ fn git_init(root: &Path) {
 }
 
 fn git_commit_all(root: &Path, message: &str) {
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", message])
         .current_dir(root)
         .status()
@@ -38,7 +37,7 @@ fn git_commit_all(root: &Path, message: &str) {
 }
 
 fn run_callisto(root: &Path, args: &[&str]) -> serde_json::Value {
-    let output = Command::new(callisto_bin())
+    let output = callisto_fixtures::git::fixture_command(callisto_bin())
         .arg("--cwd")
         .arg(root)
         .arg("--format")

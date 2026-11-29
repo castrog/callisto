@@ -3,12 +3,11 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use callisto_fixtures::git::{init_repo, run_git};
 
 fn callisto(root: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap()])
         .args(args)
         .output()

@@ -8,7 +8,7 @@
 /// injects at test compile time, so no hard-coded path is needed.
 #[test]
 fn test_add_non_interactive_via_pipe() {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use tempfile::TempDir;
 
     // Build a minimal workspace so the binary can locate a root.
@@ -28,7 +28,7 @@ fn test_add_non_interactive_via_pipe() {
     // Pipe /dev/null as stdin — not a TTY.
     let stdin_file = std::fs::File::open(std::path::Path::new("/dev/null")).unwrap();
 
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "add"])
         .stdin(stdin_file)
         .stdout(Stdio::piped())
@@ -60,7 +60,7 @@ fn test_add_non_interactive_via_pipe() {
 /// (non-TTY), and the written entry keeps its ecosystem-qualified name.
 #[test]
 fn test_add_flags_path_skips_tty_check_entirely() {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use tempfile::TempDir;
 
     let tmp = TempDir::new().unwrap();
@@ -90,7 +90,7 @@ fn test_add_flags_path_skips_tty_check_entirely() {
     let bin = env!("CARGO_BIN_EXE_callisto");
     let stdin_file = std::fs::File::open(std::path::Path::new("/dev/null")).unwrap();
 
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args([
             "--cwd",
             &root.to_string_lossy(),
@@ -129,8 +129,6 @@ fn test_add_flags_path_skips_tty_check_entirely() {
 /// JSON null; the linux triple's abi is a non-null string.
 #[test]
 fn matrix_napi_and_maturin_share_triple_derivation() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -155,7 +153,7 @@ fn matrix_napi_and_maturin_share_triple_derivation() {
 
     napi_crate(root, "napi-mod");
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -200,8 +198,6 @@ fn matrix_napi_and_maturin_share_triple_derivation() {
 /// cargo binary is a `cargo` platformTargets entry alongside napi entries.
 #[test]
 fn matrix_lists_release_artifact_cargo_binaries_beside_napi_targets() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -232,7 +228,7 @@ fn matrix_lists_release_artifact_cargo_binaries_beside_napi_targets() {
     .unwrap();
 
     napi_crate(root, "napi-mod");
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -261,8 +257,6 @@ fn matrix_lists_release_artifact_cargo_binaries_beside_napi_targets() {
 /// Two cargo artifacts on one triple are ordered by asset name, not by declaration order.
 #[test]
 fn matrix_orders_same_triple_cargo_artifacts_by_asset_name() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -286,7 +280,7 @@ fn matrix_orders_same_triple_cargo_artifacts_by_asset_name() {
     )
     .unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -308,8 +302,6 @@ fn matrix_orders_same_triple_cargo_artifacts_by_asset_name() {
 /// A cargo `[[release.artifact]]` naming no workspace package is a warning, not a silent drop.
 #[test]
 fn matrix_warns_on_a_release_artifact_with_an_unknown_package() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -321,7 +313,7 @@ fn matrix_warns_on_a_release_artifact_with_an_unknown_package() {
     )
     .unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -347,8 +339,6 @@ fn matrix_warns_on_a_release_artifact_with_an_unknown_package() {
 /// packages each produce the exact runtimeVersions shape the spec pins.
 #[test]
 fn matrix_runtime_versions_npm_python_and_dual_manifest() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -385,7 +375,7 @@ fn matrix_runtime_versions_npm_python_and_dual_manifest() {
     .unwrap();
 
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -420,8 +410,6 @@ fn matrix_runtime_versions_npm_python_and_dual_manifest() {
 /// empty report on stdout.
 #[test]
 fn matrix_package_filter_and_unknown_package_via_binary() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -444,7 +432,7 @@ fn matrix_package_filter_and_unknown_package_via_binary() {
     napi_crate(root, "pkg-b");
     let bin = env!("CARGO_BIN_EXE_callisto");
 
-    let filtered = Command::new(bin)
+    let filtered = callisto_fixtures::git::fixture_command(bin)
         .args([
             "--cwd",
             &root.to_string_lossy(),
@@ -469,7 +457,7 @@ fn matrix_package_filter_and_unknown_package_via_binary() {
         "runtimeVersions must exclude pkg-b"
     );
 
-    let unknown = Command::new(bin)
+    let unknown = callisto_fixtures::git::fixture_command(bin)
         .args([
             "--cwd",
             &root.to_string_lossy(),
@@ -499,8 +487,6 @@ fn matrix_package_filter_and_unknown_package_via_binary() {
 /// empty napi.targets = [] still produces a present platformTargets entry.
 #[test]
 fn matrix_orders_keys_lexicographically_across_three_packages() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -530,7 +516,7 @@ fn matrix_orders_keys_lexicographically_across_three_packages() {
     napi_crate(root, "zeta");
     napi_crate(root, "mid");
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .unwrap();
@@ -572,8 +558,6 @@ fn matrix_orders_keys_lexicographically_across_three_packages() {
 /// "diagnostics" key, and exits 0.
 #[test]
 fn matrix_empty_workspace_produces_exact_empty_report_shape() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -581,7 +565,7 @@ fn matrix_empty_workspace_produces_exact_empty_report_shape() {
     std::fs::write(root.join("callisto.toml"), "").unwrap();
 
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .unwrap();
@@ -611,8 +595,6 @@ fn matrix_empty_workspace_produces_exact_empty_report_shape() {
 /// recognised triple (from both packages) present.
 #[test]
 fn matrix_unrecognised_triple_end_to_end_diagnostic_contract() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -638,7 +620,7 @@ fn matrix_unrecognised_triple_end_to_end_diagnostic_contract() {
     napi_crate(root, "mixed-mod");
     napi_crate(root, "clean-mod");
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let output = Command::new(bin)
+    let output = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .expect("failed to spawn callisto binary");
@@ -688,8 +670,6 @@ fn matrix_unrecognised_triple_end_to_end_diagnostic_contract() {
 /// must both exit 0 and produce identical non-empty, non-JSON stdout.
 #[test]
 fn matrix_text_format_and_bare_invocation_match_and_are_non_json() {
-    use std::process::Command;
-
     let tmp = tempfile::TempDir::new().unwrap();
     callisto_fixtures::git::init_repo(tmp.path());
     let root = tmp.path();
@@ -707,13 +687,13 @@ fn matrix_text_format_and_bare_invocation_match_and_are_non_json() {
     napi_crate(root, "native-mod");
     let bin = env!("CARGO_BIN_EXE_callisto");
 
-    let explicit_text = Command::new(bin)
+    let explicit_text = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "--format", "text", "matrix"])
         .output()
         .unwrap();
     assert!(explicit_text.status.success());
 
-    let bare = Command::new(bin)
+    let bare = callisto_fixtures::git::fixture_command(bin)
         .args(["--cwd", &root.to_string_lossy(), "matrix"])
         .output()
         .unwrap();
@@ -794,7 +774,7 @@ fn base_workspace() -> tempfile::TempDir {
 }
 
 fn run_matrix_json(root: &std::path::Path) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", &root.to_string_lossy(), "--format", "json", "matrix"])
         .output()
         .unwrap()

@@ -148,7 +148,7 @@ struct Run {
 }
 
 fn run_init(root: &Path, args: InitArgs, interactive: bool, answers: Vec<Answer>, dry_run: bool) -> Run {
-    run_init_with_runner(root, args, interactive, answers, dry_run, &CliCommandRunner)
+    run_init_with_runner(root, args, interactive, answers, dry_run, &FixtureCliRunner)
 }
 
 fn run_init_with_runner<R: CommandRunner>(
@@ -952,7 +952,7 @@ fn json_reports_on_stdout() {
             &mut Scripted::new(vec![], &out),
             &mut out.clone(),
             &mut err.clone(),
-            &CliCommandRunner,
+            &FixtureCliRunner,
         )
         .unwrap(),
         std::process::ExitCode::SUCCESS
@@ -967,7 +967,58 @@ fn workflow_file(root: &Path) -> String {
     std::fs::read_to_string(root.join(".github/workflows/callisto-release.yml")).unwrap()
 }
 
-/// Delegates every call to the real `CliCommandRunner`, except `git
+/// The real `CliCommandRunner`, whose children ignore the machine's git config as fixture git does. Every call goes
+/// through its environment-setting entry point, so caller timeouts become the local git deadline and stderr echoes;
+/// piped input, which that runner cannot combine with extra variables, goes to the fixture git runner.
+struct FixtureCliRunner;
+
+impl CommandRunner for FixtureCliRunner {
+    fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
+        self.run_with_env(program, args, cwd, &[])
+    }
+    fn run_with_timeout(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        _timeout: std::time::Duration,
+    ) -> Result<CommandOutput, CommandError> {
+        self.run_with_env(program, args, cwd, &[])
+    }
+    fn run_quiet(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        _timeout: std::time::Duration,
+    ) -> Result<CommandOutput, CommandError> {
+        self.run_with_env(program, args, cwd, &[])
+    }
+    fn run_with_env(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> Result<CommandOutput, CommandError> {
+        let env: Vec<(&str, &str)> = callisto_fixtures::git::MACHINE_GIT_CONFIG_OFF
+            .into_iter()
+            .chain(env.iter().copied())
+            .collect();
+        CliCommandRunner.run_with_env(program, args, cwd, &env)
+    }
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        stdin: &[u8],
+    ) -> Result<CommandOutput, CommandError> {
+        callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
+}
+
+/// Delegates every call to [`FixtureCliRunner`], except `git
 /// ls-remote` (used only to resolve `callisto@<version>`'s commit),
 /// answered from canned output -- keeps these tests network-free without
 /// faking the many other git calls `run()` legitimately makes against
@@ -978,7 +1029,7 @@ struct FakeLsRemote {
 
 impl CommandRunner for FakeLsRemote {
     fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
-        CliCommandRunner.run(program, args, cwd)
+        FixtureCliRunner.run(program, args, cwd)
     }
     fn run_with_timeout(
         &self,
@@ -987,7 +1038,7 @@ impl CommandRunner for FakeLsRemote {
         cwd: &Path,
         timeout: std::time::Duration,
     ) -> Result<CommandOutput, CommandError> {
-        CliCommandRunner.run_with_timeout(program, args, cwd, timeout)
+        FixtureCliRunner.run_with_timeout(program, args, cwd, timeout)
     }
     fn run_quiet(
         &self,
@@ -1003,7 +1054,7 @@ impl CommandRunner for FakeLsRemote {
                 stderr: String::new(),
             });
         }
-        CliCommandRunner.run_quiet(program, args, cwd, timeout)
+        FixtureCliRunner.run_quiet(program, args, cwd, timeout)
     }
     fn run_with_stdin(
         &self,
@@ -1012,7 +1063,7 @@ impl CommandRunner for FakeLsRemote {
         cwd: &Path,
         stdin: &[u8],
     ) -> Result<CommandOutput, CommandError> {
-        CliCommandRunner.run_with_stdin(program, args, cwd, stdin)
+        FixtureCliRunner.run_with_stdin(program, args, cwd, stdin)
     }
 }
 
@@ -1566,7 +1617,7 @@ fn unsupported_workspace_skips_workflow_generation_with_a_json_diagnostic() {
             &mut Scripted::new(vec![Answer::Confirm(true)], &out),
             &mut out.clone(),
             &mut err.clone(),
-            &CliCommandRunner,
+            &FixtureCliRunner,
         )
         .unwrap(),
         std::process::ExitCode::SUCCESS
@@ -1935,7 +1986,7 @@ fn a_typed_product_name_resolves_as_the_flag_does() {
         )
         .unwrap();
     }
-    let facts = scaffold::detect(root, &IgnoreWalkLocator::new(root), &CliCommandRunner).unwrap();
+    let facts = scaffold::detect(root, &IgnoreWalkLocator::new(root), &FixtureCliRunner).unwrap();
     let binaries: Vec<&InitPackage> = facts.binary_packages().collect();
     let ids: Vec<&str> = binaries.iter().map(|package| package.id.as_str()).collect();
     assert_eq!(ids, ["cargo/app", "cargo/tool"]);

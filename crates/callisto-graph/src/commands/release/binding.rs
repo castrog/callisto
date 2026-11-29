@@ -167,7 +167,7 @@ impl Origin {
             root,
             timeouts::LOCAL_GIT,
         )?;
-        Ok((output.exit_code == Some(0)).then(|| output.stdout.trim().to_owned()))
+        Ok((output.exit_code == Some(0)).then(|| printed_url(&output.stdout).to_owned()))
     }
 
     pub(crate) fn parse_push_url(raw: Option<&str>) -> Self {
@@ -234,7 +234,17 @@ pub(crate) fn recheck_git_remote(
 
 /// The strict parser behind [`Origin::Hosted`]: `https://` or `ssh://git@` with an owner and repository, or
 /// `git@host:owner/repo`.
+/// The URL `git remote get-url` printed, without the newline that ends it.
+fn printed_url(stdout: &str) -> &str {
+    stdout.strip_suffix('\n').unwrap_or(stdout)
+}
+
 pub(crate) fn canonical_git_remote(raw: &str) -> Result<PreparedGitRemote, &'static str> {
+    // Git keeps a line break as part of the URL, where `url::Url` would drop it.
+    if raw.contains(['\r', '\n']) {
+        return Err("URL contains a line break");
+    }
+    let raw = raw.trim();
     let ssh_url = if raw.starts_with("git@") && !raw.contains("//") {
         let (host, path) = raw
             .strip_prefix("git@")

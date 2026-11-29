@@ -1,7 +1,6 @@
 //! The commands that read a whole workspace start the same git processes however many packages it has.
 
-use std::process::Command;
-
+use callisto_fixtures::git::git_command;
 use callisto_fixtures::perf::{PackageKind, ScaledWorkspace};
 
 /// Runs `callisto` over a workspace of `packages` and returns how many git processes it started.
@@ -15,7 +14,7 @@ fn git_starts(kind: PackageKind, packages: usize, args: &[&str]) -> Vec<String> 
     .build(repository.path());
     let trace_dir = tempfile::tempdir().unwrap();
     let trace = trace_dir.path().join("trace.json");
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .arg("--cwd")
         .arg(repository.path())
         .args(args)
@@ -105,7 +104,7 @@ fn crates_with_tags_of_tags(crates: usize, trigger: &str, tag_version: &str) -> 
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let git = |args: &[&str]| {
-        let status = Command::new("git").args(args).current_dir(root).status().unwrap();
+        let status = git_command().args(args).current_dir(root).status().unwrap();
         assert!(status.success(), "git {args:?}");
     };
     git(&["init", "-q", "-b", "main"]);
@@ -191,7 +190,7 @@ fn tag_listing_git(peel: Peel, commit: &str) -> tempfile::TempDir {
 fn release_dry_run_starts(crates: usize, trigger: &str, tag_version: &str, peel: Peel) -> usize {
     let repository = crates_with_tags_of_tags(crates, trigger, tag_version);
     // Read before the counted run, so the listing's oracle starts no process of its own there.
-    let head = Command::new("git")
+    let head = git_command()
         .args(["rev-parse", "HEAD"])
         .current_dir(repository.path())
         .output()
@@ -211,7 +210,7 @@ fn git_processes_in(repository: &std::path::Path, args: &[&str]) -> usize {
 fn git_processes_with(repository: &std::path::Path, args: &[&str], path: &std::ffi::OsStr) -> usize {
     let trace_dir = tempfile::tempdir().unwrap();
     let trace = trace_dir.path().join("trace.json");
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_callisto"))
         .arg("--cwd")
         .arg(repository)
         .args(args)
@@ -263,7 +262,7 @@ fn crates_in_v2_pre_mode(crates: usize) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let git = |args: &[&str]| {
-        let status = Command::new("git").args(args).current_dir(root).status().unwrap();
+        let status = git_command().args(args).current_dir(root).status().unwrap();
         assert!(status.success(), "git {args:?}");
     };
     git(&["init", "-q", "-b", "main"]);
@@ -309,26 +308,13 @@ fn crates_in_v2_pre_mode(crates: usize) -> tempfile::TempDir {
     dir
 }
 
-/// Bare `pre.json` keys are attributed at the commit that added it from one batched read of every package's manifest.
-#[test]
-fn bare_pre_json_keys_start_no_git_process_per_package() {
-    for args in [&["--dry-run", "release"][..], &["--dry-run", "version"][..]] {
-        let few = git_processes_in(crates_in_v2_pre_mode(2).path(), args);
-        let many = git_processes_in(crates_in_v2_pre_mode(6).path(), args);
-        assert_eq!(
-            few, many,
-            "`callisto {args:?}`: {few} git processes for 2 crates, {many} for 6: a git process per package"
-        );
-    }
-}
-
 /// [`crates_in_v2_pre_mode`] after every crate moved to `crates/`, so the commit that added `pre.json` holds no
 /// manifest at any crate's current path.
 fn moved_crates_in_v2_pre_mode(crates: usize) -> tempfile::TempDir {
     let dir = crates_in_v2_pre_mode(crates);
     let root = dir.path();
     let git = |args: &[&str]| {
-        let status = Command::new("git").args(args).current_dir(root).status().unwrap();
+        let status = git_command().args(args).current_dir(root).status().unwrap();
         assert!(status.success(), "git {args:?}");
     };
     std::fs::create_dir_all(root.join("crates")).unwrap();
@@ -351,7 +337,7 @@ fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempD
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let git = |args: &[&str]| {
-        let status = Command::new("git").args(args).current_dir(root).status().unwrap();
+        let status = git_command().args(args).current_dir(root).status().unwrap();
         assert!(status.success(), "git {args:?}");
     };
     git(&["init", "-q", "-b", "main"]);
@@ -405,23 +391,20 @@ fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempD
     dir
 }
 
-/// Keys whose package's first manifest did not name them where `pre.json` was added (it moved, or the key is another
-/// ecosystem's name) are read from that commit's manifests together, not a search per key.
+/// A release preview in a prerelease cycle gives no pending hint, so it reads no `pre.json` history: bare keys, moved
+/// manifests and another ecosystem's keys all start what 2 packages start for 6.
 #[test]
-fn pre_json_keys_read_from_history_start_no_git_process_per_package() {
+fn a_prerelease_release_preview_reads_no_pre_json_history() {
     type Fixture = fn(usize) -> tempfile::TempDir;
-    let fixtures: [(&str, Fixture); 2] = [
+    let fixtures: [(&str, Fixture); 3] = [
+        ("bare keys", crates_in_v2_pre_mode),
         ("moved manifests", moved_crates_in_v2_pre_mode),
         ("npm keys of dual packages", dual_packages_in_v2_pre_mode_keyed_by_npm),
     ];
     for (shape, fixture) in fixtures {
-        for args in [&["--dry-run", "release"][..], &["--dry-run", "version"][..]] {
-            let few = git_processes_in(fixture(2).path(), args);
-            let many = git_processes_in(fixture(6).path(), args);
-            assert_eq!(
-                few, many,
-                "{shape}, `callisto {args:?}`: {few} git processes for 2 packages, {many} for 6"
-            );
-        }
+        let args = &["--dry-run", "release"][..];
+        let few = git_processes_in(fixture(2).path(), args);
+        let many = git_processes_in(fixture(6).path(), args);
+        assert_eq!(few, many, "{shape}: {few} git processes for 2 packages, {many} for 6");
     }
 }

@@ -3,7 +3,6 @@
 mod release_harness;
 
 use std::fs;
-use std::process::Command;
 
 use release_harness::*;
 
@@ -33,7 +32,7 @@ fn assert_exit(dir: &std::path::Path, args: &[&str], exit: i32, code: &str) {
         .unwrap_or_else(|error| panic!("{args:?} stderr has no JSON envelope ({error}): {stderr}"));
     assert_eq!(envelope["error"]["code"], code, "{args:?}: {envelope}");
 
-    let text = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let text = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", dir.to_str().unwrap()])
         .args(args)
         .output()
@@ -147,7 +146,7 @@ fn arguments_rejected_while_parsing_exit_2_and_help_and_version_exit_0() {
         vec!["--no-such-flag"],
     ] {
         for format in ["json", "text"] {
-            let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+            let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
                 .args(["--format", format, "--cwd", root.to_str().unwrap()])
                 .args(&args)
                 .output()
@@ -156,7 +155,7 @@ fn arguments_rejected_while_parsing_exit_2_and_help_and_version_exit_0() {
         }
     }
     for args in [vec!["--help"], vec!["status", "--help"], vec!["--version"]] {
-        let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+        let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
             .args(&args)
             .output()
             .unwrap();
