@@ -258,6 +258,14 @@ fn a_storage_failure_still_fails_with_stdout_closed() {
     init(root);
     let changesets = root.join(".changeset");
     fs::set_permissions(&changesets, fs::Permissions::from_mode(0o555)).unwrap();
+    // Root can write into a 0o555 directory, so there is no storage failure to observe.
+    let probe = changesets.join(".write-probe");
+    if fs::write(&probe, b"probe").is_ok() {
+        fs::remove_file(&probe).ok();
+        fs::set_permissions(&changesets, fs::Permissions::from_mode(0o755)).unwrap();
+        eprintln!("skipping: this process can write into a 0o555 directory (likely root)");
+        return;
+    }
     for format in ["text", "json"] {
         let run = callisto(
             root,
