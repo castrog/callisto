@@ -1,0 +1,112 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8MMPV12CJ6ZWHWSF8GSG400",
+  "session_id": "7ff881af-c42e-405a-a362-6a879a3c7d78",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T21:52:30.513224Z",
+  "branch": "wp-tool-failure-message",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    ".changeset/quick-cobras-run.md",
+    "crates/callisto-cli/src/commands/pre.rs",
+    "crates/callisto-cli/src/runner.rs",
+    "crates/callisto-cli/tests/durable_release_e2e_tests.rs",
+    "crates/callisto-graph/src/apply.rs",
+    "crates/callisto-graph/src/apply/preflight.rs",
+    "crates/callisto-graph/src/commands/registry_argv.rs",
+    "crates/callisto-graph/src/commands/release/github.rs",
+    "crates/callisto-graph/src/commands/release/provider/artifact.rs",
+    "crates/callisto-graph/src/commands/release/provider/forge.rs",
+    "crates/callisto-graph/src/commands/release/provider/registry.rs",
+    "crates/callisto-graph/src/commands/release/provider/registry/npm.rs",
+    "crates/callisto-graph/src/commands/release/provider/registry/pypi.rs",
+    "crates/callisto-graph/src/commands/release/provider/tag.rs",
+    "crates/callisto-graph/src/commands/release_decision.rs",
+    "crates/callisto-graph/src/commands/release_simulator.rs",
+    "crates/callisto-graph/src/commands/version.rs",
+    "crates/callisto-graph/src/commands/version/tests.rs",
+    "crates/callisto-graph/src/error.rs",
+    "crates/callisto-model/src/exec.rs",
+    "docs/errors.md",
+    "docs/specs/release.json"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "c8b821ac2060",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 136,
+    "cache_creation_tokens": 148818,
+    "cache_read_tokens": 8747420,
+    "output_tokens": 39151,
+    "api_call_count": 67
+  },
+  "session_token_usage": {
+    "input_tokens": 136,
+    "cache_creation_tokens": 148818,
+    "cache_read_tokens": 8747420,
+    "output_tokens": 39151,
+    "api_call_count": 67
+  },
+  "redaction": {
+    "replacements": 69,
+    "layers": {
+      "betterleaks": 43,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 33,
+      "entropy": 22,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "summary": {
+    "intent": "Fix trail 487 on branch wp-tool-failure-message so a failed external tool's own message (e.g. pnpm's stdout error) reaches the user, using one shared formatter for exit status and stderr/stdout tails with redaction, then gate, review, push and open a PR.",
+    "outcome": "Implemented CommandOutput::failure_summary and migrated E164, E023, E208, publish classifiers, auth-failure and runner note sites to it, with a failing-first e2e test, docs/spec/changeset updates and scoped tests passing. Gate failures (redundant field names) were fixed and a signed commit was made, but Codex review, merge of origin/main, push, trail link and PR were not yet done.",
+    "learnings": {
+      "repo": [
+        "Every NonZeroExit/E164 construction site already had a full CommandOutput, so carrying the whole output in the error type makes dropping stdout impossible by construction.",
+        "detect_auth_failure matched on stdout+stderr but reported only stderr, so pnpm's 401 message was lost; it was a sibling of the same bug class.",
+        "Git error sites (E051 in vcs/access.rs, checkpoint.rs, changeset_prs.rs) report stderr only; left unchanged since git writes errors to stderr.",
+        "Error text and help live in docs/errors.md and docs/specs/release.json; error codes must stay unchanged while text is updated.",
+        "Reshaping callisto-model public types requires just fuzz-check since the fuzz crate is outside the workspace.",
+        "Clippy/pre-push flags redundant field names like `output: output` after migrating construction sites."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-model/src/exec.rs",
+          "finding": "CommandOutput::failure_summary is the single formatter: plain exit status or 'was killed by a signal', then redacted tails of stderr and stdout capped at 20 lines or 2 KiB; replaced older failure_detail and failed_command_summary copies."
+        },
+        {
+          "path": "crates/callisto-cli/tests/durable_release_e2e_tests.rs",
+          "finding": "a_failed_pack_shows_the_message_the_tool_printed_on_stdout runs the real binary with an npm shim printing only on stdout; failed before with 'exited with status Some(1): ' and empty message."
+        },
+        {
+          "path": "crates/callisto-graph/src/error.rs",
+          "line": 885,
+          "finding": "E164 NonZeroExit previously kept only stderr and printed the exit code with {:?}; now carries the full CommandOutput."
+        }
+      ],
+      "workflow": null
+    },
+    "friction": [
+      "Gate initially failed in pre-push and lint on redundant `output: output` field names, requiring a fix and rerun.",
+      "A background-task notification reported exit code 0 for the gate command wrapper even though pre-push and lint had actually failed, so the recorded exit codes had to be inspected directly.",
+      "Stray empty .claude dirs created by the harness in the worktree needed manual cleanup.",
+      "One graph registry_argv test duplicated model-level cap/ordering coverage and failed after the change, so it had to be removed."
+    ],
+    "open_items": [
+      "Decision for lead: when stderr is non-empty the formatter shows both streams, differing from the brief's 'stderr else stdout' rule; reverting is a one-line change.",
+      "Run the one targeted Codex review (brief at ~/.claude/jobs/7ff881af/tmp/codex-prompt.md) and fix high/medium findings.",
+      "Confirm the final gate (pre-push, lint, doc-check, test, fuzz-check) exit codes after the fixes.",
+      "Merge latest origin/main, push, verify ls-remote and signature, link trail 487, run entire trail ci-pr and report; the rules say push only after the lead reads the diff.",
+      "Git error sites still report stderr only with no exit code; deliberately not changed."
+    ]
+  }
+}
