@@ -272,10 +272,7 @@ impl NpmRegistry {
             return Err(GraphError::ReleaseCommand {
                 program: argv.program.clone(),
                 args: argv.args.clone(),
-                failure: CommandFailure::NonZeroExit {
-                    exit_code: output.exit_code,
-                    stderr: output.stderr,
-                },
+                failure: CommandFailure::NonZeroExit { output },
             });
         }
         let expected = callisto_model::npm_tarball_filename(&operation.package_name, &operation.version);

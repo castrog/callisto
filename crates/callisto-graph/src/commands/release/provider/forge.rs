@@ -208,10 +208,7 @@ fn run_gh(context: &ProviderContext<'_>, args: &[&str], timeout: std::time::Dura
     Err(GraphError::ReleaseCommand {
         program: programs::GH.to_owned(),
         args: args.iter().map(ToString::to_string).collect(),
-        failure: CommandFailure::NonZeroExit {
-            exit_code: output.exit_code,
-            stderr: output.stderr,
-        },
+        failure: CommandFailure::NonZeroExit { output },
     })
 }
 

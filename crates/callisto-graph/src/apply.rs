@@ -655,8 +655,7 @@ fn run_git_on_paths<R: CommandRunner>(
     if !output.success() {
         return Err(GraphError::Command(CommandError::Failed {
             program: "git".to_string(),
-            exit_code: output.exit_code,
-            stderr: output.redacted_stderr(),
+            output,
         }));
     }
     Ok(())
@@ -811,8 +810,7 @@ fn run_lockfile_refresh<R: CommandRunner>(
         return Err(GraphError::LockfileRefreshFailed {
             filename: PathBuf::from(filename),
             refresh_command,
-            exit_code: out.exit_code,
-            stderr: out.redacted_stderr(),
+            output: out,
         });
     }
     Ok(LockfileRefreshResult {

@@ -56,10 +56,7 @@ fn github_api_response(program: &str, args: &[&str], output: &CommandOutput) -> 
         Err(_) if !output.success() => Err(GraphError::ReleaseCommand {
             program: program.to_owned(),
             args: args.iter().map(ToString::to_string).collect(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: output.exit_code,
-                stderr: output.stderr.clone(),
-            },
+            failure: CommandFailure::NonZeroExit { output: output.clone() },
         }),
         Err(error) => Err(error),
     }
