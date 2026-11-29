@@ -14,7 +14,7 @@ use callisto_model::{DiagnosticCode, ManifestRole, PackageId};
 use callisto_fixtures::git::GitRunner;
 
 fn git(root: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = callisto_fixtures::git::git_command()
         .args(args)
         .current_dir(root)
         .output()

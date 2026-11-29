@@ -118,7 +118,11 @@ pub mod test_registry {
 pub use test_registry::{registry_marker, set_registry_flap, set_registry_repository, set_registry_unreachable};
 
 pub fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").args(args).current_dir(root).output().unwrap();
+    let output = callisto_fixtures::git::git_command()
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
     assert!(
         output.status.success(),
         "git {args:?} failed: {}",
@@ -130,8 +134,13 @@ pub fn git(root: &Path, args: &[&str]) -> String {
 /// Skips real backoff waits in the spawned binary.
 const NO_BACKOFF_SLEEP: (&str, &str) = ("__CALLISTO_TEST_SLEEP_SCALE", "0");
 
+/// The `callisto` binary; the git it starts ignores the machine's git config, as fixture git does.
+pub fn callisto_command() -> Command {
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
+}
+
 pub fn callisto(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_command()
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args(args)
         .env(NO_BACKOFF_SLEEP.0, NO_BACKOFF_SLEEP.1)
@@ -584,7 +593,7 @@ pub struct FakePublishers<'a> {
 
 pub fn execute(root: &Path, intent: &Path, receipt: &Path, publishers: FakePublishers<'_>) -> Output {
     let path = format!("{}:{}", publishers.bin.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args([
@@ -632,7 +641,7 @@ pub const CREDENTIAL_VARS: &[&str] = &[
 /// `home` isolates `~/.cargo` and `~/.npmrc`.
 pub fn release_local(root: &Path, args: &[&str], home: &Path, publishers: FakePublishers<'_>) -> Output {
     let path = format!("{}:{}", publishers.bin.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command.args(["--cwd", root.to_str().unwrap()]).args(args);
     for name in CREDENTIAL_VARS {
         command.env_remove(name);
@@ -665,7 +674,7 @@ pub fn execute_from_coordinator(
     publishers: FakePublishers<'_>,
 ) -> Output {
     let path = format!("{}:{}", publishers.bin.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command
         .args(["--format", "json", "--cwd", coordinator.to_str().unwrap()])
         .args([
@@ -708,7 +717,7 @@ pub fn execute_product(
     publishers: FakePublishers<'_>,
 ) -> Output {
     let path = format!("{}:{}", publishers.bin.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args([
@@ -1435,7 +1444,7 @@ impl Rig {
 
 pub fn bare_remote(dir: &Path) -> PathBuf {
     let bare = dir.join("remote.git");
-    let output = Command::new(system_git())
+    let output = callisto_fixtures::git::git_command()
         .args(["init", "--bare", "-b", "main"])
         .arg(&bare)
         .output()
@@ -1443,7 +1452,7 @@ pub fn bare_remote(dir: &Path) -> PathBuf {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     // Background auto-gc/maintenance can race the pushes this bare remote receives.
     for args in [["config", "gc.auto", "0"], ["config", "maintenance.auto", "false"]] {
-        let output = Command::new(system_git())
+        let output = callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(&bare)
             .output()
@@ -1498,7 +1507,7 @@ pub fn execute_rig_in(
 /// A `callisto` command wired to the rig's fake providers, for any release subcommand.
 pub fn rig_command(root: &Path, cwd: &Path, rig: &Rig, forge_tag: &str) -> Command {
     let path = format!("{}:{}", rig.bin.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_command();
     command
         .args(["--format", "json", "--cwd", cwd.to_str().unwrap()])
         .env("PATH", path)

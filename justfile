@@ -1,5 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# Tests ignore the machine's global, system and command-line git config, so a developer's insteadOf, hooks or signing never reach them.
+isolated_git := "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"
+
 # Default recipe: fast local CI pipeline (no coverage) via moon & just.
 # Use `just ci` explicitly for full CI parity including coverage.
 default: ci
@@ -21,14 +24,14 @@ bench:
 # same Nextest command as CI: a runner/configuration failure must never be
 # mistaken for a passing Moon fallback.
 test:
-    cargo nextest run --workspace
-    cargo test --doc --workspace
+    {{isolated_git}} cargo nextest run --workspace
+    {{isolated_git}} cargo test --doc --workspace
 
 # Explicit compatibility path for contributors who do not have cargo-nextest
 # installed. It is never used by CI or pre-merge verification.
 test-moon:
-    moon run :test
-    cargo test --doc --workspace
+    {{isolated_git}} moon run :test
+    {{isolated_git}} cargo test --doc --workspace
 
 # Compiles callisto and runs the Release-PR action's jq extraction against
 # its real JSON output. Requires pending changesets to exercise update and
@@ -180,7 +183,7 @@ coverage threshold="":
     #!/usr/bin/env bash
     set -euo pipefail
     args=(--workspace --lcov --output-path lcov.info)
-    cargo llvm-cov "${args[@]}"
+    {{isolated_git}} cargo llvm-cov "${args[@]}"
     cargo llvm-cov report --summary-only
     if [[ -n "{{threshold}}" ]]; then
       cargo llvm-cov report --summary-only --fail-under-lines "{{threshold}}"

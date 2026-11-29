@@ -2,7 +2,7 @@
 //! before writing anything.
 
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 /// A single npm package named `name`, with nothing released.
 fn workspace(name: &str) -> tempfile::TempDir {
@@ -16,7 +16,7 @@ fn workspace(name: &str) -> tempfile::TempDir {
 }
 
 fn callisto(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap()])
         .args(args)
         .stdin(Stdio::null())

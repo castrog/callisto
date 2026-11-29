@@ -5,10 +5,10 @@
 //! at different times. The commits after the first each edit one package, and the last commit adds a changeset to every
 //! tenth package, so `status`, `version` and `release --dry-run` have real work.
 
-use crate::git::run_git;
+use crate::git::{git_command, run_git};
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const TIMESTAMP: u64 = 1_700_000_000;
 const ORIGIN: &str = "https://github.com/example/bench.git";
@@ -59,7 +59,7 @@ impl ScaledWorkspace {
     pub fn build(self, root: &Path) {
         run_git(root, &["init", "-q", "-b", "main"]);
         let stream = self.stream();
-        let mut child = Command::new("git")
+        let mut child = git_command()
             .args(["fast-import", "--quiet"])
             .current_dir(root)
             .stdin(Stdio::piped())
@@ -253,13 +253,13 @@ mod tests {
             extra_commits: 5,
         }
         .build(dir.path());
-        let tags = Command::new("git")
+        let tags = git_command()
             .args(["tag", "--list"])
             .current_dir(dir.path())
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&tags.stdout).lines().count(), 12);
-        let commits = Command::new("git")
+        let commits = git_command()
             .args(["rev-list", "--count", "HEAD"])
             .current_dir(dir.path())
             .output()

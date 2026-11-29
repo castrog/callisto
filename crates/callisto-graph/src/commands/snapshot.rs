@@ -174,7 +174,7 @@ mod tests {
         callisto_fixtures::git::init_repo(root);
         std::fs::write(root.join(".gitkeep"), "").unwrap();
         for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
-            std::process::Command::new("git")
+            callisto_fixtures::git::git_command()
                 .args(&args)
                 .current_dir(root)
                 .output()

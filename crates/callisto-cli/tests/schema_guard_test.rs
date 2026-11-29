@@ -3,7 +3,6 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Command;
 
 use callisto_model::format::{parse_changeset, PreState};
 use callisto_model::{
@@ -21,7 +20,7 @@ use serde_json::{json, Value};
 
 fn run_schema(target: &str) -> serde_json::Value {
     let bin = env!("CARGO_BIN_EXE_callisto");
-    let out = Command::new(bin)
+    let out = callisto_fixtures::git::fixture_command(bin)
         .args(["schema", "--type", target])
         .output()
         .expect("callisto schema must run");
@@ -420,7 +419,7 @@ fn decide_stdout_payload_matches_model_schema_and_verifies_unchanged() {
     )
     .unwrap();
     let snapshot_json = serde_json::to_string(&snapshot).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .current_dir(dir.path())
         .args([
             "--cwd",
@@ -465,7 +464,7 @@ fn decide_stdout_payload_matches_model_schema_and_verifies_unchanged() {
     assert!(!jsonschema::validator_for(&schema).unwrap().is_valid(&stdout));
     let decision: ReleasePrDecisionV2 = serde_json::from_value(payload).unwrap();
     decision.verify_snapshot(&snapshot).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .current_dir(dir.path())
         .args([
             "--format",

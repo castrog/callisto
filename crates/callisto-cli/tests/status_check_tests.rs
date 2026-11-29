@@ -3,7 +3,7 @@
 mod common;
 
 use std::fs;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use callisto_cli::cli::{AddArgs, GlobalArgs, OutputFormat, StatusArgs};
 use callisto_cli::commands;
@@ -39,13 +39,13 @@ fn setup_ambiguous_name_git_repo() -> tempfile::TempDir {
     )
     .unwrap();
 
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["commit", "-m", "Initial commit"])
         .current_dir(root)
         .status()

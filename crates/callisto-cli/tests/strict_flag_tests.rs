@@ -44,13 +44,13 @@ fn make_git_workspace(tmp: &TempDir) -> GlobalArgs {
 
     // git add + commit so HEAD exists (snapshot needs HEAD SHA).
     drop(
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(["add", "."])
             .current_dir(root)
             .output(),
     );
     drop(
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(["commit", "-m", "initial", "--allow-empty"])
             .current_dir(root)
             .output(),
@@ -182,7 +182,7 @@ fn test_version_strict_fails_before_writing_a_pre_exit_bump() {
     );
     assert!(
         String::from_utf8(
-            std::process::Command::new("git")
+            callisto_fixtures::git::git_command()
                 .args(["status", "--porcelain"])
                 .current_dir(root)
                 .output()

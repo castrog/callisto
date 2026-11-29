@@ -39,7 +39,7 @@ edition = "2021"
         ["add", "."].as_slice(),
         ["commit", "-q", "-m", "init"].as_slice(),
     ] {
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 fn tag(root: &Path, name: &str) {
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["-c", "tag.gpgSign=false", "tag", "-m", "release", name])
         .current_dir(root)
         .output()
@@ -16,12 +16,12 @@ fn tag(root: &Path, name: &str) {
 }
 
 fn commit_all(root: &Path, message: &str) {
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .expect("git add");
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", message])
         .current_dir(root)
         .output()
@@ -32,7 +32,7 @@ fn git_init_with_commit(root: &Path) {
     callisto_fixtures::git::init_repo(root);
     fs::write(root.join(".gitkeep"), "").unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(&args)
             .current_dir(root)
             .output()

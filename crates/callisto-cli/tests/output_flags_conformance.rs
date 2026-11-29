@@ -13,7 +13,7 @@ use std::any::TypeId;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use clap::CommandFactory;
 use release_harness::*;
@@ -128,7 +128,7 @@ fn every_path_flag_of_release_and_release_pr_is_classified() {
 }
 
 fn run_dry(cwd: &Path, base: &[&str], flag: &str, value: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", cwd.to_str().unwrap(), "--dry-run"])
         .args(base)
         .args([flag, value])
@@ -175,7 +175,7 @@ fn release_plan_out_and_source_root_resolve_against_cwd() {
     let (dir, commit) = release_commit_fixture();
     let root = dir.path();
     prepare(root);
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap()])
         .args([
             "release",
@@ -196,7 +196,7 @@ fn release_plan_out_and_source_root_resolve_against_cwd() {
     // `--source-root` relative to `--cwd`: run from the fixture's parent.
     let parent = root.parent().unwrap();
     let name = root.file_name().unwrap().to_str().unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", parent.to_str().unwrap(), "--format", "json"])
         .args([
             "release",
@@ -312,7 +312,7 @@ fn release_artifact_manifest_flags_resolve_against_cwd() {
 fn release_inspect_input_resolves_against_cwd() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("doc.json"), "{\"a\":1}").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--cwd",
             dir.path().to_str().unwrap(),
@@ -334,7 +334,7 @@ fn release_pr_commit_plan_out_resolves_against_cwd() {
     let base = git(root, &["rev-parse", "HEAD"]);
     fs::write(root.join("NEW_FILE.txt"), "new\n").unwrap();
     git(root, &["add", "-A"]);
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap(), "release-pr", "commit-plan"])
         .args(["--base-commit", &base, "--message", "m", "--out", &rel("plan.json")])
         .output()

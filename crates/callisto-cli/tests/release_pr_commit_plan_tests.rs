@@ -17,7 +17,7 @@ fn bin() -> &'static str {
 }
 
 fn git(root: &std::path::Path, args: &[&str]) -> std::process::Output {
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(args)
         .current_dir(root)
         .output()
@@ -54,7 +54,7 @@ fn commit_plan_reproduces_git_write_tree() {
 
     let expected_tree = git_ok(root, &["write-tree"]);
 
-    let out = Command::new(bin())
+    let out = callisto_fixtures::git::fixture_command(bin())
         .args([
             "--cwd",
             root.to_str().unwrap(),
@@ -158,7 +158,10 @@ fn commit_plan_json_carries_the_report_envelope_beside_its_own_fields() {
             "--message",
             "m",
         ]);
-        let out = Command::new(bin()).args(&args).output().unwrap();
+        let out = callisto_fixtures::git::fixture_command(bin())
+            .args(&args)
+            .output()
+            .unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
     };
@@ -198,7 +201,7 @@ fn commit_plan_fails_closed_on_executable_bit() {
     let out = git(root, &["add", "-A"]);
     assert!(out.status.success());
 
-    let out = Command::new(bin())
+    let out = callisto_fixtures::git::fixture_command(bin())
         .args([
             "--cwd",
             root.to_str().unwrap(),

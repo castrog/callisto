@@ -292,7 +292,7 @@ mod tests {
     use crate::IgnoreWalkLocator;
 
     fn git(root: &Path, args: &[&str]) -> String {
-        let output = std::process::Command::new("git")
+        let output = callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .output()

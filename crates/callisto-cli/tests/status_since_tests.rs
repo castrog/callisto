@@ -2,12 +2,12 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use callisto_fixtures::git::{init_repo, run_git};
 
 fn status_since(root: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--cwd",
             root.to_str().unwrap(),
@@ -140,7 +140,7 @@ fn a_branch_change_without_a_changeset_fails_status_since() {
     assert!(named.status.success(), "{}", String::from_utf8_lossy(&named.stderr));
     assert!(flagged(&named).is_empty());
 
-    let unknown = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let unknown = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap(), "status", "--since", "no-such-branch"])
         .output()
         .unwrap();

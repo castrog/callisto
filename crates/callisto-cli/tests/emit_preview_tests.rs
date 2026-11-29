@@ -1,7 +1,5 @@
 mod common;
 
-use std::process::Command;
-
 use callisto_cli::cli::{AddArgs, ComposePrBodyArgs, GlobalArgs, InitArgs, InitVersioning, OutputFormat, VersionArgs};
 use callisto_cli::commands;
 use callisto_graph::commands::PrBodyOptions;
@@ -30,7 +28,7 @@ fn a_body_composed_from_the_emitted_preview_matches_the_body_composed_before_ver
         cwd: root.to_path_buf(),
         dry_run: false,
     };
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(root)
         .status()
@@ -95,7 +93,7 @@ fn a_body_composed_from_the_emitted_preview_matches_the_body_composed_before_ver
 }
 
 fn init_repo(global: &GlobalArgs) {
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(&global.cwd)
         .status()
@@ -390,7 +388,7 @@ fn the_preview_lists_a_publishable_package_the_plan_leaves_out() {
         vec!["commit", "-q", "-m", "web app source"],
         vec!["tag", "@myorg/web-app@1.0.0"],
     ] {
-        assert!(Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()
@@ -399,7 +397,7 @@ fn the_preview_lists_a_publishable_package_the_plan_leaves_out() {
     }
     std::fs::write(root.join("packages/web/index.js"), "// changed after the release\n").unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "change web app"]] {
-        assert!(Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()
@@ -477,7 +475,7 @@ fn a_private_fixed_group_member_does_not_make_the_publish_plan_fail() {
     )
     .unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "private member"]] {
-        assert!(Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()

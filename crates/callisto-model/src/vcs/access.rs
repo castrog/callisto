@@ -432,7 +432,20 @@ impl GitAccess<'_> {
         needle: &str,
         pathspecs: &[Pathspec],
     ) -> Result<Vec<PathBuf>, VcsError> {
-        let mut args = vec!["grep", "-l", "-z", "-F", "-i", "-e", needle, rev, "--"];
+        // A user's `color.grep=always` would color the names, and `grep.fullName=true` make them repository-relative.
+        let mut args = vec![
+            "grep",
+            "--no-color",
+            "--no-full-name",
+            "-l",
+            "-z",
+            "-F",
+            "-i",
+            "-e",
+            needle,
+            rev,
+            "--",
+        ];
         args.extend(pathspecs.iter().map(Pathspec::as_str));
         let output = self.runner.run("git", &args, &self.root)?;
         if output.exit_code == Some(1) {
@@ -1100,7 +1113,7 @@ mod tests {
             cwd: &Path,
             env: &[(&str, &str)],
         ) -> Result<CommandOutput, CommandError> {
-            let output = std::process::Command::new(program)
+            let output = crate::vcs::tests::hermetic(program)
                 .args(args)
                 .current_dir(cwd)
                 .env_remove("GIT_DIR")
@@ -1122,7 +1135,7 @@ mod tests {
     }
 
     fn real_git(dir: &Path, args: &[&str]) {
-        let status = std::process::Command::new("git")
+        let status = crate::vcs::tests::hermetic("git")
             .args([
                 "-c",
                 "commit.gpgsign=false",
@@ -1157,7 +1170,7 @@ mod tests {
         std::fs::write(root.join("new.md"), "untracked\n").unwrap();
         let git = GitAccess::new(root.clone(), &RealGit);
         let status = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = crate::vcs::tests::hermetic("git")
                 .args(args)
                 .current_dir(&root)
                 .output()
@@ -1213,6 +1226,7 @@ mod tests {
         std::fs::write(root.join("a.txt"), "hello needle").unwrap();
         real_git(&root, &["add", "a.txt"]);
         real_git(&root, &["commit", "-q", "-m", "one"]);
+        real_git(&root, &["config", "color.grep", "always"]);
 
         assert!(git.resolve_commit("HEAD").unwrap().is_some());
         assert_eq!(git.resolve_commit("no-such-ref").unwrap(), None);

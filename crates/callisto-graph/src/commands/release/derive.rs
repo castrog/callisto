@@ -1186,7 +1186,7 @@ mod tests {
             super::super::capability::ReleaseCheckout::Detached,
         )
         .unwrap();
-        let set_url = std::process::Command::new("git")
+        let set_url = callisto_fixtures::git::git_command()
             .args(["remote", "set-url", "origin", "https://example.com/o/not-github.git"])
             .current_dir(&root)
             .output()
@@ -1218,7 +1218,7 @@ mod tests {
     use super::super::tests::RealGitRunner;
 
     fn git(root: &std::path::Path, args: &[&str]) {
-        assert!(std::process::Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()

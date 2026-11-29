@@ -12,13 +12,15 @@ mod release_harness;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use release_harness::*;
 use serde_json::Value;
 
 fn run(program: &str, args: &[&str]) -> Option<(bool, String)> {
-    let output = Command::new(program).args(args).output().ok()?;
+    let output = callisto_fixtures::git::fixture_command(program)
+        .args(args)
+        .output()
+        .ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     Some((output.status.success(), text))
@@ -144,10 +146,9 @@ fn git_rev_parse_flags_are_understood_by_real_git() {
     }
     let repo = tempfile::tempdir().unwrap();
     let git_in = |args: &[&str]| {
-        let output = Command::new("git")
+        let output = callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(repo.path())
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .output()
             .unwrap();
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
@@ -194,10 +195,9 @@ fn git_show_prints_the_committer_time() {
     }
     let repo = tempfile::tempdir().unwrap();
     let git_in = |args: &[&str]| {
-        let output = Command::new("git")
+        let output = callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(repo.path())
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_COMMITTER_DATE", "1700000000 +0000")
             .env("GIT_AUTHOR_DATE", "1700000000 +0000")
             .output()
@@ -311,7 +311,7 @@ impl FakeBin {
     }
 
     fn run(&self, tool: &str, args: &[&str]) -> (Option<i32>, String, String) {
-        let output = Command::new(self.rig.bin.join(tool))
+        let output = callisto_fixtures::git::fixture_command(self.rig.bin.join(tool))
             .args(args)
             .env("CALLISTO_TEST_LOG", &self.rig.log)
             .env("GH_TOKEN", "fake-forge-token")
