@@ -1,0 +1,54 @@
+Follow-up PR: 'callisto version' in a prerelease cycle starts no git process per package. On main, crates/callisto-graph/src/history.rs (declaring_at / declares) runs one git grep per manifest type for each pre.json initialVersions key whose package's manifest moved since pre.json was added, or whose key is another ecosystem's name. Codex fixture shapes: moved_crates_in_v2_pre_mode and dual_packages_in_v2_pre_mode_keyed_by_npm (see /tmp/callisto-findings-2026-11-27/ and earlier lane242 material). A previous attempt batched this and created a chain of findings; avoid every one of them by design: (a) search patterns go to ONE 'git grep -f -' on stdin, never argv (E2BIG with 8,831 keys); (b) CommandRunner::run_with_stdin must not silently return Unsupported for a runner that only implements run: make it a required trait method (no default) so the compiler enforces it, and migrate every runner and test fake; (c) only keys that name a known package are searched, so a key with an escaped NUL or junk cannot fail the batch for a valid package; (d) path output stays NUL-framed and --no-color --no-full-name as on main. FIRST measure: git process counts for 2 vs 6 packages on those fixtures for 'version --dry-run' before the change; if the growth is under one process per package, stop and report instead of building. Failing tests first (process count equal for 2 and 6; 8,831-key payload plans the same bump; a junk key does not block a valid package). Branch wp-prerelease-history-batched; trail: entire trail create with title 'Prerelease cycles scale with package count' and link the branch. Setup: create your worktree with /usr/bin/git worktree add -b wp-prerelease-history-batched .claude/worktrees/wp-prerelease-history-batched origin/main (not EnterWorktree). Full gate by exit code (just pre-push && just lint && just doc-check && just test unsandboxed, just fuzz-check, just bench), then ONE targeted Codex review (codex exec --sandbox workspace-write, review git diff origin/main...HEAD, scratch-copy failing tests only, confirmed failures with severity). MERGE RULE: fix high/medium/regressions; a low needing unusual input gets one batch then goes in your report; at most two Codex rounds. Commit signed, push HEAD:refs/heads/<branch>, link the trail (never gh pr create). Report branch, sha, trail/PR, the measurement, gate exit codes, Codex result. Rules (from the lead session close-gap-for-alpha). Be thorough before a push: a push costs a paid review, so find problems locally first.
+- Read AGENTS.md. Prefer a type or private constructor over a check; delete checks a type makes redundant; fix sibling call sites in the same PR.
+- A check, preview, dry run or test must run on exactly the structure the real path executes (one shared graph or derivation, the real tool), never a projection, copy or re-implementation. When fixing a failing or flaky test, assert the measured behaviour still happens.
+- No new traits, async or frameworks. No new error codes, JSON keys or flags without asking the lead.
+- Work in a named worktree off fresh origin/main. Write the failing test first for behaviour changes.
+- Before reporting a change as ready to push, run the AGENTS.md gate in full and judge each by exit code: `just pre-push && just lint && just doc-check && just test` (workspace-wide, not just the touched crate; tests elsewhere read scripts, specs and error registries). Run network/pty tests unsandboxed. Iterate with scoped `cargo test -p` while working.
+- If you change a public signature in callisto-manifests or callisto-model, also run `just fuzz-check` (the fuzz crate is outside the workspace, so crate tests miss it).
+- Run `cargo mutants --in-place --in-diff` only for new decision logic, not for merges, renames, docs, CI or tests; never commit mutants.out*.
+- Merges and conflict resolutions: resolve, run the touched crate's tests, push. Nothing else.
+- Changeset (`cargo run -p callisto-cli -- add ...`) only for user-visible changes, written for users.
+- Every push triggers a paid review. Before reporting, run the checklist in /Users/gabe/.claude/jobs/d58474bb/tmp/review-checklist.md against your full diff. Push once, only after the lead has read your diff and says push; for an existing PR, commit locally and report the worktree and sha first.
+- Signed commits, no session trailer. Merge the latest origin/main right before pushing (no rebase, no force-push). Push with git push origin HEAD:refs/heads/<branch>, confirm with git ls-remote, link the given trail, open with entire trail ci-pr.
+- Trails are semantic outcomes shared by many PRs. Never change a trail's title or description (no `entire trail update` on it, no `entire trail create` to rename it). Put PR-specific text in the PR body with `gh pr edit <n> --body-file`. Link your branch to the trail the lead named; if your work does not fit that trail's outcome, ask the lead instead of linking it anyway.
+- If CI fails, fix that failure only. If Entire raises findings, fix only wrong results, broken recovery, security issues or checks that cannot fail; report the rest to the lead.
+- Report to the lead (close-gap-for-alpha) in under 5 lines: PR, sha, what you ran.
+- CARGO_BUILD_JOBS is cores/5; never run two cargo builds in one worktree.
+- Findings: the lead writes a row in /Users/gabe/Projects/callisto/.claude/plans/FINDINGS-LEDGER.md (class, owning boundary, codebase-wide sweep, fix level) before any fix is briefed. If you find a finding without a row, stop and ask the lead.
+- Prompt UI is final: line-based lists (plain text + inquire single-line Text). Findings about the prompt library's own behaviour are dismissed with a documented limit; fix only behaviour Callisto owns. Never redesign the prompt UI in response to a finding.
+
+---
+
+<cross-session-message from="uds:/tmp/cc-socks/11696.sock" from-name="close-gap-for-alpha" from-mode="prompting">
+Lead: trail change. Do NOT create a new trail. When pushed, link your branch to the existing trail #504 'Callisto stays correct and fast on large workspaces': entire trail link 504 --branch wp-prerelease-history-batched --base main. Everything else in your brief stands.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>b8jpcq808</task-id>
+<tool-use-id>toolu_01AAw5woBjhFVRNbWNmdfZr5</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/1a7d2542-d655-40fe-9ca2-ef8b3bf3636f/tasks/b8jpcq808.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full gate with per-check exit codes" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bnmolbowt</task-id>
+<tool-use-id>toolu_01Lsf9KKcW91xSaVz1Gxav5g</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/1a7d2542-d655-40fe-9ca2-ef8b3bf3636f/tasks/bnmolbowt.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the benchmark suite" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bra7vqbsr</task-id>
+<tool-use-id>toolu_01V7W52ddzVvTxWJxqZo3fMC</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/1a7d2542-d655-40fe-9ca2-ef8b3bf3636f/tasks/bra7vqbsr.output</output-file>
+<status>completed</status>
+<summary>Background command "Run cargo mutants on the changed decision logic" completed (exit code 1: No matches found)</summary>
+</task-notification>
