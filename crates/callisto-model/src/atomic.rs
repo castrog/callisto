@@ -302,6 +302,11 @@ mod tests {
         let write_only = dir.path().join("wx");
         std::fs::create_dir(&write_only).unwrap();
         std::fs::set_permissions(&write_only, std::fs::Permissions::from_mode(0o300)).unwrap();
+        if std::fs::File::open(&write_only).is_ok() {
+            std::fs::set_permissions(&write_only, std::fs::Permissions::from_mode(0o755)).unwrap();
+            eprintln!("skipping: mode 300 does not stop this process reading a directory (likely root)");
+            return;
+        }
         let result = sync_directory(&write_only);
         std::fs::set_permissions(&write_only, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(result.is_ok(), "{result:?}");

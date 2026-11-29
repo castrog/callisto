@@ -80,14 +80,15 @@ mod tests {
         let file = locked.join("pre.json");
         std::fs::write(&file, "{}").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        // Root bypasses permission bits, so only assert where the directory really is locked.
-        let locked_out = std::fs::read_to_string(&file).is_err();
+        if std::fs::read_to_string(&file).is_ok() {
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+            eprintln!("skipping: mode 000 does not stop this process (likely root)");
+            return;
+        }
         let read = read_optional(&file);
         let present = exists(&file);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-        if locked_out {
-            assert!(read.is_err(), "{read:?}");
-            assert!(present.is_err(), "{present:?}");
-        }
+        assert!(read.is_err(), "{read:?}");
+        assert!(present.is_err(), "{present:?}");
     }
 }

@@ -11,6 +11,7 @@ use callisto_model::{
     PackageId, PublishTarget, RegistryBindingDigest, RegistryKey, SemanticInputDigest,
 };
 
+use crate::error::{OriginRefusal, ShownRegistry};
 use crate::registry_endpoint::{
     canonical_registry_url, split_routes_digest, url_parse_error_reason, RegistryBindingV1,
 };
@@ -237,13 +238,13 @@ pub(crate) fn prepared_registry_binding<R: CommandRunner, D: DependencyResolver>
     let publish = publish_raw
         .map(|raw| canonical_registry_binding(key.as_str(), raw))
         .transpose()?;
-    if let (Some(raw), Some(binding)) = (explicit, &index)
+    if let (Some(_), Some(binding)) = (explicit, &index)
         && matches!(target, PublishTarget::Npm { .. })
         && !is_approved_npm_registry(workspace, binding)
     {
         return Err(GraphError::UntrustedNpmRegistry {
             package: package.clone(),
-            url: raw.to_owned(),
+            registry: ShownRegistry::of(binding),
         });
     }
     let identity = match (&index, &publish) {
@@ -282,9 +283,8 @@ pub(crate) fn canonical_registry_binding(registry: &str, raw: &str) -> Result<Re
     })
 }
 
-/// Maps a [`GitHubRepositoryParseError`] to a specific, static diagnostic
-/// reason for [`GraphError::UnsafeGitRemote`], rather than discarding it
-/// behind one generic message for every distinct parse failure.
+/// Maps a [`GitHubRepositoryParseError`] to a specific, static reason `origin` is not hosted, shown in
+/// [`GraphError::UnsafeGitRemote`], rather than discarding it behind one generic message.
 fn github_repository_parse_error_reason(error: &GitHubRepositoryParseError) -> &'static str {
     match error {
         GitHubRepositoryParseError::MissingSeparator { .. } => "GitHub remote path must be in owner/repo form",
@@ -297,67 +297,102 @@ fn github_repository_parse_error_reason(error: &GitHubRepositoryParseError) -> &
     }
 }
 
-pub(crate) fn prepared_git_remote(root: &Path, runner: &dyn CommandRunner) -> Result<PreparedGitRemote, GraphError> {
-    optional_git_remote(root, runner)?.ok_or(GraphError::UnsafeGitRemote {
-        reason: "origin must have a push URL",
-    })
+/// `origin`'s push destinations, read and checked once: every release, preview and `init` decision reads this value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// No `origin`, or one without a push URL.
+    Missing,
+    /// A remote tags and the forge repository can bind to.
+    Hosted(PreparedGitRemote),
+    /// Anything else, such as a local path: only the fixed reason is kept, never the text, so no diagnostic can echo it.
+    NotHosted(&'static str),
 }
 
-/// `origin`'s push destinations, or `None` when `origin` has no URL.
-pub(crate) fn optional_git_remote(
-    root: &Path,
-    runner: &dyn CommandRunner,
-) -> Result<Option<PreparedGitRemote>, GraphError> {
-    let Some(resolved_from) = read_origin_config(root, runner)? else {
-        return Ok(None);
-    };
-    // Git keeps a line break as part of the URL, and `get-url` would print it as two destinations.
-    if resolved_from.urls().any(|url| url.contains(['\r', '\n'])) {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "URL contains a line break",
-        });
-    }
-    // A missing `origin` is an answer, not a failure worth echoing git's own "No such remote" for: a quiet probe.
-    let output = runner.run_quiet(
-        programs::GIT,
-        &["remote", "get-url", "--push", "--all", programs::GIT_REMOTE],
-        root,
-        timeouts::LOCAL_GIT,
-    )?;
-    if !output.success() {
-        return Ok(None);
-    }
-    let printed = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
-    // A rewrite base can hold a carriage return, which then reaches the rewritten URL.
-    if printed.contains('\r') {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "URL contains a line break",
-        });
-    }
-    if printed.is_empty() {
-        return Ok(None);
-    }
-    let destinations: Vec<String> = printed.split('\n').map(str::to_owned).collect();
-    let mut github_repository: Option<GitHubRepository> = None;
-    let mut transcript = CanonicalTranscript::semantic_input_v1();
-    for destination in &destinations {
-        if let Some(repository) = checked_destination(destination)? {
-            if github_repository.as_ref().is_some_and(|known| *known != repository) {
-                return Err(GraphError::UnsafeGitRemote {
-                    reason: "origin's push URLs name different GitHub repositories",
-                });
-            }
-            github_repository = Some(repository);
+impl Origin {
+    /// Every URL `git push origin` would push to, as Git rewrites them, each checked as a hosted destination.
+    pub(crate) fn read(root: &Path, runner: &dyn CommandRunner) -> Result<Self, GraphError> {
+        let Some(resolved_from) = read_origin_config(root, runner)? else {
+            return Ok(Self::Missing);
+        };
+        // Git keeps a line break as part of the URL, and `get-url` would print it as two destinations.
+        if resolved_from.urls().any(|url| url.contains(['\r', '\n'])) {
+            return Ok(Self::NotHosted("URL contains a line break"));
         }
-        transcript.push_str("gitRemote.destination", destination);
+        // A missing `origin` is an answer, not a failure: probe quietly so git's "No such remote" never prints.
+        let output = runner.run_quiet(
+            programs::GIT,
+            &["remote", "get-url", "--push", "--all", programs::GIT_REMOTE],
+            root,
+            timeouts::LOCAL_GIT,
+        )?;
+        if !output.success() {
+            return Ok(Self::Missing);
+        }
+        let printed = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
+        // A rewrite base can hold a carriage return, which then reaches the rewritten URL.
+        if printed.contains('\r') {
+            return Ok(Self::NotHosted("URL contains a line break"));
+        }
+        if printed.is_empty() {
+            return Ok(Self::Missing);
+        }
+        let destinations: Vec<String> = printed.split('\n').map(str::to_owned).collect();
+        let mut github_repository: Option<GitHubRepository> = None;
+        let mut transcript = CanonicalTranscript::semantic_input_v1();
+        for destination in &destinations {
+            match checked_destination(destination) {
+                Err(reason) => return Ok(Self::NotHosted(reason)),
+                Ok(Some(repository)) if github_repository.as_ref().is_some_and(|known| *known != repository) => {
+                    return Ok(Self::NotHosted("push URLs name different GitHub repositories"));
+                }
+                Ok(Some(repository)) => github_repository = Some(repository),
+                Ok(None) => {}
+            }
+            transcript.push_str("gitRemote.destination", destination);
+        }
+        Ok(Self::Hosted(PreparedGitRemote {
+            destinations,
+            resolved_from,
+            identity: SemanticInputDigest::from_transcript(&transcript),
+            github_repository,
+            routes: Arc::default(),
+        }))
     }
-    Ok(Some(PreparedGitRemote {
-        destinations,
-        resolved_from,
-        identity: SemanticInputDigest::from_transcript(&transcript),
-        github_repository,
-        routes: Arc::default(),
-    }))
+
+    /// A real release: only a hosted remote.
+    pub(crate) fn required(self) -> Result<PreparedGitRemote, GraphError> {
+        self.optional()?.ok_or(GraphError::UnsafeGitRemote {
+            refusal: OriginRefusal::NoPushUrl,
+        })
+    }
+
+    /// A real run that works without a remote: none, or a hosted one.
+    pub(crate) fn optional(self) -> Result<Option<PreparedGitRemote>, GraphError> {
+        match self {
+            Self::Missing => Ok(None),
+            Self::Hosted(remote) => Ok(Some(remote)),
+            Self::NotHosted(reason) => Err(GraphError::UnsafeGitRemote {
+                refusal: OriginRefusal::NotHosted { reason },
+            }),
+        }
+    }
+
+    /// Why a preview cannot bind tags: `None` for a hosted remote.
+    pub(crate) fn refusal(&self) -> Option<OriginRefusal> {
+        match self {
+            Self::Hosted(_) => None,
+            Self::Missing => Some(OriginRefusal::NoPushUrl),
+            Self::NotHosted(reason) => Some(OriginRefusal::NotHosted { reason }),
+        }
+    }
+
+    /// A preview: a remote that is not hosted reads exactly like no remote.
+    pub(crate) fn preview(self) -> Option<PreparedGitRemote> {
+        match self {
+            Self::Hosted(remote) => Some(remote),
+            Self::Missing | Self::NotHosted(_) => None,
+        }
+    }
 }
 
 /// `origin`'s URLs and every URL rewrite, or `None` when `origin` has neither a `url` nor a `pushurl` (Git would then
@@ -398,7 +433,7 @@ pub(crate) fn recheck_git_remote(
 ) -> Result<(), GraphError> {
     let Some(current) = read_origin_config(root, runner)? else {
         return Err(GraphError::UnsafeGitRemote {
-            reason: "origin must have a push URL",
+            refusal: OriginRefusal::NoPushUrl,
         });
     };
     if current != expected.resolved_from {
@@ -409,78 +444,53 @@ pub(crate) fn recheck_git_remote(
     Ok(())
 }
 
-/// Accepts a credential-free HTTPS or `git@` SSH push URL naming `owner/repository`, and returns the GitHub repository
-/// it names, if any. The URL itself is never rewritten: it is the destination.
-fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, GraphError> {
+/// The strict check behind [`Origin::Hosted`]: a credential-free `https://` or `ssh://git@` URL with an owner and
+/// repository, or `git@host:owner/repo`. Returns the GitHub repository it names, if any; the URL itself is never
+/// rewritten, since it is the destination.
+fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, &'static str> {
     // URL parsing drops tabs and trims spaces that Git keeps, so the parsed repository would not be the destination.
     if raw.contains(|character: char| character.is_control() || character == ' ') {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "URL contains whitespace or a control character",
-        });
+        return Err("URL contains whitespace or a control character");
     }
     let ssh_url = if raw.starts_with("git@") && !raw.contains("//") {
-        let (host, path) =
-            raw.strip_prefix("git@")
-                .and_then(|value| value.split_once(':'))
-                .ok_or(GraphError::UnsafeGitRemote {
-                    reason: "invalid SSH remote syntax",
-                })?;
+        let (host, path) = raw
+            .strip_prefix("git@")
+            .and_then(|value| value.split_once(':'))
+            .ok_or("invalid SSH remote syntax")?;
         format!("ssh://git@{host}/{path}")
     } else {
         raw.to_string()
     };
-    let parsed = url::Url::parse(&ssh_url).map_err(|error| GraphError::UnsafeGitRemote {
-        reason: url_parse_error_reason(error),
-    })?;
+    let parsed = url::Url::parse(&ssh_url).map_err(url_parse_error_reason)?;
     if parsed.cannot_be_a_base() || parsed.host_str().is_none() {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "URL must have an authority",
-        });
+        return Err("URL must have an authority");
     }
     if !matches!(parsed.scheme(), "https" | "ssh") {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "URL scheme must be HTTPS or SSH",
-        });
+        return Err("URL scheme must be HTTPS or SSH");
     }
     if parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "credentials, query strings, and fragments are forbidden",
-        });
+        return Err("credentials, query strings, and fragments are forbidden");
     }
     if parsed.scheme() == "https" && !parsed.username().is_empty() {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "HTTPS userinfo is forbidden",
-        });
+        return Err("HTTPS userinfo is forbidden");
     }
     if parsed.scheme() == "ssh" && parsed.username() != "git" {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "SSH remotes must use the git account",
-        });
+        return Err("SSH remotes must use the git account");
     }
-    let mut components = parsed.path_segments().ok_or(GraphError::UnsafeGitRemote {
-        reason: "remote path is invalid",
-    })?;
+    let mut components = parsed.path_segments().ok_or("remote path is invalid")?;
     let owner = components
         .next()
         .filter(|value| !value.is_empty())
-        .ok_or(GraphError::UnsafeGitRemote {
-            reason: "remote path must name an owner and repository",
-        })?;
+        .ok_or("remote path must name an owner and repository")?;
     let repository = components
         .next()
         .filter(|value| !value.is_empty())
-        .ok_or(GraphError::UnsafeGitRemote {
-            reason: "remote path must name an owner and repository",
-        })?;
+        .ok_or("remote path must name an owner and repository")?;
     if components.next().is_some() || owner == "." || owner == ".." || repository == "." || repository == ".." {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "remote path must contain exactly an owner and repository",
-        });
+        return Err("remote path must contain exactly an owner and repository");
     }
     if repository.strip_suffix(".git").unwrap_or(repository).is_empty() {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "repository name is empty",
-        });
+        return Err("repository name is empty");
     }
     if !parsed
         .host_str()
@@ -491,9 +501,7 @@ fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, GraphError
     }
     GitHubRepository::parse(&format!("{owner}/{repository}"))
         .map(Some)
-        .map_err(|error| GraphError::UnsafeGitRemote {
-            reason: github_repository_parse_error_reason(&error),
-        })
+        .map_err(|error| github_repository_parse_error_reason(&error))
 }
 
 #[cfg(test)]
@@ -526,9 +534,8 @@ mod tests {
 
     /// Answers `git remote get-url` with a failure (no `origin`) and records
     /// whether the probe went through the live-echoing `run_with_timeout` path
-    /// or the quiet one -- `prepared_git_remote`/`optional_git_remote` must
-    /// never let git's own "No such remote" reach the terminal for this
-    /// expected, common case.
+    /// or the quiet one -- `Origin::read` must never let git's own
+    /// "No such remote" reach the terminal for this expected, common case.
     struct NoRemote {
         used_live_echo: std::sync::atomic::AtomicBool,
     }
@@ -582,27 +589,14 @@ mod tests {
     }
 
     #[test]
-    fn optional_git_remote_probes_quietly_when_origin_is_missing() {
+    fn origin_probes_quietly_when_origin_is_missing() {
         let runner = NoRemote::new();
-        let result = optional_git_remote(Path::new("."), &runner);
-        assert!(matches!(result, Ok(None)), "got: {result:?}");
+        let origin = Origin::read(Path::new("."), &runner).unwrap();
+        assert_eq!(origin, Origin::Missing);
+        assert!(matches!(origin.required(), Err(GraphError::UnsafeGitRemote { .. })));
         assert!(
             !runner.used_live_echo.load(std::sync::atomic::Ordering::SeqCst),
-            "optional_git_remote must probe via run_quiet, not the live-echoing run_with_timeout"
-        );
-    }
-
-    #[test]
-    fn prepared_git_remote_probes_quietly_when_origin_is_missing() {
-        let runner = NoRemote::new();
-        let result = prepared_git_remote(Path::new("."), &runner);
-        assert!(
-            matches!(result, Err(GraphError::UnsafeGitRemote { .. })),
-            "got: {result:?}"
-        );
-        assert!(
-            !runner.used_live_echo.load(std::sync::atomic::Ordering::SeqCst),
-            "prepared_git_remote must probe via run_quiet, not the live-echoing run_with_timeout"
+            "Origin::read must probe via run_quiet, not the live-echoing run_with_timeout"
         );
     }
 
@@ -611,6 +605,74 @@ mod tests {
         callisto_fixtures::git::init_repo(dir.path());
         callisto_fixtures::git::run_git(dir.path(), &["remote", "add", "origin", url]);
         dir
+    }
+
+    /// `origin` as read from a real repository whose only URL is `url`.
+    fn origin_of(url: &str) -> Origin {
+        Origin::read(repository_with_origin(url).path(), &callisto_fixtures::git::GitRunner).unwrap()
+    }
+
+    fn prepared_git_remote(root: &Path, runner: &dyn CommandRunner) -> Result<PreparedGitRemote, GraphError> {
+        Origin::read(root, runner)?.required()
+    }
+
+    #[test]
+    fn a_refused_origin_never_echoes_the_remote() {
+        for raw in [
+            "https://user:pw@github.com/o/r.git?token=t#f",
+            "ssh://deploy@example.test/o/r.git",
+            "http://github.com/o/r.git",
+            "remotes/origin.git",
+            "https://user:secret@host:99999/x.git",
+        ] {
+            let error = origin_of(raw).optional().unwrap_err();
+            assert!(
+                error.to_string().contains("`origin` is not a hosted remote: "),
+                "{error}"
+            );
+            assert!(error.to_string().contains("(use an https://"), "{error}");
+            for text in [error.to_string(), format!("{error:?}")] {
+                for leak in ["secret", "pw", "deploy", "example.test", "github.com", "remotes/origin"] {
+                    assert!(!text.contains(leak), "{text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_untrusted_registry_shows_only_its_scheme_and_host() {
+        let shown = |raw: &str| {
+            ShownRegistry::of(&canonical_registry_binding("test", raw).expect("an accepted registry URL")).to_string()
+        };
+        assert_eq!(shown("https://Registry.Example.com"), "`https://registry.example.com`");
+        assert_eq!(
+            shown("https://registry.example.com/private/team-path"),
+            "`https://registry.example.com`"
+        );
+        // A spelling the binding check accepts but a plain URL parse would read differently never panics.
+        if let Ok(binding) = canonical_registry_binding("test", "sparse+https:registry.example.com") {
+            assert!(ShownRegistry::of(&binding).to_string().starts_with('`'));
+        }
+        // Credentials, a query and a fragment never reach this type: the binding check refuses them first.
+        for secret in [
+            "https://u:pw@r.example.test/",
+            "https://r.example.test/?token=pw",
+            "https://r.example.test/#pw",
+        ] {
+            assert!(canonical_registry_binding("corp", secret).is_err(), "{secret}");
+        }
+    }
+
+    #[test]
+    fn a_refused_origin_says_why_in_fixed_words() {
+        for (raw, reason) in [
+            ("https://token@github.com/o/r.git", "HTTPS userinfo is forbidden"),
+            ("http://github.com/o/r.git", "URL scheme must be HTTPS or SSH"),
+            ("remotes/origin.git", "URL has no scheme"),
+        ] {
+            let error = origin_of(raw).optional().unwrap_err();
+            assert!(error.to_string().contains(reason), "{raw}: {error}");
+        }
     }
 
     #[test]
@@ -799,13 +861,24 @@ mod tests {
     #[test]
     fn npm_override_must_match_a_configured_npm_registry() {
         assert!(npm_binding(CORP, "https://npm.corp.example/").is_ok());
-        for untrusted in ["https://npm.evil.example/", "https://npm.corp.example/other/"] {
+        for untrusted in ["https://npm.evil.example/", "https://npm.corp.example/other/token-abc/"] {
+            let error = npm_binding(CORP, untrusted).err();
             assert!(
-                matches!(
-                    npm_binding(CORP, untrusted),
-                    Err(GraphError::UntrustedNpmRegistry { .. })
-                ),
+                matches!(error, Some(GraphError::UntrustedNpmRegistry { .. })),
                 "{untrusted}"
+            );
+            let message = error.expect("checked above").to_string();
+            // A path can carry a token, so only scheme and host show; the text still says what must match.
+            assert!(
+                !message.contains("token-abc") && !message.contains("/other"),
+                "{message}"
+            );
+            assert!(
+                message.contains("publishConfig.registry")
+                    && message.contains("package.json")
+                    && message.contains("is not one of the approved `[registries]` entries")
+                    && message.contains("only the scheme and host are shown, compare the full URL in package.json"),
+                "{message}"
             );
         }
         let cargo_kind = "[registries.corp]\nkind = \"cargo\"\n";

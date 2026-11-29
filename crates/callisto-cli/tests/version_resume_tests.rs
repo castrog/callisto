@@ -718,12 +718,14 @@ fn an_unreadable_untracked_file_does_not_stop_version() {
     // Sorts before the file below, so a checkpoint that stopped at it would leave the later one out.
     let secret = repo.workspace.join("aaa-unreadable.txt");
     fs::write(&secret, "x").unwrap();
-    fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).unwrap();
+    let Some(locked) = callisto_fixtures::locked::Locked::unreadable(&secret) else {
+        return;
+    };
     write(&repo.workspace, "zzz-notes.txt", "kept\n");
 
     let first = failed_cargo_run(&repo, &bin);
 
-    fs::set_permissions(&secret, fs::Permissions::from_mode(0o644)).unwrap();
+    drop(locked);
     assert!(
         String::from_utf8_lossy(&first.stderr).contains("E208"),
         "the run should reach the refresh: {}",
@@ -817,7 +819,9 @@ fn a_run_that_failed_to_write_its_preview_writes_it_when_run_again() {
     let bin = fake_tools(repo.root.parent().unwrap());
     let out_dir = repo.root.parent().unwrap().join("out");
     fs::create_dir_all(&out_dir).unwrap();
-    fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o555)).unwrap();
+    let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&out_dir) else {
+        return;
+    };
     let preview = out_dir.join("preview.json");
     let run = |bin: &Path| {
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
@@ -842,7 +846,7 @@ fn a_run_that_failed_to_write_its_preview_writes_it_when_run_again() {
     );
     assert!(has_checkpoint(&repo.root));
 
-    fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o755)).unwrap();
+    drop(locked);
     let second = run(&bin);
     assert!(second.status.success(), "{}", String::from_utf8_lossy(&second.stderr));
     assert!(preview.exists(), "running again writes the preview");
@@ -901,7 +905,9 @@ fn a_decision_emitted_into_the_changesets_directory_does_not_block_the_resume() 
         let bin = fake_tools(repo.root.parent().unwrap());
         let out_dir = repo.root.parent().unwrap().join("out");
         fs::create_dir_all(&out_dir).unwrap();
-        fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o555)).unwrap();
+        let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&out_dir) else {
+            return;
+        };
         let preview = out_dir.join("preview.json");
         let decision = repo.workspace.join(".changeset/decision.json");
         let run = || {
@@ -925,7 +931,7 @@ fn a_decision_emitted_into_the_changesets_directory_does_not_block_the_resume() 
             fs::write(&decision, emitted.replace("1.1.0", "9.9.9")).unwrap();
         }
 
-        fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        drop(locked);
         let second = run();
         let stderr = String::from_utf8_lossy(&second.stderr);
         if edited {

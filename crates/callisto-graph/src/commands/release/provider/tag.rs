@@ -359,7 +359,11 @@ mod tests {
     }
 
     fn prepared(root: &Path) -> crate::commands::release::binding::PreparedGitRemote {
-        crate::commands::release::binding::prepared_git_remote(root, &callisto_fixtures::git::GitRunner).unwrap()
+        crate::commands::release::provider::tag::native_remote_tests::prepared_git_remote(
+            root,
+            &callisto_fixtures::git::GitRunner,
+        )
+        .unwrap()
     }
 
     /// `git rev-parse HEAD` against the real repo at `root`.

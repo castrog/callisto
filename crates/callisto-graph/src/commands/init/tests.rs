@@ -246,17 +246,17 @@ fn missing_origin_detects_with_origin_unset() {
     }
 }
 
-// A rejected origin URL shows the rejection; an accepted non-GitHub one binds exactly as Git resolves it.
+// A non-hosted origin reads like no origin (init never pushes); an accepted non-GitHub one binds exactly as Git
+// resolves it.
 #[test]
 fn origin_url_is_kept_as_git_resolves_it() {
     let files = [("Cargo.toml", cargo("app", "1.0.0"))];
     let files: Vec<(&str, &str)> = files.iter().map(|(path, body)| (*path, body.as_str())).collect();
     let rejected = repo(&files, Some("https://user:secret@github.com/example/tools.git"));
-    let error = detect_in(rejected.path()).unwrap_err();
-    assert!(
-        matches!(error, GraphError::UnsafeGitRemote { reason } if reason.contains("credentials")),
-        "{error}"
-    );
+    let facts = detect_in(rejected.path()).unwrap();
+    assert!(facts.origin_not_hosted.is_some());
+    assert_eq!(facts.origin, None);
+    assert_eq!(facts.origin_repository, None);
 
     let gitlab = repo(&files, Some("git@gitlab.com:example/tools.git"));
     let facts = detect_in(gitlab.path()).unwrap();
@@ -360,6 +360,7 @@ fn facts_for_render() -> InitFacts {
             package("npm/web-linux-x64-gnu", &[], true),
         ],
         origin: Some(ORIGIN.to_owned()),
+        origin_not_hosted: None,
         origin_repository: GitHubRepository::parse("example/tools").ok(),
         tag_templates: BTreeMap::new(),
         has_commit: true,
@@ -445,7 +446,7 @@ fn preview_matches_release_dry_run_without_writing() {
     let facts = detect_in(dir.path()).unwrap();
     let config = render_config(&facts, &INDEPENDENT);
     let locator = IgnoreWalkLocator::new(dir.path());
-    let preview = preview(&facts, &config, &locator, &RealGitRunner).unwrap().unwrap();
+    let preview = preview(&facts, &config, &locator, &RealGitRunner).unwrap().0.unwrap();
     assert!(!dir.path().join("callisto.toml").exists());
     let released: Vec<String> = preview
         .intent
@@ -473,6 +474,7 @@ fn preview_includes_artifact_uploads() {
     let config = render_config(&facts, &release(&["x86_64-unknown-linux-gnu"]));
     let plan = preview(&facts, &config, &IgnoreWalkLocator::new(dir.path()), &RealGitRunner)
         .unwrap()
+        .0
         .unwrap();
     assert!(plan.intent.operations.iter().any(|operation| matches!(
         operation.id().role,
@@ -1613,7 +1615,7 @@ fn init_guards_report_a_file_they_cannot_look_up_instead_of_assuming_it_is_absen
     let ws = tmp.path().join("ws");
     std::fs::create_dir(&ws).unwrap();
     std::fs::write(ws.join("callisto.toml"), "").unwrap();
-    let Some(_locked) = callisto_fixtures::locked_dir::LockedDir::lock(&ws) else {
+    let Some(_locked) = callisto_fixtures::locked::Locked::unreadable(&ws) else {
         return;
     };
     assert!(matches!(ensure_uninitialized(&ws), Err(GraphError::InitIo { .. })));

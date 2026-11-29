@@ -9,9 +9,17 @@ use callisto_model::{
 };
 
 use super::*;
-use crate::commands::release::binding::{prepared_git_remote, PreparedGitRemote};
+use crate::commands::release::binding::{Origin, PreparedGitRemote};
 use crate::commands::release::provider::policy::tests::RecordingSleeper;
 use crate::commands::release::provider::ProviderContext;
+
+/// `origin` as a real release prepares it.
+pub(crate) fn prepared_git_remote(
+    root: &Path,
+    runner: &dyn CommandRunner,
+) -> Result<PreparedGitRemote, crate::GraphError> {
+    Origin::read(root, runner)?.required()
+}
 
 pub(crate) const HOST: &str = "ssh://git@fixture/team/";
 
