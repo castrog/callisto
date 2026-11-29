@@ -114,6 +114,15 @@ impl CommandRunner for GitRunner {
     }
 }
 
+/// The git subcommand `args` run, past any leading `-c <name>=<value>` pairs.
+pub fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
+    let mut rest = args;
+    while let ["-c", _, tail @ ..] = rest {
+        rest = tail;
+    }
+    rest.first().copied()
+}
+
 /// Runs `git` with `args` in `dir`, panicking if `git` is unavailable or the
 /// invocation fails. Test-only helper for building fixture repos.
 pub fn run_git(dir: &Path, args: &[&str]) {

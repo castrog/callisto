@@ -1146,7 +1146,7 @@ mod static_python_release {
     fn python_publishers(external: &Path, revision: &str) -> Rig {
         let mut rig = Rig::new(external, revision);
         let bare = bare_remote(external);
-        rig.real_git_push(&bare, REMOTE);
+        rig.real_git_push(&bare);
         rig.set(
             "CALLISTO_TEST_PYPI_MARKER",
             external.join("pypi-published").to_str().unwrap(),
@@ -1635,7 +1635,7 @@ esac
         let calls = external.path().join("npm-calls.log");
         let mut rig = Rig::new(external.path(), &revision);
         let bare = bare_remote(external.path());
-        rig.real_git_push(&bare, REMOTE);
+        rig.real_git_push(&bare);
         rig.set("CALLISTO_TEST_NPM_MARKER", marker.to_str().unwrap());
         rig.set("CALLISTO_TEST_NPM_CALLS", calls.to_str().unwrap());
         rig.set(

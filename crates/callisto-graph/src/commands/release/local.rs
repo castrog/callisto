@@ -79,7 +79,7 @@ pub fn ci_release_route<R: CommandRunner, D: DependencyResolver>(
 /// run beside the rest of the plan.
 #[derive(Clone, Debug)]
 pub struct OriginTagProbe {
-    endpoint: String,
+    remote: super::binding::PreparedGitRemote,
     cwd: std::path::PathBuf,
     tags: std::collections::BTreeSet<String>,
 }
@@ -99,40 +99,40 @@ pub fn origin_tag_probe<R: CommandRunner, D: DependencyResolver>(
         .map(|tag| tag.name.as_str().to_owned())
         .collect();
     Ok((!names.is_empty()).then(|| OriginTagProbe {
-        endpoint: remote.endpoint.clone(),
+        remote,
         cwd: workspace.root.clone(),
         tags: names,
     }))
 }
 
 impl OriginTagProbe {
-    /// The tags that name a package's last release here but are not on `origin`.
+    /// The tags that name a package's last release here but are missing from one of `origin`'s push destinations.
     ///
     /// A release that tagged locally and then failed to push leaves exactly this, and a later rerun on another commit
-    /// treats the tagged version as finished, so the remote tag and the forge release never happen. Best effort: a
-    /// remote that cannot be read reports nothing.
-    pub fn missing<R: CommandRunner + ?Sized>(&self, runner: &R) -> Vec<String> {
+    /// treats the tagged version as finished, so the remote tag and the forge release never happen. Best effort: when
+    /// any destination cannot be read, nothing is reported.
+    pub fn missing<R: CommandRunner>(&self, runner: &R) -> Vec<String> {
         let references: Vec<String> = self.tags.iter().map(|name| format!("refs/tags/{name}")).collect();
-        let mut args = vec!["ls-remote", self.endpoint.as_str()];
-        args.extend(references.iter().map(String::as_str));
+        let references: Vec<&str> = references.iter().map(String::as_str).collect();
         // Quiet: an unreachable remote reports nothing, so git's own "unable to access" must not reach the terminal.
-        let Ok(output) = runner.run_quiet(
-            super::provider::policy::programs::GIT,
-            &args,
-            &self.cwd,
-            super::provider::policy::timeouts::GIT_LS_REMOTE,
-        ) else {
+        let Ok(reads) = self.remote.read_each(&self.cwd, runner, &references) else {
             return Vec::new();
         };
-        if !output.success() {
+        let Some(reads) = reads.into_iter().collect::<Option<Vec<String>>>() else {
             return Vec::new();
-        }
-        let on_remote: std::collections::BTreeSet<&str> = output
-            .stdout
-            .lines()
-            .filter_map(|line| line.split_once('\t'))
-            .filter_map(|(_, reference)| reference.strip_prefix("refs/tags/"))
-            .map(|name| name.strip_suffix("^{}").unwrap_or(name))
+        };
+        let held = |stdout: &str, name: &str| {
+            stdout
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .filter_map(|(_, reference)| reference.strip_prefix("refs/tags/"))
+                .any(|found| found.strip_suffix("^{}").unwrap_or(found) == name)
+        };
+        let on_remote: std::collections::BTreeSet<&str> = self
+            .tags
+            .iter()
+            .filter(|name| reads.iter().all(|stdout| held(stdout, name)))
+            .map(String::as_str)
             .collect();
         self.tags
             .iter()
@@ -536,9 +536,14 @@ mod tests {
     // An unreadable remote reports nothing, and git's own error never reaches the terminal.
     #[test]
     fn the_origin_tag_probe_is_quiet_when_the_remote_cannot_be_read() {
+        use crate::commands::release::provider::tag::native_remote_tests::{Fixture, HOST};
+        let fixture = Fixture::new();
+        fixture.origin(&format!("{HOST}missing.git"));
+        let remote =
+            crate::commands::release::binding::prepared_git_remote(&fixture.work(), &fixture.runner()).unwrap();
         let probe = OriginTagProbe {
-            endpoint: "https://example.invalid/r.git".to_owned(),
-            cwd: std::path::PathBuf::from("."),
+            remote,
+            cwd: fixture.work(),
             tags: std::collections::BTreeSet::from(["a@1.0.0".to_owned()]),
         };
         let runner = UnreachableRemote {
@@ -549,6 +554,25 @@ mod tests {
             !runner.used_live_echo.load(std::sync::atomic::Ordering::SeqCst),
             "the probe must use run_quiet, not the live-echoing run_with_timeout"
         );
+    }
+
+    /// A tag one push destination lacks has not reached `origin`, even when another destination holds it.
+    #[test]
+    fn the_origin_tag_probe_reads_every_push_destination() {
+        use crate::commands::release::provider::tag::native_remote_tests::{Fixture, HOST};
+        let fixture = Fixture::new();
+        fixture.origin(&format!("{HOST}fetch.git"));
+        fixture.add_config("remote.origin.pushurl", &format!("{HOST}push.git"));
+        fixture.add_config("remote.origin.pushurl", &format!("{HOST}wrong.git"));
+        fixture.land("push.git", "HEAD");
+        let runner = fixture.runner();
+        let remote = crate::commands::release::binding::prepared_git_remote(&fixture.work(), &runner).unwrap();
+        let probe = OriginTagProbe {
+            remote,
+            cwd: fixture.work(),
+            tags: std::collections::BTreeSet::from(["v1".to_owned()]),
+        };
+        assert_eq!(probe.missing(&runner), ["v1"]);
     }
 
     fn git(root: &Path, args: &[&str]) {
@@ -752,7 +776,7 @@ mod tests {
                     program: program.to_owned(),
                 });
             }
-            if args.first() == Some(&"ls-remote") {
+            if callisto_fixtures::git::subcommand(args) == Some("ls-remote") && !args.contains(&"--get-url") {
                 return Ok(callisto_model::CommandOutput {
                     exit_code: Some(0),
                     stdout: String::new(),

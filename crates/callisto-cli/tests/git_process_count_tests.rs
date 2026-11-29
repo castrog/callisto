@@ -88,11 +88,15 @@ fn status_and_version_enumerate_tags_in_one_git_process() {
     }
 }
 
-/// The tag probe runs `ls-remote` against the HTTPS origin, and no credential helper adds a process when it is refused.
+/// The tag probe reads the HTTPS origin's one push URL once, and no credential helper adds a process when it is refused.
 #[test]
 fn release_dry_run_probes_origin_once_and_starts_no_credential_helper() {
     let starts = git_starts(PackageKind::Cargo, 6, &["--dry-run", "release"]);
     let count = |needle: &str| starts.iter().filter(|line| line.contains(needle)).count();
-    assert_eq!(count("\"ls-remote\""), 1, "{starts:#?}");
+    let network_reads = starts
+        .iter()
+        .filter(|line| line.contains("\"ls-remote\"") && !line.contains("\"--get-url\""))
+        .count();
+    assert_eq!(network_reads, 1, "{starts:#?}");
     assert_eq!(count("credential"), 0, "{starts:#?}");
 }

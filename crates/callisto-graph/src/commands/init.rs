@@ -99,7 +99,7 @@ pub struct InitFacts {
     pub root: PathBuf,
     pub ecosystems: BTreeSet<Ecosystem>,
     pub packages: Vec<InitPackage>,
-    /// Canonical `origin` push URL, or `None` when no `origin` remote is configured.
+    /// `origin`'s push URLs, comma-separated, or `None` when no `origin` remote is configured.
     pub origin: Option<String>,
     /// `origin` as a GitHub `owner/repo`, when it is one.
     pub origin_repository: Option<GitHubRepository>,
@@ -305,7 +305,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         root: root.clone(),
         ecosystems: BTreeSet::new(),
         packages: Vec::new(),
-        origin: origin.as_ref().map(|remote| remote.endpoint.clone()),
+        origin: origin.as_ref().map(|remote| remote.destinations().join(", ")),
         origin_repository: origin.as_ref().and_then(|remote| remote.github_repository.clone()),
         tag_templates,
         has_commit: head.exit_code == Some(0),

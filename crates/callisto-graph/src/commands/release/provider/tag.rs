@@ -8,10 +8,11 @@ use callisto_model::{
     ProviderObservationV1, TagName,
 };
 
+use crate::commands::release::binding::PreparedGitRemote;
 use crate::error::{CommandFailure, RemoteConflict};
 use crate::GraphError;
 
-use super::policy::{self, programs, run_observation, timeouts, Attempt};
+use super::policy::{self, programs, timeouts, Attempt};
 use super::{
     confirmed_evidence, wrong_role, EffectAuthorization, PreparedOperation, ProviderContext, ProviderRequest,
     ReleaseProvider, TagOperation,
@@ -73,8 +74,8 @@ impl ReleaseProvider for TagProvider {
                 effect.permit,
             )?;
         }
-        let remote_endpoint = context.checked_git_remote()?.endpoint.clone();
-        push_tag(context.runner(), context.root(), &remote_endpoint, operation)?;
+        context.checked_git_remote()?;
+        push_tag(context.runner(), context.root(), operation)?;
         confirmed_evidence(
             tag_observation(context, operation)?,
             request.id,
@@ -87,15 +88,11 @@ impl ReleaseProvider for TagProvider {
 /// differ from every branch tip.
 const WORKFLOW_GUARD_REFUSAL: &str = "refusing to allow a GitHub App to create or update workflow";
 
-fn push_tag(
-    runner: &dyn CommandRunner,
-    root: &Path,
-    endpoint: &str,
-    operation: &TagOperation,
-) -> Result<(), GraphError> {
+/// Pushes the tag by remote name, so it reaches every destination `git push origin` would, rewritten once by Git.
+fn push_tag(runner: &dyn CommandRunner, root: &Path, operation: &TagOperation) -> Result<(), GraphError> {
     // A bare name is ambiguous when a branch shares it.
     let refspec = format!("refs/tags/{0}:refs/tags/{0}", operation.name.as_str());
-    let push_args = ["push", endpoint, refspec.as_str()];
+    let push_args = PreparedGitRemote::push_args(&refspec);
     let pushed = runner.run_with_timeout(programs::GIT, &push_args, root, timeouts::GIT_PUSH)?;
     if pushed.exit_code == Some(0) {
         return Ok(());
@@ -139,8 +136,12 @@ fn tag_observation(
             })
         }
     }
-    let remote = policy::retry_observation(context.sleeper(), || observed_remote_tag(context, &operation.name))?;
-    Ok(match remote {
+    policy::retry_observation(context.sleeper(), || observed_remote_tag(context, operation))
+}
+
+/// What one destination's tag means for `operation`.
+fn destination_observation(remote: RemoteTagObservation, operation: &TagOperation) -> ProviderObservationV1 {
+    match remote {
         RemoteTagObservation::Absent => ProviderObservationV1::Absent,
         RemoteTagObservation::Annotated { target: observed } if observed == operation.target => {
             ProviderObservationV1::Exact {
@@ -158,46 +159,53 @@ fn tag_observation(
         RemoteTagObservation::Indeterminate => ProviderObservationV1::Indeterminate {
             cause: ProviderIndeterminateCause::CommandFailed,
         },
-    })
+    }
 }
 
-/// Observes `refs/tags/<name>` on the prepared remote. A git failure leaves
-/// the remote unknown; absence must be proved by a successful query. The
-/// failure is transient: `ls-remote` is a read, so retrying it cannot have an
-/// effect.
+/// Observes `refs/tags/<name>` on every push destination. A conflict anywhere is a conflict; otherwise one unread
+/// destination leaves the tag unknown, never absent; the tag is exact only when every destination holds it. A failed
+/// read is transient: `ls-remote` is a read, so retrying it cannot have an effect.
 fn observed_remote_tag(
     context: &ProviderContext<'_>,
-    name: &TagName,
-) -> Result<Attempt<RemoteTagObservation>, GraphError> {
-    let endpoint = context.checked_git_remote()?.endpoint.clone();
-    let reference = format!("refs/tags/{name}");
+    operation: &TagOperation,
+) -> Result<Attempt<ProviderObservationV1>, GraphError> {
+    let remote = context.checked_git_remote()?;
+    let reference = format!("refs/tags/{}", operation.name);
     // The peeled ref resolves an annotated tag to its commit; a lightweight
     // tag has no peeled line at all.
     let peeled = format!("{reference}^{{}}");
-    let args = ["ls-remote", endpoint.as_str(), reference.as_str(), peeled.as_str()];
-    let observed = match run_observation(
-        context.runner(),
-        programs::GIT,
-        &args,
-        context.root(),
-        timeouts::GIT_LS_REMOTE,
-        true,
-    )? {
-        Ok(observed) => observed,
-        Err(_unavailable) => {
-            return Ok(Attempt::Transient {
-                value: RemoteTagObservation::Indeterminate,
-                retry_after: None,
-            })
-        }
-    };
-    if observed.exit_code != Some(0) {
-        return Ok(Attempt::Transient {
-            value: RemoteTagObservation::Indeterminate,
-            retry_after: None,
-        });
+    let args = ["ls-remote", programs::GIT_REMOTE, reference.as_str(), peeled.as_str()];
+    let mut observations = Vec::new();
+    for read in remote.read_each(context.root(), context.runner(), &[&reference, &peeled])? {
+        let observed = match read {
+            Some(stdout) => classify_ls_remote(&stdout, &reference, &peeled, &args)?,
+            None => RemoteTagObservation::Indeterminate,
+        };
+        observations.push(destination_observation(observed, operation));
     }
-    classify_ls_remote(&observed.stdout, &reference, &peeled, &args).map(Attempt::Settled)
+    let conflict = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Conflict { .. }));
+    let unknown = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Indeterminate { .. }));
+    let absent = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Absent));
+    Ok(match (conflict, unknown, absent) {
+        (Some(conflict), _, _) => Attempt::Settled(conflict.clone()),
+        (None, Some(unknown), _) => Attempt::Transient {
+            value: unknown.clone(),
+            retry_after: None,
+        },
+        (None, None, Some(absent)) => Attempt::Settled(absent.clone()),
+        (None, None, None) => Attempt::Settled(
+            observations
+                .into_iter()
+                .next()
+                .expect("a prepared remote has at least one push destination"),
+        ),
+    })
 }
 
 /// Reads `ls-remote` output for `reference` and its peeled `^{}` form.
@@ -288,20 +296,42 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
 }
 
 #[cfg(test)]
-mod native_remote_tests;
+pub(crate) mod native_remote_tests;
 
 #[cfg(test)]
 mod tests {
     use super::super::loopback::fixtures;
     use super::*;
 
-    /// Delegates local git plumbing to a real repo at `root`, but scripts `remote`/`ls-remote` for test control.
-    struct LocalRepoRemoteScript {
-        url: &'static str,
-        ls_remote_stdout: &'static str,
+    const ORIGIN: &str = "https://github.com/orin-dx/callisto";
+
+    fn output(exit_code: Option<i32>, stdout: &str, stderr: &str) -> callisto_model::CommandOutput {
+        callisto_model::CommandOutput {
+            exit_code,
+            stdout: stdout.to_owned(),
+            stderr: stderr.to_owned(),
+        }
     }
 
-    impl CommandRunner for LocalRepoRemoteScript {
+    /// Real git in the repository, except the network reads of `origin`, answered from `reads` in turn, and the local
+    /// tag `rev-parse` when one is scripted.
+    struct Scripted {
+        reads: std::sync::Mutex<
+            std::collections::VecDeque<Result<callisto_model::CommandOutput, callisto_model::CommandError>>,
+        >,
+        rev_parse: Option<callisto_model::CommandOutput>,
+    }
+
+    impl Scripted {
+        fn reads(stdout: &[&str]) -> Self {
+            Self {
+                reads: std::sync::Mutex::new(stdout.iter().map(|stdout| Ok(output(Some(0), stdout, ""))).collect()),
+                rev_parse: None,
+            }
+        }
+    }
+
+    impl CommandRunner for Scripted {
         fn run(
             &self,
             program: &str,
@@ -309,23 +339,30 @@ mod tests {
             cwd: &Path,
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
             assert_eq!(program, "git");
-            match args.first() {
-                Some(&"remote") => Ok(callisto_model::CommandOutput {
-                    exit_code: Some(0),
-                    stdout: self.url.to_owned(),
-                    stderr: String::new(),
-                }),
-                Some(&"ls-remote") => Ok(callisto_model::CommandOutput {
-                    exit_code: Some(0),
-                    stdout: self.ls_remote_stdout.to_owned(),
-                    stderr: String::new(),
-                }),
+            match (callisto_fixtures::git::subcommand(args), &self.rev_parse) {
+                (Some("ls-remote"), _) if !args.contains(&"--get-url") => {
+                    self.reads.lock().unwrap().pop_front().expect("script exhausted")
+                }
+                (Some("rev-parse"), Some(scripted)) => Ok(scripted.clone()),
                 _ => callisto_fixtures::git::GitRunner.run(program, args, cwd),
             }
         }
     }
 
-    /// `git rev-parse HEAD` against the real repo at `root`, via the same runner `LocalRepoRemoteScript` delegates to.
+    /// A repository with one commit and `origin` at [`ORIGIN`].
+    fn repository() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        callisto_fixtures::git::init_repo(dir.path());
+        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        callisto_fixtures::git::run_git(dir.path(), &["remote", "add", "origin", ORIGIN]);
+        dir
+    }
+
+    fn prepared(root: &Path) -> crate::commands::release::binding::PreparedGitRemote {
+        crate::commands::release::binding::prepared_git_remote(root, &callisto_fixtures::git::GitRunner).unwrap()
+    }
+
+    /// `git rev-parse HEAD` against the real repo at `root`.
     fn head_sha(root: &Path) -> CommitSha {
         let output = callisto_fixtures::git::GitRunner
             .run("git", &["rev-parse", "HEAD"], root)
@@ -355,18 +392,12 @@ mod tests {
     /// not a conflict: annotation text is never part of tag identity.
     #[test]
     fn local_tag_with_matching_target_and_different_annotation_text_is_not_a_conflict() {
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
-        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        let dir = repository();
         let mut operation = local_annotated_tag_operation(dir.path(), "callisto@0.8.0", "operation's own message");
         operation.annotation = "a completely different message than the local tag carries".to_owned();
 
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let runner = LocalRepoRemoteScript {
-            url: "https://github.com/orin-dx/callisto",
-            ls_remote_stdout: fixtures::LS_REMOTE_ABSENT,
-        };
+        let remote = prepared(dir.path());
+        let runner = Scripted::reads(&[fixtures::LS_REMOTE_ABSENT]);
         let context = ProviderContext::new(dir.path(), &runner, Some(&remote));
 
         assert_eq!(
@@ -379,21 +410,15 @@ mod tests {
     /// effect: the annotation text is not read at all.
     #[test]
     fn local_tag_with_a_multi_paragraph_message_is_not_malformed() {
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
-        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        let dir = repository();
         let operation = local_annotated_tag_operation(
             dir.path(),
             "callisto@0.8.0",
             "Release callisto@0.8.0\n\nhand-written notes\n\n-----BEGIN PGP SIGNATURE-----\nAAAA\n-----END PGP SIGNATURE-----",
         );
 
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let runner = LocalRepoRemoteScript {
-            url: "https://github.com/orin-dx/callisto",
-            ls_remote_stdout: fixtures::LS_REMOTE_ABSENT,
-        };
+        let remote = prepared(dir.path());
+        let runner = Scripted::reads(&[fixtures::LS_REMOTE_ABSENT]);
         let context = ProviderContext::new(dir.path(), &runner, Some(&remote));
 
         assert_eq!(
@@ -406,9 +431,7 @@ mod tests {
     /// whether the tag is annotated at all.
     #[test]
     fn local_lightweight_tag_at_the_right_commit_still_conflicts() {
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
-        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        let dir = repository();
         let target = head_sha(dir.path());
         callisto_fixtures::git::run_git(dir.path(), &["tag", "callisto@0.8.0", target.as_str()]);
         let operation = TagOperation {
@@ -417,12 +440,8 @@ mod tests {
             annotation: "Release callisto@0.8.0".to_owned(),
         };
 
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let runner = LocalRepoRemoteScript {
-            url: "https://github.com/orin-dx/callisto",
-            ls_remote_stdout: fixtures::LS_REMOTE_ABSENT,
-        };
+        let remote = prepared(dir.path());
+        let runner = Scripted::reads(&[fixtures::LS_REMOTE_ABSENT]);
         let context = ProviderContext::new(dir.path(), &runner, Some(&remote));
 
         assert_eq!(
@@ -437,19 +456,14 @@ mod tests {
     /// regardless of the prepared operation's own annotation text.
     #[test]
     fn remote_tag_on_the_right_commit_is_adopted_regardless_of_annotation_text() {
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
+        let dir = repository();
         let operation = TagOperation {
             name: TagName::new_unchecked("callisto-changelog@0.3.1".to_owned()),
             target: CommitSha::parse("caf945cc9d5a11a71c57f419d1a73d0627c1756b").unwrap(),
             annotation: "a message that has nothing to do with the remote tag's own message".to_owned(),
         };
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let runner = LocalRepoRemoteScript {
-            url: "https://github.com/orin-dx/callisto",
-            ls_remote_stdout: fixtures::LS_REMOTE_ANNOTATED,
-        };
+        let remote = prepared(dir.path());
+        let runner = Scripted::reads(&[fixtures::LS_REMOTE_ANNOTATED]);
         let context = ProviderContext::new(dir.path(), &runner, Some(&remote));
 
         assert_eq!(
@@ -502,42 +516,14 @@ mod tests {
         ));
     }
 
-    /// Answers `git remote get-url` deterministically, then hands back one scripted `ls-remote` result per call.
-    struct FlakyLsRemote {
-        url: &'static str,
-        results: std::sync::Mutex<
-            std::collections::VecDeque<Result<callisto_model::CommandOutput, callisto_model::CommandError>>,
-        >,
-    }
-
-    impl CommandRunner for FlakyLsRemote {
-        fn run(
-            &self,
-            program: &str,
-            args: &[&str],
-            _cwd: &Path,
-        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-            assert_eq!(program, "git");
-            if args.first() == Some(&"remote") {
-                return Ok(callisto_model::CommandOutput {
-                    exit_code: Some(0),
-                    stdout: self.url.to_owned(),
-                    stderr: String::new(),
-                });
-            }
-            assert_eq!(args.first(), Some(&"ls-remote"));
-            self.results.lock().unwrap().pop_front().expect("script exhausted")
-        }
-    }
-
     /// A `git ls-remote` that times out once must retry and settle, not abort the whole observation with a hard error.
     #[test]
     fn observed_remote_tag_retries_past_a_timed_out_ls_remote() {
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let runner = FlakyLsRemote {
-            url: "https://github.com/orin-dx/callisto",
-            results: std::sync::Mutex::new(
+        let dir = repository();
+        let remote = prepared(dir.path());
+        let runner = Scripted {
+            rev_parse: None,
+            reads: std::sync::Mutex::new(
                 vec![
                     Err(callisto_model::CommandError::TimedOut {
                         program: "git".to_owned(),
@@ -553,45 +539,17 @@ mod tests {
             ),
         };
         let sleeper = policy::tests::RecordingSleeper::new();
-        let root = std::env::temp_dir();
-        let context = ProviderContext::new(&root, &runner, Some(&remote)).with_sleeper(&sleeper);
-        let name = TagName::new_unchecked("callisto-no-such-tag".to_owned());
-        let result = policy::retry_observation(context.sleeper(), || observed_remote_tag(&context, &name));
-        assert_eq!(result, Ok(RemoteTagObservation::Absent));
+        let context = ProviderContext::new(dir.path(), &runner, Some(&remote)).with_sleeper(&sleeper);
+        let result = tag_observation(&context, &tag_operation_at_target());
+        assert_eq!(result, Ok(ProviderObservationV1::Absent));
         assert_eq!(sleeper.waits(), vec![std::time::Duration::from_secs(2)]);
     }
 
-    /// Scripts the local `rev-parse` answer; the remote reads as a clean absence and any other git call is a failure.
+    /// The local `rev-parse` answer to script; the remote reads as a clean absence.
     struct ScriptedRevParse {
         exit_code: Option<i32>,
         stdout: &'static str,
         stderr: &'static str,
-    }
-
-    impl CommandRunner for ScriptedRevParse {
-        fn run(
-            &self,
-            program: &str,
-            args: &[&str],
-            _cwd: &Path,
-        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-            assert_eq!(program, "git");
-            let ok = |stdout: &str| callisto_model::CommandOutput {
-                exit_code: Some(0),
-                stdout: stdout.to_owned(),
-                stderr: String::new(),
-            };
-            match args.first() {
-                Some(&"remote") => Ok(ok("https://github.com/orin-dx/callisto")),
-                Some(&"ls-remote") => Ok(ok(fixtures::LS_REMOTE_ABSENT)),
-                Some(&"rev-parse") => Ok(callisto_model::CommandOutput {
-                    exit_code: self.exit_code,
-                    stdout: self.stdout.to_owned(),
-                    stderr: self.stderr.to_owned(),
-                }),
-                other => panic!("unscripted git call {other:?}"),
-            }
-        }
     }
 
     fn tag_operation_at_target() -> TagOperation {
@@ -603,10 +561,13 @@ mod tests {
     }
 
     fn observe_with_rev_parse(script: &ScriptedRevParse) -> Result<ProviderObservationV1, GraphError> {
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let root = std::env::temp_dir();
-        let context = ProviderContext::new(&root, script, Some(&remote));
+        let dir = repository();
+        let remote = prepared(dir.path());
+        let runner = Scripted {
+            rev_parse: Some(output(script.exit_code, script.stdout, script.stderr)),
+            ..Scripted::reads(&[fixtures::LS_REMOTE_ABSENT])
+        };
+        let context = ProviderContext::new(dir.path(), &runner, Some(&remote));
         tag_observation(&context, &tag_operation_at_target())
     }
 
@@ -688,9 +649,7 @@ mod tests {
         callisto_fixtures::git::init_repo(dir.path());
         std::fs::write(dir.path().join(".git").join("HEAD"), "garbage\n").unwrap();
         let operation = tag_operation_at_target();
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let context = ProviderContext::new(dir.path(), &callisto_fixtures::git::GitRunner, Some(&remote));
+        let context = ProviderContext::new(dir.path(), &callisto_fixtures::git::GitRunner, None);
         let observed = observed_local_tag(&context, &operation.name);
         assert!(
             matches!(
@@ -710,13 +669,9 @@ mod tests {
     /// A real repository with no such tag still reads as absent.
     #[test]
     fn a_real_repository_without_the_tag_is_absent() {
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
-        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        let dir = repository();
         let operation = tag_operation_at_target();
-        let remote =
-            crate::commands::release::binding::canonical_git_remote("https://github.com/orin-dx/callisto").unwrap();
-        let context = ProviderContext::new(dir.path(), &callisto_fixtures::git::GitRunner, Some(&remote));
+        let context = ProviderContext::new(dir.path(), &callisto_fixtures::git::GitRunner, None);
         assert_eq!(
             observed_local_tag(&context, &operation.name).unwrap(),
             LocalTagObservation::Absent
@@ -732,7 +687,10 @@ mod tests {
             args: &[&str],
             _cwd: &Path,
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-            assert_eq!((program, args.first().copied()), ("git", Some("push")));
+            assert_eq!(
+                (program, callisto_fixtures::git::subcommand(args)),
+                ("git", Some("push"))
+            );
             Ok(callisto_model::CommandOutput {
                 exit_code: Some(1),
                 stdout: String::new(),
@@ -748,9 +706,7 @@ mod tests {
     fn a_tag_pushes_when_a_branch_has_the_same_name() {
         let remote = tempfile::tempdir().unwrap();
         callisto_fixtures::git::run_git(remote.path(), &["init", "-q", "--bare"]);
-        let dir = tempfile::tempdir().unwrap();
-        callisto_fixtures::git::init_repo(dir.path());
-        callisto_fixtures::git::run_git(dir.path(), &["commit", "--allow-empty", "-q", "-m", "root"]);
+        let dir = repository();
         callisto_fixtures::git::run_git(dir.path(), &["branch", "v1"]);
         callisto_fixtures::git::run_git(dir.path(), &["tag", "-a", "-m", "v1", "--no-sign", "v1"]);
         let head = callisto_fixtures::git::git_command()
@@ -763,8 +719,11 @@ mod tests {
             target: CommitSha::parse(String::from_utf8(head.stdout).unwrap().trim()).unwrap(),
             annotation: "v1".to_owned(),
         };
-        let endpoint = remote.path().to_str().unwrap();
-        push_tag(&callisto_fixtures::git::GitRunner, dir.path(), endpoint, &operation).unwrap();
+        callisto_fixtures::git::run_git(
+            dir.path(),
+            &["remote", "set-url", "origin", remote.path().to_str().unwrap()],
+        );
+        push_tag(&callisto_fixtures::git::GitRunner, dir.path(), &operation).unwrap();
 
         let refs = callisto_fixtures::git::git_command()
             .args(["for-each-ref", "--format=%(refname)"])
@@ -780,13 +739,7 @@ mod tests {
             target: CommitSha::parse(TARGET).unwrap(),
             annotation: "callisto@0.8.0".to_owned(),
         };
-        push_tag(
-            &FailedPush(stderr),
-            &std::env::temp_dir(),
-            "https://github.com/orin-dx/callisto",
-            &operation,
-        )
-        .unwrap_err()
+        push_tag(&FailedPush(stderr), &std::env::temp_dir(), &operation).unwrap_err()
     }
 
     #[test]

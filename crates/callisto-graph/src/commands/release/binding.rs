@@ -4,10 +4,11 @@
 //! caller-supplied endpoint or credential can reach a provider.
 
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
 use callisto_model::{
-    CanonicalTranscript, CommandRunner, Ecosystem, GitHubRepository, GitHubRepositoryParseError, PackageId,
-    PublishTarget, RegistryBindingDigest, RegistryKey, SemanticInputDigest,
+    CanonicalTranscript, CommandError, CommandRunner, Ecosystem, GitHubRepository, GitHubRepositoryParseError,
+    PackageId, PublishTarget, RegistryBindingDigest, RegistryKey, SemanticInputDigest,
 };
 
 use crate::registry_endpoint::{
@@ -15,7 +16,7 @@ use crate::registry_endpoint::{
 };
 use crate::{DependencyResolver, GraphError, Workspace};
 
-use super::provider::policy::{programs, timeouts};
+use super::provider::policy::{programs, run_observation, timeouts};
 use super::StaleReason;
 
 /// Credential-free, canonical registry routing. `endpoint` is populated only
@@ -41,14 +42,168 @@ impl PreparedRegistryBinding {
     }
 }
 
-/// Immutable, credential-free destination for Git effects. Its canonical
-/// digest is included in each tag-producing package fingerprint; the URL is
-/// retained only in the validated, non-serializable capability.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where `git push origin` sends a release tag: every push URL Git resolves for `origin`, exactly as Git rewrote it.
+/// The URLs stay in this non-serializable capability; only their digest enters each tag-producing package fingerprint.
+#[derive(Clone, Debug)]
 pub(crate) struct PreparedGitRemote {
-    pub(crate) endpoint: String,
+    destinations: Vec<String>,
+    /// `origin`'s URLs and every URL rewrite, as read when the destinations were resolved.
+    resolved_from: OriginConfig,
     pub(crate) identity: SemanticInputDigest,
+    /// The forge repository the destinations name, kept apart from the transport URLs.
     pub(crate) github_repository: Option<GitHubRepository>,
+    routes: Arc<OnceLock<ReadRoutes>>,
+}
+
+impl PartialEq for PreparedGitRemote {
+    fn eq(&self, other: &Self) -> bool {
+        self.destinations == other.destinations && self.resolved_from == other.resolved_from
+    }
+}
+
+impl Eq for PreparedGitRemote {}
+
+/// The `remote.origin.url`/`pushurl` and `url.*.insteadOf`/`pushInsteadOf` entries, in Git's order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OriginConfig(Vec<(String, Option<String>)>);
+
+impl OriginConfig {
+    fn urls(&self) -> impl Iterator<Item = &str> {
+        let url = format!("remote.{}.url", programs::GIT_REMOTE);
+        let pushurl = format!("remote.{}.pushurl", programs::GIT_REMOTE);
+        self.0
+            .iter()
+            .filter(move |(key, _)| *key == url || *key == pushurl)
+            .filter_map(|(_, value)| value.as_deref())
+    }
+
+    fn first_fetch_url(&self) -> Option<&str> {
+        let url = format!("remote.{}.url", programs::GIT_REMOTE);
+        self.0
+            .iter()
+            .find(|(key, _)| *key == url)
+            .and_then(|(_, value)| value.as_deref())
+    }
+}
+
+/// Per destination, the `include.path=<file>` under which `git ls-remote origin` reads exactly that destination.
+#[derive(Debug)]
+struct ReadRoutes {
+    _scratch: tempfile::TempDir,
+    includes: Vec<Option<String>>,
+}
+
+impl PreparedGitRemote {
+    /// The push URLs, in the order `git push origin` contacts them.
+    pub(crate) fn destinations(&self) -> &[String] {
+        &self.destinations
+    }
+
+    /// `git push origin <refspec>` with the remote's own transport settings, but only `refspec`: no mirror, followed
+    /// tags or submodule pushes.
+    pub(crate) fn push_args(refspec: &str) -> [&str; 7] {
+        [
+            "-c",
+            programs::GIT_REMOTE_NOT_MIRROR,
+            "push",
+            "--no-follow-tags",
+            "--recurse-submodules=no",
+            programs::GIT_REMOTE,
+            refspec,
+        ]
+    }
+
+    /// `git ls-remote origin <references>` against each destination, by name so `origin`'s own settings apply and Git
+    /// rewrites nothing twice. `None` is a destination that could not be read.
+    pub(crate) fn read_each(
+        &self,
+        root: &Path,
+        runner: &dyn CommandRunner,
+        references: &[&str],
+    ) -> Result<Vec<Option<String>>, GraphError> {
+        let routes = self.routes(root, runner)?;
+        let mut read = Vec::with_capacity(routes.includes.len());
+        for include in &routes.includes {
+            let Some(include) = include else {
+                read.push(None);
+                continue;
+            };
+            let mut args = vec!["-c", include.as_str(), "ls-remote", programs::GIT_REMOTE];
+            args.extend_from_slice(references);
+            let observed = run_observation(runner, programs::GIT, &args, root, timeouts::GIT_LS_REMOTE, true)?;
+            // A timed-out, unavailable or failed read leaves that destination unknown.
+            read.push(
+                observed
+                    .ok()
+                    .filter(|output| output.exit_code == Some(0))
+                    .map(|output| output.stdout),
+            );
+        }
+        Ok(read)
+    }
+
+    fn routes(&self, root: &Path, runner: &dyn CommandRunner) -> Result<&ReadRoutes, GraphError> {
+        if let Some(routes) = self.routes.get() {
+            return Ok(routes);
+        }
+        let built = self.build_routes(root, runner)?;
+        Ok(self.routes.get_or_init(|| built))
+    }
+
+    /// One Git-written config per destination that rewrites `origin`'s first URL to it, kept only when Git confirms
+    /// `origin` then reads that destination.
+    fn build_routes(&self, root: &Path, runner: &dyn CommandRunner) -> Result<ReadRoutes, GraphError> {
+        let scratch = tempfile::Builder::new()
+            .prefix("callisto-origin-")
+            .tempdir()
+            .map_err(|error| CommandError::Io {
+                program: programs::GIT.to_owned(),
+                message: format!("cannot create a scratch directory for reading origin: {error}"),
+            })?;
+        let mut includes = Vec::with_capacity(self.destinations.len());
+        for (index, destination) in self.destinations.iter().enumerate() {
+            let file = scratch.path().join(format!("route-{index}"));
+            let Some(file_text) = file.to_str() else {
+                includes.push(None);
+                continue;
+            };
+            let write = |args: &[&str]| -> Result<bool, GraphError> {
+                let mut full = vec!["config", "-f", file_text];
+                full.extend_from_slice(args);
+                Ok(runner
+                    .run_quiet(programs::GIT, &full, root, timeouts::LOCAL_GIT)?
+                    .success())
+            };
+            let source = match self.resolved_from.first_fetch_url() {
+                Some(url) => url.to_owned(),
+                None => {
+                    let token = format!("callisto-route-{index}:");
+                    if !write(&[&format!("remote.{}.url", programs::GIT_REMOTE), &token])? {
+                        includes.push(None);
+                        continue;
+                    }
+                    token
+                }
+            };
+            if !write(&[&format!("url.{destination}.insteadOf"), &source])? {
+                includes.push(None);
+                continue;
+            }
+            let include = format!("include.path={file_text}");
+            let routed = runner.run_quiet(
+                programs::GIT,
+                &["-c", &include, "ls-remote", "--get-url", programs::GIT_REMOTE],
+                root,
+                timeouts::LOCAL_GIT,
+            )?;
+            let reaches = routed.success() && routed.stdout.strip_suffix('\n') == Some(destination.as_str());
+            includes.push(reaches.then_some(include));
+        }
+        Ok(ReadRoutes {
+            _scratch: scratch,
+            includes,
+        })
+    }
 }
 
 /// The single registry-trust validator: resolves `target`'s own registry key, rejects a
@@ -143,51 +298,110 @@ fn github_repository_parse_error_reason(error: &GitHubRepositoryParseError) -> &
 }
 
 pub(crate) fn prepared_git_remote(root: &Path, runner: &dyn CommandRunner) -> Result<PreparedGitRemote, GraphError> {
-    // A missing/unset `origin` is an answer this call interprets itself (into
-    // `UnsafeGitRemote`), not an unexpected failure worth echoing git's own
-    // "No such remote" to the terminal -- so this is a quiet probe.
-    let output = runner.run_quiet(
-        programs::GIT,
-        &["remote", "get-url", "--push", programs::GIT_REMOTE],
-        root,
-        timeouts::LOCAL_GIT,
-    )?;
-    if output.exit_code != Some(0) {
-        return Err(GraphError::UnsafeGitRemote {
-            reason: "origin must have a push URL",
-        });
-    }
-    canonical_git_remote(printed_url(&output.stdout))
+    optional_git_remote(root, runner)?.ok_or(GraphError::UnsafeGitRemote {
+        reason: "origin must have a push URL",
+    })
 }
 
-/// `origin`'s canonical push URL, or `None` when `origin` has no push URL.
+/// `origin`'s push destinations, or `None` when `origin` has no URL.
 pub(crate) fn optional_git_remote(
     root: &Path,
     runner: &dyn CommandRunner,
 ) -> Result<Option<PreparedGitRemote>, GraphError> {
-    // A repository with no `origin` is an expected, common case here (e.g.
-    // before `init` adds one), not a failure -- probe quietly so git's own
-    // "error: No such remote 'origin'" never reaches the terminal.
+    let Some(resolved_from) = read_origin_config(root, runner)? else {
+        return Ok(None);
+    };
+    // Git keeps a line break as part of the URL, and `get-url` would print it as two destinations.
+    if resolved_from.urls().any(|url| url.contains(['\r', '\n'])) {
+        return Err(GraphError::UnsafeGitRemote {
+            reason: "URL contains a line break",
+        });
+    }
+    // A missing `origin` is an answer, not a failure worth echoing git's own "No such remote" for: a quiet probe.
     let output = runner.run_quiet(
         programs::GIT,
-        &["remote", "get-url", "--push", programs::GIT_REMOTE],
+        &["remote", "get-url", "--push", "--all", programs::GIT_REMOTE],
         root,
         timeouts::LOCAL_GIT,
     )?;
-    if output.exit_code != Some(0) {
+    if !output.success() {
         return Ok(None);
     }
-    canonical_git_remote(printed_url(&output.stdout)).map(Some)
+    let printed = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
+    // A rewrite base can hold a carriage return, which then reaches the rewritten URL.
+    if printed.contains('\r') {
+        return Err(GraphError::UnsafeGitRemote {
+            reason: "URL contains a line break",
+        });
+    }
+    if printed.is_empty() {
+        return Ok(None);
+    }
+    let destinations: Vec<String> = printed.split('\n').map(str::to_owned).collect();
+    let mut github_repository: Option<GitHubRepository> = None;
+    let mut transcript = CanonicalTranscript::semantic_input_v1();
+    for destination in &destinations {
+        if let Some(repository) = checked_destination(destination)? {
+            if github_repository.as_ref().is_some_and(|known| *known != repository) {
+                return Err(GraphError::UnsafeGitRemote {
+                    reason: "origin's push URLs name different GitHub repositories",
+                });
+            }
+            github_repository = Some(repository);
+        }
+        transcript.push_str("gitRemote.destination", destination);
+    }
+    Ok(Some(PreparedGitRemote {
+        destinations,
+        resolved_from,
+        identity: SemanticInputDigest::from_transcript(&transcript),
+        github_repository,
+        routes: Arc::default(),
+    }))
 }
 
-/// Re-reads `origin`'s push URL and refuses unless it is still exactly the
-/// remote the intent was validated against.
+/// `origin`'s URLs and every URL rewrite, or `None` when `origin` has neither a `url` nor a `pushurl` (Git would then
+/// use the name `origin` as a path).
+fn read_origin_config(root: &Path, runner: &dyn CommandRunner) -> Result<Option<OriginConfig>, GraphError> {
+    let pattern = format!(
+        r"^remote\.{}\.(url|pushurl)$|^url\..*\.(insteadof|pushinsteadof)$",
+        programs::GIT_REMOTE
+    );
+    let output = runner.run_quiet(
+        programs::GIT,
+        &["config", "-z", "--get-regexp", &pattern],
+        root,
+        timeouts::LOCAL_GIT,
+    )?;
+    if !output.success() {
+        return Ok(None);
+    }
+    let entries: Vec<(String, Option<String>)> = output
+        .stdout
+        .split('\0')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| match entry.split_once('\n') {
+            Some((key, value)) => (key.to_owned(), Some(value.to_owned())),
+            None => (entry.to_owned(), None),
+        })
+        .collect();
+    let config = OriginConfig(entries);
+    let has_url = config.urls().next().is_some();
+    Ok(has_url.then_some(config))
+}
+
+/// Refuses unless `origin`'s URLs and rewrites are still exactly those the intent was resolved from.
 pub(crate) fn recheck_git_remote(
     root: &Path,
     runner: &dyn CommandRunner,
     expected: &PreparedGitRemote,
 ) -> Result<(), GraphError> {
-    if prepared_git_remote(root, runner)? != *expected {
+    let Some(current) = read_origin_config(root, runner)? else {
+        return Err(GraphError::UnsafeGitRemote {
+            reason: "origin must have a push URL",
+        });
+    };
+    if current != expected.resolved_from {
         return Err(GraphError::ReleaseIntentStale {
             reason: StaleReason::git_remote_changed(),
         });
@@ -195,19 +409,15 @@ pub(crate) fn recheck_git_remote(
     Ok(())
 }
 
-/// The URL `git remote get-url` printed, without the newline that ends it.
-fn printed_url(stdout: &str) -> &str {
-    stdout.strip_suffix('\n').unwrap_or(stdout)
-}
-
-pub(crate) fn canonical_git_remote(raw: &str) -> Result<PreparedGitRemote, GraphError> {
-    // Git keeps a line break as part of the URL, where `url::Url` would drop it.
-    if raw.contains(['\r', '\n']) {
+/// Accepts a credential-free HTTPS or `git@` SSH push URL naming `owner/repository`, and returns the GitHub repository
+/// it names, if any. The URL itself is never rewritten: it is the destination.
+fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, GraphError> {
+    // URL parsing drops tabs and trims spaces that Git keeps, so the parsed repository would not be the destination.
+    if raw.contains(|character: char| character.is_control() || character == ' ') {
         return Err(GraphError::UnsafeGitRemote {
-            reason: "URL contains a line break",
+            reason: "URL contains whitespace or a control character",
         });
     }
-    let raw = raw.trim();
     let ssh_url = if raw.starts_with("git@") && !raw.contains("//") {
         let (host, path) =
             raw.strip_prefix("git@")
@@ -247,7 +457,6 @@ pub(crate) fn canonical_git_remote(raw: &str) -> Result<PreparedGitRemote, Graph
             reason: "SSH remotes must use the git account",
         });
     }
-    let host = parsed.host_str().expect("validated authority").to_ascii_lowercase();
     let mut components = parsed.path_segments().ok_or(GraphError::UnsafeGitRemote {
         reason: "remote path is invalid",
     })?;
@@ -268,45 +477,23 @@ pub(crate) fn canonical_git_remote(raw: &str) -> Result<PreparedGitRemote, Graph
             reason: "remote path must contain exactly an owner and repository",
         });
     }
-    let repository = repository.strip_suffix(".git").unwrap_or(repository);
-    if repository.is_empty() {
+    if repository.strip_suffix(".git").unwrap_or(repository).is_empty() {
         return Err(GraphError::UnsafeGitRemote {
             reason: "repository name is empty",
         });
     }
-    let port = parsed.port_or_known_default();
-    let port_text = match (parsed.scheme(), port) {
-        ("https", Some(443)) | ("ssh", Some(22)) | (_, None) => String::new(),
-        (_, Some(port)) => format!(":{port}"),
-    };
-    let endpoint = match parsed.scheme() {
-        "https" => format!("https://{host}{port_text}/{owner}/{repository}.git"),
-        "ssh" => format!("ssh://git@{host}{port_text}/{owner}/{repository}.git"),
-        _ => unreachable!("scheme checked above"),
-    };
-    let mut transcript = CanonicalTranscript::semantic_input_v1();
-    transcript.push_str("gitRemote.scheme", parsed.scheme());
-    transcript.push_str("gitRemote.host", &host);
-    transcript.push_str(
-        "gitRemote.port",
-        &port.map_or_else(String::new, |port| port.to_string()),
-    );
-    transcript.push_str("gitRemote.owner", owner);
-    transcript.push_str("gitRemote.repository", repository);
-    let github_repository = if host == "github.com" {
-        Some(
-            GitHubRepository::parse(&format!("{owner}/{repository}")).map_err(|error| GraphError::UnsafeGitRemote {
-                reason: github_repository_parse_error_reason(&error),
-            })?,
-        )
-    } else {
-        None
-    };
-    Ok(PreparedGitRemote {
-        endpoint,
-        identity: SemanticInputDigest::from_transcript(&transcript),
-        github_repository,
-    })
+    if !parsed
+        .host_str()
+        .expect("validated authority")
+        .eq_ignore_ascii_case("github.com")
+    {
+        return Ok(None);
+    }
+    GitHubRepository::parse(&format!("{owner}/{repository}"))
+        .map(Some)
+        .map_err(|error| GraphError::UnsafeGitRemote {
+            reason: github_repository_parse_error_reason(&error),
+        })
 }
 
 #[cfg(test)]
@@ -335,22 +522,6 @@ mod tests {
         assert_eq!(explicit.host, "registry.example.test");
         assert_eq!(explicit.effective_port, Some(443));
         assert_eq!(explicit.path, "/index");
-    }
-
-    struct RemoteUrl(&'static str);
-    impl callisto_model::CommandRunner for RemoteUrl {
-        fn run(
-            &self,
-            _program: &str,
-            _args: &[&str],
-            _cwd: &Path,
-        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-            Ok(callisto_model::CommandOutput {
-                exit_code: Some(if self.0.is_empty() { 2 } else { 0 }),
-                stdout: self.0.to_owned(),
-                stderr: String::new(),
-            })
-        }
     }
 
     /// Answers `git remote get-url` with a failure (no `origin`) and records
@@ -435,35 +606,51 @@ mod tests {
         );
     }
 
-    #[test]
-    fn recheck_reports_a_unreadable_remote_as_itself_and_a_moved_remote_as_stale() {
-        let expected = canonical_git_remote("https://github.com/example/release-fixture.git").unwrap();
-        let root = Path::new(".");
-        recheck_git_remote(
-            root,
-            &RemoteUrl("https://github.com/example/release-fixture.git"),
-            &expected,
-        )
-        .unwrap();
-        assert!(matches!(
-            recheck_git_remote(root, &RemoteUrl(""), &expected),
-            Err(GraphError::UnsafeGitRemote { .. })
-        ));
-        assert!(matches!(
-            recheck_git_remote(root, &RemoteUrl("https://github.com/example/other.git"), &expected),
-            Err(GraphError::ReleaseIntentStale { .. })
-        ));
+    fn repository_with_origin(url: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        callisto_fixtures::git::init_repo(dir.path());
+        callisto_fixtures::git::run_git(dir.path(), &["remote", "add", "origin", url]);
+        dir
     }
 
     #[test]
-    fn git_remote_binding_normalizes_credential_free_ssh_and_rejects_credentialed_https() {
-        let ssh = canonical_git_remote("git@GitHub.com:example/release-fixture.git").unwrap();
-        assert_eq!(ssh.endpoint, "ssh://git@github.com/example/release-fixture.git");
+    fn recheck_reports_a_unreadable_remote_as_itself_and_a_moved_remote_as_stale() {
+        let runner = callisto_fixtures::git::GitRunner;
+        let dir = repository_with_origin("https://github.com/example/release-fixture.git");
+        let expected = prepared_git_remote(dir.path(), &runner).unwrap();
+        recheck_git_remote(dir.path(), &runner, &expected).unwrap();
+        callisto_fixtures::git::run_git(
+            dir.path(),
+            &[
+                "config",
+                "url.https://github.com/example/other.git.insteadOf",
+                "https://github.com/example/release-fixture.git",
+            ],
+        );
+        assert!(matches!(
+            recheck_git_remote(dir.path(), &runner, &expected),
+            Err(GraphError::ReleaseIntentStale { .. })
+        ));
+        callisto_fixtures::git::run_git(dir.path(), &["remote", "remove", "origin"]);
+        assert!(matches!(
+            recheck_git_remote(dir.path(), &runner, &expected),
+            Err(GraphError::UnsafeGitRemote { .. })
+        ));
+    }
+
+    /// The push URL is kept exactly as Git resolves it; only the forge identity is normalized.
+    #[test]
+    fn git_remote_binding_keeps_the_exact_ssh_url_and_rejects_credentialed_https() {
+        let runner = callisto_fixtures::git::GitRunner;
+        let dir = repository_with_origin("git@GitHub.com:Example/release-fixture");
+        let ssh = prepared_git_remote(dir.path(), &runner).unwrap();
+        assert_eq!(ssh.destinations(), ["git@GitHub.com:Example/release-fixture"]);
         assert_eq!(
             ssh.github_repository.as_ref().map(GitHubRepository::as_slug),
             Some("example/release-fixture".to_string())
         );
-        assert!(canonical_git_remote("https://token@github.com/example/release-fixture.git").is_err());
+        let dir = repository_with_origin("https://token@github.com/example/release-fixture.git");
+        assert!(prepared_git_remote(dir.path(), &runner).is_err());
     }
 
     #[test]

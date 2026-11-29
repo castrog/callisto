@@ -430,7 +430,7 @@ fn fail_pushes_while(rig: &Rig, flag: &Path) {
     let git = rig.bin.join("git");
     let script = fs::read_to_string(&git).unwrap();
     let guard = format!(
-        "#!/bin/sh\nif [ \"$1\" = push ] && [ -e '{}' ]; then printf 'fatal: unable to access remote\\n' >&2; exit 1; fi\n",
+        "#!/bin/sh\ncase \" $* \" in *\" push \"*) if [ -e '{}' ]; then printf 'fatal: unable to access remote\\n' >&2; exit 1; fi ;; esac\n",
         flag.display()
     );
     fs::write(&git, script.replacen("#!/bin/sh\n", &guard, 1)).unwrap();

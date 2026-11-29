@@ -563,7 +563,7 @@ pub(crate) fn names_taken_by_other_projects(
     // full retry schedule that the checks a release depends on use.
     let context =
         ProviderContext::new(root, runner, prepared.git_remote.as_ref()).with_patience(ADVISORY_OBSERVATION_PATIENCE);
-    let Some(origin) = context.origin_endpoint() else {
+    let Some(origin) = context.origin_destinations() else {
         return Ok(Vec::new());
     };
     let publishes: Vec<_> = prepared
