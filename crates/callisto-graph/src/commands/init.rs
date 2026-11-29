@@ -8,7 +8,7 @@ use callisto_model::{
     PublishTarget, TagName, TagTemplate, Version, SCHEMA_VERSION,
 };
 
-use crate::commands::registry_argv::npm_default_access;
+use crate::commands::registry_argv::{detect_npm_package_manager, npm_default_access, NpmPackageManager};
 use crate::commands::release::{
     canonical_root, is_platform_package, plan_workspace_release, programs, timeouts, LocalReleasePlan,
     LocalReleaseSource, Origin,
@@ -120,6 +120,50 @@ pub struct InitFacts {
     pub has_napi_targets: bool,
     /// Some package declares `[tool.maturin].targets`.
     pub has_maturin_targets: bool,
+    /// The npm workspaces the npm packages belong to, root first; platform packages pack with `npm` alone.
+    pub npm_workspaces: Vec<NpmWorkspace>,
+}
+
+/// One npm workspace, as `release pack-npm` and the lockfile refresh find it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NpmWorkspace {
+    /// Relative to the root; empty for the root itself.
+    pub dir: PathBuf,
+    pub manager: NpmPackageManager,
+    /// Its `package.json` names this manager in `packageManager`, which the setup action then reads for the version.
+    pub declares_manager: bool,
+    /// The manager's lockfile is present, so the dependencies install frozen to it.
+    pub has_lockfile: bool,
+}
+
+impl NpmWorkspace {
+    fn detect(root: &Path, dir: PathBuf) -> Result<Self, GraphError> {
+        let at = root.join(&dir);
+        let manager = detect_npm_package_manager(&at)?;
+        let (prefix, lockfiles): (&str, &[&str]) = match manager {
+            NpmPackageManager::Pnpm => ("pnpm@", &["pnpm-lock.yaml"]),
+            NpmPackageManager::Yarn => ("yarn@", &["yarn.lock"]),
+            NpmPackageManager::Bun => ("bun@", &["bun.lock", "bun.lockb"]),
+            NpmPackageManager::Npm => ("npm@", &["package-lock.json", "npm-shrinkwrap.json"]),
+        };
+        let mut has_lockfile = false;
+        for name in lockfiles {
+            let path = at.join(name);
+            has_lockfile |= callisto_model::strict_fs::exists(&path).map_err(io_err(&path))?;
+        }
+        let manifest = at.join("package.json");
+        let text = callisto_model::strict_fs::read_optional(&manifest).map_err(io_err(&manifest))?;
+        // Not JSON: no declared manager here; the setup action reports the file itself.
+        let declared = text
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|json| json.get("packageManager")?.as_str().map(str::to_owned));
+        Ok(Self {
+            dir,
+            manager,
+            declares_manager: declared.is_some_and(|declared| declared.starts_with(prefix)),
+            has_lockfile,
+        })
+    }
 }
 
 impl InitFacts {
@@ -320,6 +364,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         has_platform_packages: false,
         has_napi_targets: false,
         has_maturin_targets: false,
+        npm_workspaces: Vec::new(),
     };
     let workspace = if initialized {
         discovered
@@ -394,6 +439,25 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         .packages()
         .any(|package| is_platform_package(package) || workspace.identity.platforms_of(&package.id).next().is_some());
 
+    let mut npm_dirs = BTreeSet::new();
+    for package in workspace
+        .graph
+        .packages()
+        .filter(|package| !is_platform_package(package))
+    {
+        for manifest in package
+            .canonical_manifests()
+            .filter(|manifest| manifest.ecosystem() == Ecosystem::Npm)
+        {
+            let package_dir = manifest.path.parent().unwrap_or(Path::new(""));
+            npm_dirs.insert(crate::workspace_owner::npm_workspace_dir(&root, package_dir)?);
+        }
+    }
+    let npm_workspaces = npm_dirs
+        .into_iter()
+        .map(|dir| NpmWorkspace::detect(&root, dir))
+        .collect::<Result<_, _>>()?;
+
     let matrix = crate::commands::matrix::matrix(&workspace, &crate::commands::matrix::MatrixOptions::default())?;
     let has_kind = |kind| matrix.platform_targets.values().any(|group| group.kind == kind);
 
@@ -403,6 +467,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         has_platform_packages,
         has_napi_targets: has_kind(callisto_model::PlatformTargetKind::Napi),
         has_maturin_targets: has_kind(callisto_model::PlatformTargetKind::Maturin),
+        npm_workspaces,
         ..templates_only
     })
 }
@@ -904,6 +969,100 @@ const PACKAGE_SEAL_STEP: &str = "      - name: Seal the artifact manifest
           callisto release artifact-manifest \"${args[@]}\"
 ";
 
+const PNPM_SETUP_ACTION: &str = "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1";
+/// For a workspace whose `package.json` names no pnpm version; pnpm 10 reads lockfile v9 and runs on the runner's Node.
+const PNPM_VERSION: &str = "10.34.9";
+const BUN_SETUP_ACTION: &str = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0";
+const BUN_VERSION: &str = "1.4.4";
+
+/// One step, `if: condition` when given; `fields` are its YAML lines after the name.
+fn workflow_step(name: &str, condition: Option<&str>, fields: &[String]) -> String {
+    let mut step = format!("      - name: {name}\n");
+    if let Some(condition) = condition {
+        step.push_str(&format!("        if: {condition}\n"));
+    }
+    for field in fields {
+        step.push_str(&format!("        {field}\n"));
+    }
+    step
+}
+
+/// A repository-relative path as the Linux runner reads it, `/`-separated whatever platform `init` ran on.
+fn workflow_path_text(path: &Path) -> String {
+    let parts: Vec<_> = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+/// Puts each workspace's package manager on the PATH, once per manager; the runner already has `npm`.
+fn npm_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
+    let mut steps = String::new();
+    let mut seen = Vec::new();
+    for workspace in workspaces {
+        if seen.contains(&workspace.manager) {
+            continue;
+        }
+        seen.push(workspace.manager);
+        let manifest = WorkflowScalar::quoted(&workflow_path_text(&workspace.dir.join("package.json"))).0;
+        let (name, uses, with) = match workspace.manager {
+            NpmPackageManager::Pnpm if workspace.declares_manager => (
+                "Set up pnpm",
+                PNPM_SETUP_ACTION,
+                format!("package_json_file: {manifest}"),
+            ),
+            NpmPackageManager::Pnpm => ("Set up pnpm", PNPM_SETUP_ACTION, format!("version: \"{PNPM_VERSION}\"")),
+            NpmPackageManager::Bun if workspace.declares_manager => {
+                ("Set up Bun", BUN_SETUP_ACTION, format!("bun-version-file: {manifest}"))
+            }
+            NpmPackageManager::Bun => (
+                "Set up Bun",
+                BUN_SETUP_ACTION,
+                format!("bun-version: \"{BUN_VERSION}\""),
+            ),
+            // Yarn 4 comes from `packageManager` through Corepack, which ships with the runner's Node.
+            NpmPackageManager::Yarn => {
+                steps.push_str(&workflow_step(
+                    "Enable yarn through Corepack",
+                    condition,
+                    &["run: corepack enable yarn".to_owned()],
+                ));
+                continue;
+            }
+            NpmPackageManager::Npm => continue,
+        };
+        steps.push_str(&workflow_step(
+            name,
+            condition,
+            &[format!("uses: {uses}"), format!("with: {{{with}}}")],
+        ));
+    }
+    steps
+}
+
+/// Installs each workspace's dependencies frozen to its lockfile, so `pack` resolves `workspace:` ranges and `prepack`
+/// finds its tools.
+fn npm_install_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
+    let mut steps = String::new();
+    for workspace in workspaces.iter().filter(|workspace| workspace.has_lockfile) {
+        let command = match workspace.manager {
+            NpmPackageManager::Pnpm => "pnpm install --frozen-lockfile",
+            NpmPackageManager::Yarn => "yarn install --immutable",
+            NpmPackageManager::Bun => "bun install --frozen-lockfile",
+            NpmPackageManager::Npm => "npm ci",
+        };
+        let mut fields = Vec::new();
+        if !workspace.dir.as_os_str().is_empty() {
+            let dir = WorkflowScalar::quoted(&workflow_path_text(&workspace.dir)).0;
+            fields.push(format!("working-directory: {dir}"));
+        }
+        fields.push(format!("run: {command}"));
+        steps.push_str(&workflow_step("Install the npm dependencies", condition, &fields));
+    }
+    steps
+}
+
 /// Hands a repository secret to npm as an `.npmrc` entry that reads `NPM_TOKEN`; an empty secret leaves trusted publishing to npm.
 const MATRIX_NPM_AUTH: &str = "          if [[ -n \"${NPM_TOKEN:-}\" ]]; then
             npmrc=\"$RUNNER_TEMP/publish-npmrc\"
@@ -1082,10 +1241,16 @@ pub fn render_workflow(
         WorkflowShape::BuildMatrix => MATRIX_WORKFLOW_TEMPLATE,
     };
     let has = |ecosystem| facts.ecosystems.contains(&ecosystem);
+    let npm_gate = Some("steps.plan.outputs.has_npm == 'true'");
+    let package_npm_steps = format!(
+        "{}{}{PACKAGE_NPM_STEP}",
+        npm_setup_steps(&facts.npm_workspaces, npm_gate),
+        npm_install_steps(&facts.npm_workspaces, npm_gate)
+    );
     let package_steps: String = [
         (has(Ecosystem::Cargo), PACKAGE_CARGO_STEP),
         (has(Ecosystem::Pypi), PACKAGE_PYTHON_STEP),
-        (has(Ecosystem::Npm), PACKAGE_NPM_STEP),
+        (has(Ecosystem::Npm), package_npm_steps.as_str()),
         (has(Ecosystem::Pypi) || has(Ecosystem::Npm), PACKAGE_SEAL_STEP),
     ]
     .into_iter()
@@ -1103,6 +1268,18 @@ pub fn render_workflow(
         template,
         &[
             ("          __PUBLISH_AUTH__\n", WorkflowScalar::trusted(publish_auth)),
+            (
+                "      __NPM_SETUP__\n",
+                WorkflowScalar::trusted(npm_setup_steps(&facts.npm_workspaces, None)),
+            ),
+            (
+                "      __NPM_INSTALL__\n",
+                WorkflowScalar::trusted(format!(
+                    "{}{}",
+                    npm_setup_steps(&facts.npm_workspaces, None),
+                    npm_install_steps(&facts.npm_workspaces, None)
+                )),
+            ),
             (
                 "      __PACKAGE_STEPS__\n",
                 WorkflowScalar::trusted(package_steps.replace("__BUILD__", BUILD_REQUIREMENT)),

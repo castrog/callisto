@@ -366,6 +366,7 @@ fn facts_for_render() -> InitFacts {
         has_platform_packages: true,
         has_napi_targets: true,
         has_maturin_targets: false,
+        npm_workspaces: Vec::new(),
     }
 }
 
@@ -721,6 +722,7 @@ fn render_workflow_passes_actionlint_and_zizmor_when_available() {
 fn rendered_simple_workflow_bytes_are_pinned() {
     let mut facts = cargo_only_facts();
     facts.ecosystems = BTreeSet::from([Ecosystem::Cargo, Ecosystem::Npm, Ecosystem::Pypi]);
+    facts.npm_workspaces = pinned_npm_workspaces();
     let workflow = render_workflow_0_8_0(&facts, "trunk");
     assert!(workflow.ends_with("\n") && !workflow.ends_with("\n\n"), "{workflow:?}");
     insta::assert_snapshot!(workflow);
@@ -728,9 +730,37 @@ fn rendered_simple_workflow_bytes_are_pinned() {
 
 #[test]
 fn rendered_matrix_workflow_bytes_are_pinned() {
-    let workflow = render_matrix_workflow();
+    let facts = InitFacts {
+        npm_workspaces: pinned_npm_workspaces(),
+        ..oxc_shaped_facts()
+    };
+    let workflow = render_workflow(
+        &facts,
+        WorkflowShape::BuildMatrix,
+        &branch("main"),
+        &fake_commit(),
+        &v0_8_0(),
+    );
     assert!(workflow.ends_with("\n") && !workflow.ends_with("\n\n"), "{workflow:?}");
     insta::assert_snapshot!(workflow);
+}
+
+/// A pnpm workspace at the root and a yarn one below it.
+fn pinned_npm_workspaces() -> Vec<NpmWorkspace> {
+    vec![
+        NpmWorkspace {
+            dir: PathBuf::new(),
+            manager: NpmPackageManager::Pnpm,
+            declares_manager: false,
+            has_lockfile: true,
+        },
+        NpmWorkspace {
+            dir: PathBuf::from("site"),
+            manager: NpmPackageManager::Yarn,
+            declares_manager: true,
+            has_lockfile: true,
+        },
+    ]
 }
 
 fn lint_workflow(workflow: &str) {
@@ -1751,4 +1781,158 @@ fn matrix_execute_without_tokens_leaves_trusted_publishing_to_the_native_tools()
     let out = run_matrix_execute(&run, &[("NPM_TOKEN", ""), ("PYPI_TOKEN", "")]);
     assert!(out.contains("twine_user=\n") && out.contains("twine_pass=\n"), "{out}");
     assert!(out.contains("npm_config=\n"), "{out}");
+}
+
+// The job that packs installs the workspace's package manager and its locked dependencies before `pack-npm`, and the
+// release PR job installs the manager its lockfile refresh runs; detected from the workspace on disk.
+#[test]
+fn generated_workflows_install_each_npm_workspace_manager_before_running_it() {
+    const LIB: &str = r#"{"name":"@x/lib","version":"1.0.0"}"#;
+    const APP: &str = r#"{"name":"@x/app","version":"1.0.0","dependencies":{"@x/lib":"workspace:^"}}"#;
+    const PNPM_LOCK: &str = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/app:\n    dependencies:\n      '@x/lib':\n        specifier: workspace:^\n        version: link:../lib\n\n  packages/lib: {}\n";
+    const PNPM_SETUP: &str = "uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1\n";
+    const BUN_SETUP: &str = "uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0\n";
+    let members = |dir: &'static str| {
+        [
+            (format!("{dir}packages/lib/package.json"), LIB),
+            (format!("{dir}packages/app/package.json"), APP),
+        ]
+    };
+    // (workspace files, setup step text, install step text)
+    let cases: [(Vec<(String, &str)>, Option<String>, Option<&str>); 7] = [
+        (
+            vec![
+                ("package.json".into(), r#"{"private":true}"#),
+                ("pnpm-workspace.yaml".into(), "packages: [\"packages/*\"]\n"),
+                ("pnpm-lock.yaml".into(), PNPM_LOCK),
+            ],
+            Some(format!("{PNPM_SETUP}        with: {{version: \"10.34.9\"}}\n")),
+            Some("        run: pnpm install --frozen-lockfile\n"),
+        ),
+        (
+            vec![
+                (
+                    "package.json".into(),
+                    r#"{"private":true,"packageManager":"pnpm@9.15.0"}"#,
+                ),
+                ("pnpm-workspace.yaml".into(), "packages: [\"packages/*\"]\n"),
+                ("pnpm-lock.yaml".into(), PNPM_LOCK),
+            ],
+            Some(format!(
+                "{PNPM_SETUP}        with: {{package_json_file: \"package.json\"}}\n"
+            )),
+            Some("        run: pnpm install --frozen-lockfile\n"),
+        ),
+        (
+            vec![
+                (
+                    "js/package.json".into(),
+                    r#"{"private":true,"packageManager":"pnpm@9.15.0"}"#,
+                ),
+                ("js/pnpm-workspace.yaml".into(), "packages: [\"packages/*\"]\n"),
+                ("js/pnpm-lock.yaml".into(), PNPM_LOCK),
+            ],
+            Some(format!(
+                "{PNPM_SETUP}        with: {{package_json_file: \"js/package.json\"}}\n"
+            )),
+            Some("        working-directory: \"js\"\n        run: pnpm install --frozen-lockfile\n"),
+        ),
+        (
+            vec![
+                (
+                    "package.json".into(),
+                    r#"{"private":true,"workspaces":["packages/*"],"packageManager":"yarn@4.5.0"}"#,
+                ),
+                ("yarn.lock".into(), "__metadata:\n  version: 8\n"),
+            ],
+            Some("run: corepack enable yarn\n".to_owned()),
+            Some("        run: yarn install --immutable\n"),
+        ),
+        (
+            vec![
+                ("package.json".into(), r#"{"private":true,"workspaces":["packages/*"]}"#),
+                ("bun.lock".into(), "{\"lockfileVersion\": 1, \"workspaces\": {}}\n"),
+            ],
+            Some(format!("{BUN_SETUP}        with: {{bun-version: \"1.4.4\"}}\n")),
+            Some("        run: bun install --frozen-lockfile\n"),
+        ),
+        (
+            vec![
+                ("package.json".into(), r#"{"private":true,"workspaces":["packages/*"]}"#),
+                (
+                    "package-lock.json".into(),
+                    "{\"lockfileVersion\": 3, \"packages\": {}}\n",
+                ),
+            ],
+            None,
+            Some("        run: npm ci\n"),
+        ),
+        (
+            vec![("package.json".into(), r#"{"private":true,"workspaces":["packages/*"]}"#)],
+            None,
+            None,
+        ),
+    ];
+    for (mut files, setup, install) in cases {
+        let dir_prefix = if files[0].0.starts_with("js/") { "js/" } else { "" };
+        files.extend(members(dir_prefix));
+        let files: Vec<(&str, &str)> = files.iter().map(|(path, text)| (path.as_str(), *text)).collect();
+        let repo = repo(&files, Some(ORIGIN));
+        let facts = detect_in(repo.path()).unwrap();
+        for (shape, packer) in [
+            (WorkflowShape::Simple, "package"),
+            (WorkflowShape::BuildMatrix, "pack-npm"),
+        ] {
+            let workflow = render_workflow(&facts, shape, &branch("main"), &fake_commit(), &v0_8_0());
+            let pack_job = job(&workflow, packer);
+            let pack = pack_job.find("callisto release pack-npm").expect("pack-npm");
+            let release_pr = job(&workflow, "version-pr");
+            let action = release_pr.find("callisto-action@").expect("release PR action");
+            let context = format!("{files:?}\n{workflow}");
+            match &setup {
+                Some(setup) => {
+                    let at = pack_job
+                        .find(setup.as_str())
+                        .unwrap_or_else(|| panic!("no setup in {packer}: {context}"));
+                    assert!(at < pack, "{context}");
+                    let at = release_pr
+                        .find(setup.as_str())
+                        .unwrap_or_else(|| panic!("no setup: {context}"));
+                    assert!(at < action, "{context}");
+                }
+                None => {
+                    for setup in [PNPM_SETUP, BUN_SETUP, "corepack"] {
+                        assert!(!workflow.contains(setup), "{context}");
+                    }
+                }
+            }
+            match install {
+                Some(install) => {
+                    let at = pack_job
+                        .find(install)
+                        .unwrap_or_else(|| panic!("no install in {packer}: {context}"));
+                    assert!(at < pack, "{context}");
+                    assert!(!release_pr.contains(install), "{context}");
+                }
+                None => assert!(
+                    !workflow.contains("install --frozen") && !workflow.contains("npm ci"),
+                    "{context}"
+                ),
+            }
+        }
+        lint_workflow(&render_workflow(
+            &facts,
+            WorkflowShape::Simple,
+            &branch("main"),
+            &fake_commit(),
+            &v0_8_0(),
+        ));
+        lint_workflow(&render_workflow(
+            &facts,
+            WorkflowShape::BuildMatrix,
+            &branch("main"),
+            &fake_commit(),
+            &v0_8_0(),
+        ));
+    }
 }
