@@ -1,0 +1,98 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8MPASXWBNTJCFREC68G6Z4H",
+  "session_id": "ba2caf82-046b-4a03-a610-ab3655170111",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T22:20:52.439123Z",
+  "branch": "wp-pnpm-workflow-install",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".changeset/swift-cheetahs-pounce.md",
+    "crates/callisto-graph/src/commands/init.rs",
+    "crates/callisto-graph/src/commands/init/snapshots/callisto_graph__commands__init__tests__rendered_matrix_workflow_bytes_are_pinned.snap.new",
+    "crates/callisto-graph/src/commands/init/snapshots/callisto_graph__commands__init__tests__rendered_simple_workflow_bytes_are_pinned.snap.new",
+    "crates/callisto-graph/src/commands/init/tests.rs",
+    "crates/callisto-manifests/src/lib.rs",
+    "crates/callisto-manifests/src/npm.rs",
+    "crates/callisto-manifests/src/npm/tests.rs",
+    "docs/publishing.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "20678ec384b6",
+  "checkpoint_transcript_start": 1529,
+  "transcript_lines_at_start": 1529,
+  "compact_transcript_start": 126,
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 21312,
+    "cache_read_tokens": 4722421,
+    "output_tokens": 13225,
+    "api_call_count": 16
+  },
+  "session_token_usage": {
+    "input_tokens": 278,
+    "cache_creation_tokens": 307225,
+    "cache_read_tokens": 26827731,
+    "output_tokens": 115898,
+    "api_call_count": 136
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 2,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  },
+  "summary": {
+    "intent": "Address round-2 Codex review findings on a branch adding pnpm/npm workflow install support to `callisto init` (cross-manager `devEngines` pin handling and a Cargo-only tooling-lockfile regression), then get the branch gated and ready to push.",
+    "outcome": "Wrote failing tests first, implemented a per-manager pin reader and a guard so the root directory counts only when npm packages exist, and got all 76 init tests plus the manifests test passing. Documented deferred limits, updated the changeset to mention `devEngines`, committed, and merged the latest origin/main; the gate on the merged tree had not yet been run.",
+    "learnings": {
+      "repo": [
+        "The gate consists of pre-push, lint, doc-check, test and fuzz-check; all must exit 0 and it is run on the exact tree to be pushed.",
+        "Merge origin/main rather than rebase when syncing the branch.",
+        "Changes to user-visible behavior need a changeset entry in .changeset/ (e.g. swift-cheetahs-pounce.md), which should be kept in sync with what the change covers (here, `devEngines`).",
+        "Rendered workflow output is pinned by insta snapshot tests (matrix and simple workflow bytes); stray `.snap.new` files appear when snapshots diverge and need review rather than being committed blindly.",
+        "Work happens in a git worktree at .claude/worktrees/wp-pnpm-workflow-install.",
+        "Known deferred limitation is documented in docs/publishing.md: one pinned version per job."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-manifests/src/npm.rs",
+          "finding": "Pin reading was made per-manager so a `devEngines` pin for one package manager is not applied to a different manager's action."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/init.rs",
+          "finding": "The root directory is now counted as an npm location only when npm packages actually exist, fixing a regression for Cargo-only repos with a tooling lockfile."
+        }
+      ],
+      "workflow": [
+        "Test-first approach: add failing tests, confirm RED, then implement and confirm GREEN.",
+        "Restart a running background gate after any further edit so the gate result reflects exactly what gets pushed.",
+        "Re-check the tree after a failed edit: formatting had changed the text so the init.rs edit did not apply and had to be re-applied against current content.",
+        "Run Codex targeted review in rounds and address each round's findings before re-gating."
+      ]
+    },
+    "friction": [
+      "The init.rs edit failed to apply because the source text had been reformatted, requiring a re-read and re-apply.",
+      "The changeset omission was only noticed after the gate had started, forcing a stop and restart of the gate.",
+      "Leftover `.snap.new` snapshot files show up among modified files, indicating snapshot churn to clean up."
+    ],
+    "open_items": [
+      "Run the full gate (including fuzz-check) on the merged tree after merging origin/main.",
+      "Review and resolve or delete the `.snap.new` snapshot files before pushing.",
+      "One-version-per-job limitation is deliberately deferred and documented in docs/publishing.md.",
+      "Await any further Codex review rounds on the branch."
+    ]
+  }
+}
