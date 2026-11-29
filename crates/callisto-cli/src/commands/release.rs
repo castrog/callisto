@@ -30,13 +30,18 @@ use crate::cli::{
 };
 use crate::error::CliError;
 use crate::io::{read_json_file, OutputFile, OutputKind};
-use crate::output::{emit_line, emit_report, log_line, write_document};
+use crate::output::{advise, emit_line, emit_report, log_line, write_document};
 use crate::runner::CliCommandRunner;
 use crate::workspace::load_workspace;
 
 pub fn handle(args: ReleaseCommandArgs, global: &GlobalArgs) -> Result<ExitCode, CliError> {
+    run(args, global, &mut std::io::stderr())
+}
+
+/// `release` with its notes and warnings written to `err`.
+pub fn run(args: ReleaseCommandArgs, global: &GlobalArgs, err: &mut dyn std::io::Write) -> Result<ExitCode, CliError> {
     match args.command {
-        None => release(&args.packages, args.receipt.as_deref(), global),
+        None => release(&args.packages, args.receipt.as_deref(), global, err),
         Some(ReleaseArgs::Pending(args)) => pending(args, global),
         Some(ReleaseArgs::Plan(args)) => plan(args, global),
         Some(ReleaseArgs::Inspect(args)) => inspect(args, global),
@@ -63,7 +68,12 @@ fn tag_missing_from_origin_note(tag: &str) -> String {
 /// Exact stdout when no package has an unreleased version.
 pub const NOTHING_TO_RELEASE: &str = "Nothing to release.";
 
-fn release(packages: &[String], receipt: Option<&std::path::Path>, global: &GlobalArgs) -> Result<ExitCode, CliError> {
+fn release(
+    packages: &[String],
+    receipt: Option<&std::path::Path>,
+    global: &GlobalArgs,
+    err: &mut dyn std::io::Write,
+) -> Result<ExitCode, CliError> {
     let selections = parse_selections(packages)?;
     let runner = CliCommandRunner;
     let workspace = load_workspace(global, &runner)?;
@@ -88,11 +98,12 @@ fn release(packages: &[String], receipt: Option<&std::path::Path>, global: &Glob
         (missing.map(|handle| handle.join().unwrap_or_default()), planned)
     });
     for tag in missing.unwrap_or_default() {
-        eprintln!("{}", tag_missing_from_origin_note(&tag));
+        advise(&mut *err, format_args!("{}\n", tag_missing_from_origin_note(&tag)));
     }
     let plan = planned?;
     if global.dry_run {
-        write_release_preview(plan.as_ref(), global.format, &mut std::io::stdout())?;
+        write_release_preview(plan.as_ref(), global.format, &mut crate::output::stdout())?;
+        write_release_preview_notes(plan.as_ref(), &mut *err);
         return Ok(ExitCode::SUCCESS);
     }
     let Some(plan) = plan else {
@@ -100,7 +111,7 @@ fn release(packages: &[String], receipt: Option<&std::path::Path>, global: &Glob
         return Ok(ExitCode::SUCCESS);
     };
     for diagnostic in &plan.diagnostics {
-        eprintln!("warning: {}", diagnostic.message);
+        advise(&mut *err, format_args!("warning: {}\n", diagnostic.message));
     }
     let intent = plan.intent;
     let permit = ApplyPermit::granted_unless_dry_run(global.dry_run).expect("non-dry-run permits writes");
@@ -133,7 +144,7 @@ fn release(packages: &[String], receipt: Option<&std::path::Path>, global: &Glob
     }
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &ReleaseReport {
                 receipt: receipt_document.clone(),
             },
@@ -180,21 +191,25 @@ pub(crate) fn write_release_preview(
             write!(out, "{}", render_release_plan(&plan.intent, crate::color::enabled()))?
         }
     }
+    Ok(())
+}
+
+/// The notes `release --dry-run` adds to a preview, on stderr.
+pub(crate) fn write_release_preview_notes(plan: Option<&LocalReleasePlan>, err: &mut dyn std::io::Write) {
     if let Some(plan) = plan {
         if plan.tags_unbound {
-            eprintln!("{TAGS_UNBOUND_NOTE}");
+            advise(err, format_args!("{TAGS_UNBOUND_NOTE}\n"));
         }
         for diagnostic in &plan.diagnostics {
-            eprintln!("warning: {}", diagnostic.message);
+            advise(err, format_args!("warning: {}\n", diagnostic.message));
         }
     }
-    Ok(())
 }
 
 fn print_nothing_to_release(global: &GlobalArgs) -> Result<(), CliError> {
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &ReleaseNothingReport {
                 nothing_to_release: true,
             },
@@ -333,7 +348,7 @@ fn pending(args: ReleasePendingArgs, global: &GlobalArgs) -> Result<ExitCode, Cl
                 })
                 .collect();
             emit_report(
-                &mut std::io::stdout(),
+                &mut crate::output::stdout(),
                 &callisto_model::ReleasePendingReport { pending: releases },
                 global.dry_run,
             )?;
@@ -409,7 +424,7 @@ fn build_python(args: ReleaseBuildPythonArgs, global: &GlobalArgs) -> Result<Exi
     )?;
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &callisto_model::ReleaseBuildPythonReport { built },
             global.dry_run,
         )?,
@@ -435,7 +450,7 @@ fn pack_npm(args: ReleasePackNpmArgs, global: &GlobalArgs) -> Result<ExitCode, C
     )?;
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &callisto_model::ReleasePackNpmReport { built },
             global.dry_run,
         )?,
@@ -460,7 +475,7 @@ fn package_cargo(args: ReleasePackageCargoArgs, global: &GlobalArgs) -> Result<E
     )?;
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &callisto_model::ReleasePackageCargoReport { built },
             global.dry_run,
         )?,
@@ -554,7 +569,7 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
     out.commit(&permit, &manifest)?;
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &ReleaseArtifactManifestReport {
                 manifest: manifest.clone(),
             },
@@ -718,11 +733,14 @@ fn plan(args: ReleasePlanArgs, global: &GlobalArgs) -> Result<ExitCode, CliError
     let permit = out.permit();
     out.commit(&permit, &intent)?;
     for diagnostic in &diagnostics {
-        eprintln!("warning: {}", diagnostic.message);
+        advise(
+            &mut std::io::stderr(),
+            format_args!("warning: {}\n", diagnostic.message),
+        );
     }
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &ReleasePlanReport {
                 intent: intent.clone(),
                 diagnostics: diagnostics.clone(),
@@ -741,7 +759,7 @@ fn plan(args: ReleasePlanArgs, global: &GlobalArgs) -> Result<ExitCode, CliError
 fn inspect(args: ReleaseInspectArgs, global: &GlobalArgs) -> Result<ExitCode, CliError> {
     let value: serde_json::Value = read_json_file(&global.resolve_file_arg(&args.input))?;
     match global.format {
-        OutputFormat::Json => write_document(&mut std::io::stdout(), &value)?,
+        OutputFormat::Json => write_document(&mut crate::output::stdout(), &value)?,
         OutputFormat::Text => emit_line(&serde_json::to_string_pretty(&value).expect("JSON value serializes"))?,
     }
     Ok(ExitCode::SUCCESS)
@@ -831,7 +849,7 @@ fn execute(args: ReleaseExecuteArgs, global: &GlobalArgs) -> Result<ExitCode, Cl
     receipt.commit(&permit, &receipt_document)?;
     match global.format {
         OutputFormat::Json => emit_report(
-            &mut std::io::stdout(),
+            &mut crate::output::stdout(),
             &ReleaseExecuteReport {
                 receipt: receipt_document.clone(),
             },

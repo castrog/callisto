@@ -102,7 +102,7 @@ pub fn handle(args: InitArgs, global: &GlobalArgs) -> Result<ExitCode, CliError>
         global,
         tty::Prompts::detect(global.format),
         &mut TerminalPrompter,
-        &mut std::io::stdout(),
+        &mut crate::output::stdout(),
         &mut std::io::stderr(),
         &CliCommandRunner,
     )
@@ -290,6 +290,7 @@ pub fn run<R: CommandRunner>(
         Some(plan) => {
             writeln!(human, "First release preview (`callisto release --dry-run`):")?;
             super::release::write_release_preview(plan.as_ref(), OutputFormat::Text, human)?;
+            super::release::write_release_preview_notes(plan.as_ref(), &mut std::io::stderr());
         }
         None => writeln!(human, "{NO_COMMITS}")?,
     }
