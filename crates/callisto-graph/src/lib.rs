@@ -339,7 +339,12 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
     };
     let keys: Vec<String> = initial_versions.keys().cloned().collect();
     let mut owners = BTreeMap::new();
-    let mut rosters = history::Rosters::default();
+    // The questions all read the commit that added `pre.json`; its manifests at every package's path come in one read.
+    let first_manifests = graph
+        .packages()
+        .filter_map(|p| p.canonical_manifests().next().map(|manifest| manifest.path.clone()))
+        .collect();
+    let mut rosters = history::Rosters::new(graph, identity, first_manifests);
     let mut added = None;
     for key in &keys {
         if let Some(owner) = graph.packages().find(|p| pre_json_key(&p.id) == *key) {

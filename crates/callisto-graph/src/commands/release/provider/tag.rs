@@ -323,6 +323,16 @@ mod tests {
                 _ => callisto_fixtures::git::GitRunner.run(program, args, cwd),
             }
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+        }
     }
 
     /// `git rev-parse HEAD` against the real repo at `root`, via the same runner `LocalRepoRemoteScript` delegates to.
@@ -528,6 +538,16 @@ mod tests {
             assert_eq!(args.first(), Some(&"ls-remote"));
             self.results.lock().unwrap().pop_front().expect("script exhausted")
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     /// A `git ls-remote` that times out once must retry and settle, not abort the whole observation with a hard error.
@@ -591,6 +611,16 @@ mod tests {
                 }),
                 other => panic!("unscripted git call {other:?}"),
             }
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
         }
     }
 
@@ -738,6 +768,16 @@ mod tests {
                 stdout: String::new(),
                 stderr: self.0.to_owned(),
             })
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
         }
     }
 

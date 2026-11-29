@@ -75,6 +75,16 @@ impl CommandRunner for RealGitRunner {
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 /// A `CommandRunner` double that answers `git rev-parse --verify --quiet
@@ -103,6 +113,16 @@ impl CommandRunner for FakeRevParseRunner {
             stdout: format!("{}\n", self.sha.as_str()),
             stderr: String::new(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 

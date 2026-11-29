@@ -261,6 +261,16 @@ mod tests {
                 stderr: String::new(),
             })
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     /// Spec: `fetch_commits` parses the commits `GitAccess` reads from
@@ -298,6 +308,16 @@ mod tests {
                 Err(CommandError::NotFound {
                     program: "git".to_string(),
                 })
+            }
+
+            fn run_with_stdin(
+                &self,
+                program: &str,
+                args: &[&str],
+                cwd: &std::path::Path,
+                _stdin: &[u8],
+            ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+                self.run(program, args, cwd)
             }
         }
 

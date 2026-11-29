@@ -240,7 +240,7 @@ impl TagIndex {
         let all_tags = SortedTags::new(&all_tag_names);
         let mut glob_cache: std::collections::HashMap<String, Vec<&str>> = std::collections::HashMap::new();
 
-        let mut rosters = crate::history::Rosters::default();
+        let mut rosters = crate::history::Rosters::new(graph, identity, Vec::new());
         // A bare-named package's candidates are parsed and ordered once, here, and checked below.
         let mut ranked: std::collections::HashMap<PackageId, RankedTags> = std::collections::HashMap::new();
         // The first candidate of every bare-named package is checked below; read their manifests together.
@@ -515,6 +515,28 @@ mod tests {
                 stderr: String::new(),
             })
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            // No tag's commit holds a manifest, as the probes above find.
+            if args.first() == Some(&"cat-file") {
+                let stdout = String::from_utf8_lossy(stdin)
+                    .lines()
+                    .map(|object| format!("{object} missing\n"))
+                    .collect();
+                return Ok(callisto_model::CommandOutput {
+                    exit_code: Some(0),
+                    stdout,
+                    stderr: String::new(),
+                });
+            }
+            self.run(program, args, cwd)
+        }
     }
 
     /// A directory outside any Git repository, so every `git` call is
@@ -730,6 +752,16 @@ mod tests {
             Err(CommandError::NotFound {
                 program: "git".to_string(),
             })
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
         }
     }
 

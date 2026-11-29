@@ -107,31 +107,18 @@ pub trait CommandRunner: Send + Sync {
         self.run_with_timeout(program, args, cwd, timeout)
     }
 
-    /// Like [`Self::run`], but pipes `stdin` to the child process before
-    /// reading its output. Needed for subcommands with a line-oriented
-    /// input protocol -- e.g. `git cat-file --batch`, which reads one
-    /// object identifier per line from stdin and streams each object's
-    /// contents back on stdout, letting many objects be fetched in one
-    /// subprocess round trip instead of one invocation per object.
+    /// Like [`Self::run`], but pipes `stdin` to the child, for a line protocol such as `git cat-file --batch` or
+    /// `git grep -f -` that takes many inputs in one process.
     ///
-    /// The default implementation returns [`CommandError::Unsupported`]:
-    /// the great majority of [`CommandRunner`] implementors in this
-    /// workspace (test doubles, etc.) never pipe
-    /// stdin to a child process, so they don't need to implement this --
-    /// only a real subprocess-backed runner used for such a call should
-    /// override it.
+    /// Required: a runner that answered with [`CommandError::Unsupported`] here would silently send its callers down a
+    /// per-item path instead.
     fn run_with_stdin(
         &self,
         program: &str,
-        _args: &[&str],
-        _cwd: &Path,
-        _stdin: &[u8],
-    ) -> Result<CommandOutput, CommandError> {
-        Err(CommandError::Unsupported {
-            program: program.to_string(),
-            reason: "this CommandRunner does not support piping input to the child process".to_string(),
-        })
-    }
+        args: &[&str],
+        cwd: &Path,
+        stdin: &[u8],
+    ) -> Result<CommandOutput, CommandError>;
 }
 
 /// Output from executing a command.

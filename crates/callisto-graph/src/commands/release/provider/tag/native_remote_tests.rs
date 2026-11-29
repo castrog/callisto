@@ -29,6 +29,16 @@ impl CommandRunner for Routed {
         }
         GitRunner.run(program, args, cwd)
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 /// A work repository with two commits and the bare repositories `fetch.git`, `push.git` and `wrong.git` beside it.

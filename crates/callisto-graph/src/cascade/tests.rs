@@ -103,6 +103,28 @@ impl callisto_model::CommandRunner for FakeGitTagRunner {
             stderr: String::new(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        // No tag's commit holds a manifest, as the probes above find.
+        if args.first() == Some(&"cat-file") {
+            let stdout = String::from_utf8_lossy(stdin)
+                .lines()
+                .map(|object| format!("{object} missing\n"))
+                .collect();
+            return Ok(callisto_model::CommandOutput {
+                exit_code: Some(0),
+                stdout,
+                stderr: String::new(),
+            });
+        }
+        self.run(program, args, cwd)
+    }
 }
 
 /// Shared fixture: `TagIndex::build` requires each package to resolve a

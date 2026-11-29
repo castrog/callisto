@@ -9,17 +9,37 @@ use callisto_model::{Ecosystem, ManifestFormat, Package};
 
 use crate::commands::git_batch::{batch_blobs, BatchBlob};
 use crate::error::GraphError;
+use crate::resolver::DependencyResolver;
 use crate::IdentityIndex;
 
 /// The ecosystems with a manifest declaring a name at a revision, for every (revision, name) already read, and the
 /// manifest texts read so far.
-#[derive(Default)]
 pub(crate) struct Rosters {
     declaring: HashMap<(String, String), BTreeSet<Ecosystem>>,
     texts: HashMap<(String, PathBuf), Option<String>>,
+    /// Searched together at each revision; only names a package carries, so a stray `pre.json` key is never searched.
+    names: Vec<String>,
+    /// Read together at the first read of each revision.
+    manifests: Vec<PathBuf>,
 }
 
 impl Rosters {
+    /// Lookups over `graph`'s history that search every name its packages carry at a revision together, and read
+    /// every path in `manifests` at a revision together.
+    pub(crate) fn new<D: DependencyResolver>(graph: &D, identity: &IdentityIndex, manifests: Vec<PathBuf>) -> Self {
+        let mut names = BTreeSet::new();
+        for pkg in graph.packages() {
+            names.insert(pkg.id.name().to_owned());
+            names.extend(identity.native_names(&pkg.id).map(|(_, name)| name.to_owned()));
+        }
+        Self {
+            declaring: HashMap::new(),
+            texts: HashMap::new(),
+            names: names.into_iter().collect(),
+            manifests,
+        }
+    }
+
     /// Reads every `(rev, path)` not read yet in one `git cat-file --batch`, so the lookups that follow cost no process.
     ///
     /// A failed batch is not an error: the lookups then read one at a time, as they always could.
@@ -43,6 +63,15 @@ impl Rosters {
 
     fn manifest_text(&mut self, git: &GitAccess<'_>, rev: &str, path: &Path) -> Result<Option<String>, GraphError> {
         let key = (rev.to_owned(), path.to_path_buf());
+        if !self.texts.contains_key(&key) {
+            let mut wanted: Vec<(String, PathBuf)> = self
+                .manifests
+                .iter()
+                .map(|manifest| (rev.to_owned(), manifest.clone()))
+                .collect();
+            wanted.push(key.clone());
+            self.prefetch(git, &wanted);
+        }
         if let Some(known) = self.texts.get(&key) {
             return Ok(known.clone());
         }
@@ -52,18 +81,54 @@ impl Rosters {
     }
 
     fn declaring_at(&mut self, git: &GitAccess<'_>, rev: &str, name: &str) -> Result<BTreeSet<Ecosystem>, GraphError> {
-        let key = (rev.to_string(), name.to_string());
+        let key = (rev.to_owned(), name.to_owned());
         if let Some(known) = self.declaring.get(&key) {
             return Ok(known.clone());
         }
-        let mut declaring = BTreeSet::new();
-        for (ecosystem, format, file_name) in MANIFESTS {
-            if declares(git, rev, name, format, file_name)? {
-                declaring.insert(ecosystem);
+        let mut names: Vec<String> = self
+            .names
+            .iter()
+            .filter(|known| !self.declaring.contains_key(&(rev.to_owned(), (*known).clone())))
+            .cloned()
+            .collect();
+        if !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+        self.search(git, rev, &names)?;
+        Ok(self.declaring.get(&key).cloned().unwrap_or_default())
+    }
+
+    /// Records which ecosystems' manifests declare each of `names` at `rev`, the spelling a default tag carries, from
+    /// one search of that revision and one read of the manifests mentioning any of them.
+    fn search(&mut self, git: &GitAccess<'_>, rev: &str, names: &[String]) -> Result<(), GraphError> {
+        let needles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let pathspecs = MANIFESTS.map(|(_, _, file_name)| Pathspec::named_anywhere(file_name));
+        let paths = git.files_containing_at(rev, &needles, &pathspecs)?;
+        let wanted: Vec<(String, PathBuf)> = paths.iter().map(|path| (rev.to_owned(), path.clone())).collect();
+        self.prefetch(git, &wanted);
+        let mut declaring: HashMap<&str, BTreeSet<Ecosystem>> =
+            needles.iter().map(|name| (*name, BTreeSet::new())).collect();
+        for path in &paths {
+            let file_name = path.file_name().and_then(|name| name.to_str());
+            let Some((ecosystem, format, _)) = MANIFESTS.iter().find(|(_, _, manifest)| file_name == Some(*manifest))
+            else {
+                continue;
+            };
+            let Some(text) = self.manifest_text(git, rev, path)? else {
+                continue;
+            };
+            // A manifest that was broken at `rev` simply names nobody.
+            let declared = read_identity(*format, &text, path)
+                .ok()
+                .and_then(|identity| identity.name);
+            if let Some(found) = declared.and_then(|declared| declaring.get_mut(declared.as_str())) {
+                found.insert(*ecosystem);
             }
         }
-        self.declaring.insert(key, declaring.clone());
-        Ok(declaring)
+        for (name, found) in declaring {
+            self.declaring.insert((rev.to_owned(), name.to_owned()), found);
+        }
+        Ok(())
     }
 }
 
@@ -72,30 +137,6 @@ const MANIFESTS: [(Ecosystem, ManifestFormat, &str); 3] = [
     (Ecosystem::Npm, ManifestFormat::PackageJson, "package.json"),
     (Ecosystem::Pypi, ManifestFormat::PyprojectToml, "pyproject.toml"),
 ];
-
-/// Whether `rev` held a manifest named `file_name` declaring exactly `name`, the spelling a default tag carries; only
-/// manifests mentioning it are read.
-fn declares(
-    git: &GitAccess<'_>,
-    rev: &str,
-    name: &str,
-    format: ManifestFormat,
-    file_name: &str,
-) -> Result<bool, GraphError> {
-    for path in git.files_containing_at(rev, name, &[Pathspec::named_anywhere(file_name)])? {
-        let Some(text) = git.read_at(rev, &path)? else {
-            continue;
-        };
-        // A manifest that was broken at `rev` simply names nobody.
-        let declared = read_identity(format, &text, &path)
-            .ok()
-            .and_then(|identity| identity.name);
-        if declared.is_some_and(|declared| declared == name) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
 
 /// Whether `pkg`'s current first manifest held a manifest declaring `name` at `rev`.
 fn first_manifest_declares_at(
@@ -237,12 +278,38 @@ mod tests {
     #[test]
     fn a_manifest_declares_only_the_literal_name() {
         let dir = repository();
+        let locator = crate::locate::IgnoreWalkLocator::new(dir.path());
+        let ws = crate::Workspace::load(dir.path().to_path_buf(), &locator, &GitRunner).expect("load");
         let git = GitAccess::new(dir.path(), &GitRunner);
-        let declares = |name, format, file| declares(&git, "HEAD~1", name, format, file).unwrap();
-        assert!(declares("my_pkg", ManifestFormat::PyprojectToml, "pyproject.toml"));
-        assert!(!declares("my-pkg", ManifestFormat::PyprojectToml, "pyproject.toml"));
-        assert!(declares("foo_bar", ManifestFormat::CargoToml, "Cargo.toml"));
-        assert!(!declares("foo-bar", ManifestFormat::CargoToml, "Cargo.toml"));
+        let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+        let mut declaring = |name| rosters.declaring_at(&git, "HEAD~1", name).unwrap();
+        assert_eq!(declaring("my_pkg"), BTreeSet::from([Ecosystem::Pypi]));
+        assert_eq!(declaring("my-pkg"), BTreeSet::new());
+        assert_eq!(declaring("foo_bar"), BTreeSet::from([Ecosystem::Cargo]));
+        assert_eq!(declaring("foo-bar"), BTreeSet::new());
+    }
+
+    /// The search covers the workspace's names, and a name no package carries now is still found where it was declared.
+    #[test]
+    fn a_name_no_package_carries_now_is_found_in_history() {
+        let dir = repository();
+        let root = dir.path();
+        write(root, "gone/package.json", r#"{"name":"gone","version":"1.0.0"}"#);
+        commit(root, "add gone");
+        git(root, &["rm", "-rq", "gone"]);
+        commit(root, "remove gone");
+        let locator = crate::locate::IgnoreWalkLocator::new(root);
+        let ws = crate::Workspace::load(root.to_path_buf(), &locator, &GitRunner).expect("load");
+        let git = GitAccess::new(root, &GitRunner);
+        let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+        assert_eq!(
+            rosters.declaring_at(&git, "HEAD~1", "gone").unwrap(),
+            BTreeSet::from([Ecosystem::Npm])
+        );
+        assert_eq!(
+            rosters.declaring_at(&git, "HEAD~1", "my_pkg").unwrap(),
+            BTreeSet::from([Ecosystem::Pypi])
+        );
     }
 
     #[test]
@@ -257,7 +324,7 @@ mod tests {
             .iter()
             .find(|p| p.id.name() == "foo_bar")
             .expect("cargo package");
-        let mut rosters = Rosters::default();
+        let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
 
         // The package's own manifest path held the name at the second commit.
         assert!(first_manifest_declares_at(&git, "HEAD", python, "my_pkg", &mut rosters).unwrap());
@@ -298,7 +365,7 @@ mod tests {
             let ws = crate::Workspace::load(root.to_path_buf(), &locator, &GitRunner).expect("load");
             let git = GitAccess::new(root, &GitRunner);
             let package = ws.graph.packages().next().expect("one package");
-            let mut rosters = Rosters::default();
+            let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
 
             let held = may_have_held_name_at(&git, "HEAD~1", "foo-bar", package, &ws.identity, &mut rosters).unwrap();
             assert!(!held, "{manifest}: the earlier commit's `foo-bar` was npm");

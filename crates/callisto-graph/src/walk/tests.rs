@@ -145,6 +145,16 @@ impl CommandRunner for NoopRunner {
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
         panic!("this test's workspace build never needs to shell out");
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 /// End-to-end: a real disk-discovered napi platform manifest (co-located:

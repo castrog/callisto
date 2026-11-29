@@ -423,15 +423,28 @@ impl GitAccess<'_> {
         Err(probe_failed(&args, &self.root, &output))
     }
 
-    /// Files in `rev`'s tree matching one of `pathspecs` whose text contains `needle`, ignoring case.
+    /// Files in `rev`'s tree matching one of `pathspecs` with a line containing any of `needles`, ignoring case, from
+    /// one `git grep` that reads the needles on stdin, so their number is not bound by the argument list.
     ///
-    /// No match is an empty list; a revision that cannot be searched is an error.
+    /// git reads one needle per line and drops a trailing carriage return; a needle no line can hold (empty, or with a
+    /// line break or NUL) matches nothing. No match is an empty list; a revision that cannot be searched is an error.
     pub fn files_containing_at(
         &self,
         rev: &str,
-        needle: &str,
+        needles: &[&str],
         pathspecs: &[Pathspec],
     ) -> Result<Vec<PathBuf>, VcsError> {
+        let mut patterns = String::new();
+        for needle in needles
+            .iter()
+            .filter(|needle| !needle.is_empty() && !needle.contains(['\n', '\0']))
+        {
+            patterns.push_str(needle);
+            patterns.push('\n');
+        }
+        if patterns.is_empty() {
+            return Ok(Vec::new());
+        }
         // A user's `color.grep=always` would color the names, and `grep.fullName=true` make them repository-relative.
         let mut args = vec![
             "grep",
@@ -441,13 +454,15 @@ impl GitAccess<'_> {
             "-z",
             "-F",
             "-i",
-            "-e",
-            needle,
+            "-f",
+            "-",
             rev,
             "--",
         ];
         args.extend(pathspecs.iter().map(Pathspec::as_str));
-        let output = self.runner.run("git", &args, &self.root)?;
+        let output = self
+            .runner
+            .run_with_stdin("git", &args, &self.root, patterns.as_bytes())?;
         if output.exit_code == Some(1) {
             return Ok(Vec::new());
         }
@@ -1132,6 +1147,24 @@ mod tests {
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             })
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &Path,
+            stdin: &[u8],
+        ) -> Result<CommandOutput, CommandError> {
+            let mut command = crate::vcs::tests::hermetic(program);
+            command
+                .args(args)
+                .current_dir(cwd)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_WORK_TREE")
+                .env_remove("GIT_INDEX_FILE")
+                .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd));
+            crate::vcs::tests::output_with_stdin(command, program, stdin)
+        }
     }
 
     fn real_git(dir: &Path, args: &[&str]) {
@@ -1240,19 +1273,22 @@ mod tests {
         assert_eq!(git.read_at("HEAD", Path::new("nope.txt")).unwrap(), None);
         let named_a = [Pathspec::named_anywhere("a.txt")];
         assert_eq!(
-            git.files_containing_at("HEAD", "NEEDLE", &named_a).unwrap(),
+            git.files_containing_at("HEAD", &["NEEDLE"], &named_a).unwrap(),
             [PathBuf::from("a.txt")]
         );
-        assert!(git.files_containing_at("HEAD", "absent", &named_a).unwrap().is_empty());
         assert!(git
-            .files_containing_at("HEAD", "needle", &[Pathspec::named_anywhere("[a].txt")])
+            .files_containing_at("HEAD", &["absent"], &named_a)
+            .unwrap()
+            .is_empty());
+        assert!(git
+            .files_containing_at("HEAD", &["needle"], &[Pathspec::named_anywhere("[a].txt")])
             .unwrap()
             .is_empty());
         assert!(git.commit_adding(Path::new("a.txt")).unwrap().is_some());
         assert_eq!(git.commit_adding(Path::new("nope.txt")).unwrap(), None);
 
         // A searched revision that does not exist is a failure, not "no matches".
-        assert!(git.files_containing_at("no-such-ref", "needle", &named_a).is_err());
+        assert!(git.files_containing_at("no-such-ref", &["needle"], &named_a).is_err());
     }
 
     #[test]
@@ -1265,7 +1301,7 @@ mod tests {
         assert!(git.path_exists_at("HEAD", Path::new("a.txt")).is_err());
         assert!(git.read_at("HEAD", Path::new("a.txt")).is_err());
         assert!(git
-            .files_containing_at("HEAD", "x", &[Pathspec::named_anywhere("a")])
+            .files_containing_at("HEAD", &["x"], &[Pathspec::named_anywhere("a")])
             .is_err());
         assert!(git.commit_adding(Path::new("a.txt")).is_err());
         assert!(git.list_tags(None).is_err());
