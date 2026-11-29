@@ -1,0 +1,44 @@
+Follow-up PR: release tags reach exactly the destinations 'git push origin' would. Main has four confirmed defects (evidence and Codex's four failing adversary tests: /tmp/callisto-local-verification-2026-11-26/review.txt, 253-v2-adversaries.log, /tmp/callisto-findings-2026-11-27/lane253/provider-adversaries.rs): (1) get-url --push returns an already-rewritten URL that is then rewritten again; (2) only the first push URL is observed, pushed and bound; (3) canonicalization adds .git and can change the repository path; (4) push.followTags=true publishes unrelated annotated tags. A spike already proved the primitive: read its REPORT.md under spike/push-destinations/ on local branch worktree-wp-push-destinations-spike (commit 01e72da): push and ls-remote by remote NAME with command-scoped -c overrides (mirror=false, --no-follow-tags), observe every push destination, aggregate Exact/Missing/Conflict/Indeterminate (unknown is never absent), confirm every destination after a push. Owner decisions: destinations naming different GitHub repositories are refused with the existing UnsafeGitRemote (new reason strings, no new codes); Git itself writes any scratch config. Keep the forge identity separate from the transport address. Migrate every consumer together (binding Origin, provider/tag preflight/adoption/publish/confirm, OriginTagProbe in local.rs, the ls-remote tag listing) and fix test fakes that match args.first(). Also refuse CR/LF paths before effects (already on main, keep). Branch wp-push-destinations; trail: link to trail 494 (entire trail link 494 --branch wp-push-destinations --base main). Setup: create your worktree yourself with /usr/bin/git worktree add -b <branch> .claude/worktrees/<branch> origin/main (do not use EnterWorktree), and run every cargo/just command from it. Rules: reproduce with a FAILING test first and show it fails before the fix; fix at the boundary and sweep siblings of the same class; full gate by exit code (just pre-push && just lint && just doc-check && just test, network and pty unsandboxed; just fuzz-check if callisto-model public signatures change; just bench if git processes change). Then ONE targeted Codex review: codex exec --sandbox workspace-write -o <file> with a prompt to review git diff origin/main...HEAD for this topic, check siblings, write throwaway failing tests in a scratch copy only, and report only confirmed failures with severity. MERGE RULE (owner-approved): fix high, medium and any regression of shipped behaviour; a low needing an unusual input gets one fix batch at most, then list it in your report; never loop more than two Codex rounds. Changeset per AGENTS.md (callisto add, target callisto-cli) only for a user-visible fix. Commit signed, push with git push origin HEAD:refs/heads/<branch>, verify with ls-remote, then put it on a trail as instructed below (entire trail link/create; never gh pr create). Report: branch, sha, trail and PR number, gate exit codes, Codex result, any deferred lows. Rules (from the lead session close-gap-for-alpha). Be thorough before a push: a push costs a paid review, so find problems locally first.
+- Read AGENTS.md. Prefer a type or private constructor over a check; delete checks a type makes redundant; fix sibling call sites in the same PR.
+- A check, preview, dry run or test must run on exactly the structure the real path executes (one shared graph or derivation, the real tool), never a projection, copy or re-implementation. When fixing a failing or flaky test, assert the measured behaviour still happens.
+- No new traits, async or frameworks. No new error codes, JSON keys or flags without asking the lead.
+- Work in a named worktree off fresh origin/main. Write the failing test first for behaviour changes.
+- Before reporting a change as ready to push, run the AGENTS.md gate in full and judge each by exit code: `just pre-push && just lint && just doc-check && just test` (workspace-wide, not just the touched crate; tests elsewhere read scripts, specs and error registries). Run network/pty tests unsandboxed. Iterate with scoped `cargo test -p` while working.
+- If you change a public signature in callisto-manifests or callisto-model, also run `just fuzz-check` (the fuzz crate is outside the workspace, so crate tests miss it).
+- Run `cargo mutants --in-place --in-diff` only for new decision logic, not for merges, renames, docs, CI or tests; never commit mutants.out*.
+- Merges and conflict resolutions: resolve, run the touched crate's tests, push. Nothing else.
+- Changeset (`cargo run -p callisto-cli -- add ...`) only for user-visible changes, written for users.
+- Every push triggers a paid review. Before reporting, run the checklist in /Users/gabe/.claude/jobs/d58474bb/tmp/review-checklist.md against your full diff. Push once, only after the lead has read your diff and says push; for an existing PR, commit locally and report the worktree and sha first.
+- Signed commits, no session trailer. Merge the latest origin/main right before pushing (no rebase, no force-push). Push with git push origin HEAD:refs/heads/<branch>, confirm with git ls-remote, link the given trail, open with entire trail ci-pr.
+- Trails are semantic outcomes shared by many PRs. Never change a trail's title or description (no `entire trail update` on it, no `entire trail create` to rename it). Put PR-specific text in the PR body with `gh pr edit <n> --body-file`. Link your branch to the trail the lead named; if your work does not fit that trail's outcome, ask the lead instead of linking it anyway.
+- If CI fails, fix that failure only. If Entire raises findings, fix only wrong results, broken recovery, security issues or checks that cannot fail; report the rest to the lead.
+- Report to the lead (close-gap-for-alpha) in under 5 lines: PR, sha, what you ran.
+- CARGO_BUILD_JOBS is cores/5; never run two cargo builds in one worktree.
+- Findings: the lead writes a row in /Users/gabe/Projects/callisto/.claude/plans/FINDINGS-LEDGER.md (class, owning boundary, codebase-wide sweep, fix level) before any fix is briefed. If you find a finding without a row, stop and ask the lead.
+- Prompt UI is final: line-based lists (plain text + inquire single-line Text). Findings about the prompt library's own behaviour are dismissed with a documented limit; fix only behaviour Callisto owns. Never redesign the prompt UI in response to a finding.
+
+---
+
+<cross-session-message from="uds:/tmp/cc-socks/11696.sock" from-name="close-gap-for-alpha" from-mode="prompting">
+Lead: you're authorized to push without waiting for me once the full gate exits 0 and your targeted Codex round confirms no high/medium/regression (merge rule; lows: one batch, then list them). Merge origin/main first (#253, #255, #256, #649 have landed). Push HEAD:refs/heads/wp-push-destinations, verify signature valid, entire trail link 494 --branch wp-push-destinations --base main, then entire trail ci-pr 494 --branch wp-push-destinations. Report the PR number.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>b207ryrbr</task-id>
+<tool-use-id>toolu_0146bHFYLk7TCs6Tw6mUcTeA</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/f73edecc-bba7-47cf-99e0-2239c54c667f/tasks/b207ryrbr.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for the background gate to finish" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bi9up2v4s</task-id>
+<tool-use-id>toolu_01Nnx9fK2xZw2jZewagkRcrP</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/f73edecc-bba7-47cf-99e0-2239c54c667f/tasks/bi9up2v4s.output</output-file>
+<status>completed</status>
+<summary>Background command "Rerun pre-push and lint with exit codes" completed (exit code 0)</summary>
+</task-notification>
