@@ -480,6 +480,7 @@ impl GitAccess<'_> {
         let args = [
             "log",
             "--no-show-signature",
+            "--no-follow",
             "--diff-filter=A",
             "--format=%H",
             "-1",
@@ -501,6 +502,7 @@ impl GitAccess<'_> {
         let args = [
             "log",
             "--no-show-signature",
+            "--no-follow",
             "--first-parent",
             "--format=%H",
             "--",
@@ -518,11 +520,14 @@ impl GitAccess<'_> {
         if paths.is_empty() {
             return Ok(touches);
         }
-        // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL.
+        // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL; `--no-renames` makes a path's
+        // commits the same whichever other paths are asked about with it.
         let format = LogEntry::format("%H");
         let head = [
             "log",
             "--no-show-signature",
+            "--no-follow",
+            "--no-renames",
             "--first-parent",
             "-m",
             "--root",
@@ -715,9 +720,11 @@ impl GitAccess<'_> {
             None => "HEAD".to_owned(),
         };
         let walk = ["--no-merges", "--full-history", range.as_str()];
+        // `--no-follow`: a configured `log.follow` would trace a lone path back past a rename.
         let mut head = vec![
             "log",
             "--no-show-signature",
+            "--no-follow",
             walk[0],
             walk[1],
             "-z",
@@ -2002,5 +2009,70 @@ mod tests {
         for paths in [&real[..1], &real[1..], &real[..]] {
             assert_eq!(touches.touching(paths), expected.touching(paths), "{paths:?}");
         }
+    }
+
+    /// A rename's history: `old.txt` created, renamed to `new.txt`, then `new.txt` changed, in a repository whose
+    /// configuration follows renames for single-path logs.
+    fn renamed_under_log_follow() -> (tempfile::TempDir, PathBuf, [String; 3]) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        real_git(&root, &["init", "-q", "-b", "main"]);
+        real_git(&root, &["config", "log.follow", "true"]);
+        std::fs::write(root.join("old.txt"), "one\ntwo\nthree\n").unwrap();
+        real_git(&root, &["add", "old.txt"]);
+        real_git(&root, &["commit", "-q", "-m", "create"]);
+        real_git(&root, &["mv", "old.txt", "new.txt"]);
+        real_git(&root, &["commit", "-q", "-m", "rename"]);
+        std::fs::write(root.join("new.txt"), "one\ntwo\nthree\nfour\n").unwrap();
+        real_git(&root, &["commit", "-q", "-am", "change"]);
+        let sha = |rev: &str| {
+            let out = crate::vcs::tests::hermetic("git")
+                .args(["rev-parse", rev])
+                .current_dir(&root)
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        };
+        let shas = [sha("HEAD~2"), sha("HEAD~1"), sha("HEAD")];
+        (dir, root, shas)
+    }
+
+    /// A path's history is the commits that changed that path: a configured `log.follow` does not reach back past a
+    /// rename, and the answer for one path does not depend on which other paths are asked about with it.
+    #[test]
+    fn path_histories_ignore_log_follow_and_rename_pairing() {
+        let (_dir, root, [create, rename, change]) = renamed_under_log_follow();
+        let git = GitAccess::new(root, &RealGit);
+        let (old, new) = (PathBuf::from("old.txt"), PathBuf::from("new.txt"));
+
+        let shas = |commits: Vec<GitCommit>| {
+            commits
+                .into_iter()
+                .map(|c| c.sha.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            shas(git.commits_since(None, std::slice::from_ref(&new)).unwrap()),
+            [change.clone(), rename.clone()]
+        );
+        assert_eq!(
+            git.first_parent_commits_touching(&new).unwrap(),
+            [change.clone(), rename.clone()]
+        );
+        assert_eq!(git.commit_adding(&new).unwrap().as_deref(), Some(rename.as_str()));
+        let alone = git.first_parent_commits_by_path(std::slice::from_ref(&old)).unwrap();
+        let both = git.first_parent_commits_by_path(&[old.clone(), new.clone()]).unwrap();
+        assert_eq!(
+            alone.touching(std::slice::from_ref(&old)),
+            [rename.as_str(), create.as_str()]
+        );
+        assert_eq!(
+            both.touching(std::slice::from_ref(&old)),
+            [rename.as_str(), create.as_str()]
+        );
+        assert_eq!(
+            both.touching(std::slice::from_ref(&new)),
+            [change.as_str(), rename.as_str()]
+        );
     }
 }
