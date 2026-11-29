@@ -753,17 +753,14 @@ fn pinned_npm_workspaces() -> Vec<NpmWorkspace> {
             manager: NpmPackageManager::Pnpm,
             packs: true,
             refreshed_by: vec![NpmPackageManager::Pnpm, NpmPackageManager::Bun],
-            pin: None,
+            pins: Vec::new(),
         },
         NpmWorkspace {
             dir: PathBuf::from("site"),
             manager: NpmPackageManager::Yarn,
             packs: true,
             refreshed_by: vec![NpmPackageManager::Yarn],
-            pin: Some(callisto_manifests::PackageManagerPin {
-                name: "yarn".to_owned(),
-                version: "4.5.0".to_owned(),
-            }),
+            pins: vec![(NpmPackageManager::Pnpm, "9.15.0".to_owned())],
         },
     ]
 }
@@ -1839,6 +1836,15 @@ fn generated_workflows_install_each_npm_workspace_manager_before_running_it() {
             with(PNPM_SETUP, "package_json_file: \"package.json\""),
             Some("        run: pnpm install --frozen-lockfile\n"),
         ),
+        // A `devEngines` entry for another manager leaves the pnpm pin in `packageManager`, as the action reads it.
+        (
+            pnpm(
+                "",
+                r#"{"private":true,"packageManager":"pnpm@9.15.0","devEngines":{"packageManager":{"name":"npm","version":"10.9.2"}}}"#,
+            ),
+            with(PNPM_SETUP, "package_json_file: \"package.json\""),
+            Some("        run: pnpm install --frozen-lockfile\n"),
+        ),
         (
             pnpm("js/", r#"{"private":true,"packageManager":"pnpm@9.15.0"}"#),
             with(PNPM_SETUP, "package_json_file: \"js/package.json\""),
@@ -2065,4 +2071,22 @@ fn release_pr_job_sets_up_every_manager_the_lockfile_refresh_runs() {
             }
         }
     }
+}
+
+// A repository without npm packages never refreshes or packs npm, so a tooling lockfile at its root adds no setup.
+#[test]
+fn a_workflow_without_npm_packages_sets_up_no_npm_manager() {
+    let repo = repo(
+        &[
+            ("Cargo.toml", &cargo("app", "1.0.0")),
+            ("src/main.rs", "fn main() {}\n"),
+            ("package.json", r#"{"private":true,"packageManager":"pnpm@9.15.0"}"#),
+            ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+        ],
+        Some(ORIGIN),
+    );
+    let facts = detect_in(repo.path()).unwrap();
+    assert_eq!(facts.npm_workspaces, []);
+    let workflow = render_workflow_0_8_0(&facts, "main");
+    assert!(!workflow.contains("pnpm"), "{workflow}");
 }

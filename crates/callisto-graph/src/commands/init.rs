@@ -135,8 +135,8 @@ pub struct NpmWorkspace {
     pub packs: bool,
     /// The managers the lockfile refresh runs here, one per lockfile present.
     pub refreshed_by: Vec<NpmPackageManager>,
-    /// The package manager its `package.json` pins.
-    pub pin: Option<callisto_manifests::PackageManagerPin>,
+    /// The versions its `package.json` pins, per manager.
+    pub pins: Vec<(NpmPackageManager, String)>,
 }
 
 impl NpmWorkspace {
@@ -152,7 +152,17 @@ impl NpmWorkspace {
                 .map(|(_, manager, _)| manager)
                 .collect(),
             // Not JSON: no pin here; the setup action reports the file itself.
-            pin: text.as_deref().and_then(callisto_manifests::npm_pinned_package_manager),
+            pins: text.as_deref().map_or_else(Vec::new, |text| {
+                [NpmPackageManager::Pnpm, NpmPackageManager::Bun]
+                    .into_iter()
+                    .filter_map(|manager| {
+                        Some((
+                            manager,
+                            callisto_manifests::npm_pinned_version(text, manager.program())?,
+                        ))
+                    })
+                    .collect()
+            }),
             dir,
         })
     }
@@ -164,10 +174,10 @@ impl NpmWorkspace {
 
     /// The version its `package.json` pins for `manager`.
     fn pinned(&self, manager: NpmPackageManager) -> Option<&str> {
-        self.pin
-            .as_ref()
-            .filter(|pin| pin.name == manager.program())
-            .map(|pin| pin.version.as_str())
+        self.pins
+            .iter()
+            .find(|(pinned, _)| *pinned == manager)
+            .map(|(_, version)| version.as_str())
     }
 }
 
@@ -446,7 +456,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
 
     // Every package.json `callisto version` may write, and whether its package packs with its workspace's manager. The
     // refresh falls back to the root when it writes none.
-    let mut npm_manifests: Vec<(&Path, bool)> = vec![(Path::new("package.json"), false)];
+    let mut npm_manifests: Vec<(&Path, bool)> = Vec::new();
     for package in workspace.graph.packages() {
         let packs = !is_platform_package(package);
         for manifest in &package.manifests {
@@ -465,6 +475,9 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         );
     }
     let mut npm_dirs: BTreeMap<PathBuf, bool> = BTreeMap::new();
+    if !npm_manifests.is_empty() {
+        npm_manifests.push((Path::new("package.json"), false));
+    }
     for (manifest, packs) in npm_manifests {
         let dir = crate::workspace_owner::npm_workspace_dir(&root, manifest.parent().unwrap_or(Path::new("")))?;
         *npm_dirs.entry(dir).or_default() |= packs;

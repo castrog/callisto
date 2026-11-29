@@ -20,8 +20,8 @@ pub use cargo::{
     WorkspaceReads,
 };
 pub use npm::{
-    detect_npm_workspace_kind, napi_binary_name, npm_declares_private, npm_package_name, npm_pinned_package_manager,
-    npm_role_from_source, read_napi_targets, PackageJson, PackageManagerPin,
+    detect_npm_workspace_kind, napi_binary_name, npm_declares_private, npm_package_name, npm_pinned_version,
+    npm_role_from_source, read_napi_targets, PackageJson,
 };
 pub use python::{python_package_name, PyprojectToml, Requirement};
 

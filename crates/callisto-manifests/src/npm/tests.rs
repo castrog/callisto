@@ -1511,30 +1511,21 @@ fn update_dependency_spec_leaves_reference_and_protocol_overrides_alone() {
 }
 
 #[test]
-fn npm_pinned_package_manager_reads_dev_engines_before_package_manager() {
-    let pin = |name: &str, version: &str| {
-        Some(PackageManagerPin {
-            name: name.to_owned(),
-            version: version.to_owned(),
-        })
-    };
+fn npm_pinned_version_reads_the_managers_dev_engines_entry_before_package_manager() {
+    let pin = |source: &str, name: &str| npm_pinned_version(source, name);
     assert_eq!(
-        npm_pinned_package_manager("\u{feff}{\"packageManager\":\"pnpm@9.15.0+sha512.abc\"}"),
-        pin("pnpm", "9.15.0")
+        pin("\u{feff}{\"packageManager\":\"pnpm@9.15.0+sha512.abc\"}", "pnpm").as_deref(),
+        Some("9.15.0")
     );
-    assert_eq!(
-        npm_pinned_package_manager(
-            r#"{"packageManager":"pnpm@10.0.0","devEngines":{"packageManager":{"name":"pnpm","version":"^9.15.0"}}}"#
-        ),
-        pin("pnpm", "^9.15.0")
-    );
-    assert_eq!(
-        npm_pinned_package_manager(
-            r#"{"packageManager":"yarn@4.5.0","devEngines":{"packageManager":{"name":"pnpm"}}}"#
-        ),
-        pin("yarn", "4.5.0")
-    );
-    assert_eq!(npm_pinned_package_manager(r#"{"packageManager":7}"#), None);
-    assert_eq!(npm_pinned_package_manager(r#"{"name":"root"}"#), None);
-    assert_eq!(npm_pinned_package_manager("not json"), None);
+    let both =
+        r#"{"packageManager":"pnpm@10.0.0","devEngines":{"packageManager":{"name":"pnpm","version":"^9.15.0"}}}"#;
+    assert_eq!(pin(both, "pnpm").as_deref(), Some("^9.15.0"));
+    let other = r#"{"packageManager":"pnpm@9.15.0","devEngines":{"packageManager":{"name":"npm","version":"10.9.2"}}}"#;
+    assert_eq!(pin(other, "pnpm").as_deref(), Some("9.15.0"));
+    assert_eq!(pin(other, "npm").as_deref(), Some("10.9.2"));
+    assert_eq!(pin(other, "bun"), None);
+    let unversioned = r#"{"packageManager":"pnpm@9.15.0","devEngines":{"packageManager":{"name":"pnpm"}}}"#;
+    assert_eq!(pin(unversioned, "pnpm").as_deref(), Some("9.15.0"));
+    assert_eq!(pin(r#"{"packageManager":7}"#, "pnpm"), None);
+    assert_eq!(pin("not json", "pnpm"), None);
 }
