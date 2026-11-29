@@ -1,0 +1,48 @@
+PR on trail 487: the generated GitHub Actions workflow can release a pnpm workspace. Branch wp-pnpm-workflow-install. Evidence: the timed walkthrough report is the last assistant message of session aa9c2531 (read ~/.claude/projects/*/aa9c2531-*.jsonl) and its fixtures are under /tmp/claude-501/wt487. Blocker: the 'package' job in simple_workflow.tmpl (scaffold) runs release pack-npm without installing pnpm or dependencies, so pnpm pack fails with ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL in a fresh clone; pnpm is only installed from .prototools. Fix: for the detected npm manager, the job that packs installs that manager (pnpm/action-setup for pnpm, corepack or setup for yarn/bun as fits the existing template conventions) and its dependencies with the frozen-lockfile install, before packing; sweep every job in the template that runs a package manager. Workflow pinning and the release-workflow policy rules in AGENTS.md and .github/tests apply (zizmor, actions pinned by SHA as the template already does; just zizmor and just workflow-contracts must pass). Prove it: a test on the rendered workflow for each manager, and re-run the walkthrough's simulated CI package step from /tmp/claude-501/wt487 with the new workflow's steps. Setup: /usr/bin/git fetch origin && /usr/bin/git worktree add -b <branch> .claude/worktrees/<branch> origin/main (not EnterWorktree); run everything from there. Read AGENTS.md first. Rules: reproduce with a FAILING test first (show it fails before the fix); fix at the boundary; sweep siblings of the same class; changeset per AGENTS.md for user-visible changes (callisto add --package cargo/callisto-cli:<bump> --summary ..., short and user-facing). Full gate by exit code (just pre-push && just lint && just doc-check && just test, network/pty unsandboxed; just fuzz-check if callisto-model public signatures change). Then ONE targeted Codex review: codex exec --sandbox workspace-write -o <file> reviewing git diff origin/main...HEAD for this topic, siblings, throwaway failing tests in a scratch copy only, confirmed failures with severity. MERGE RULE: fix high/medium/regressions; a low needing unusual input gets one batch then goes in your report; at most two Codex rounds. Then commit signed, git push origin HEAD:refs/heads/<branch>, verify ls-remote and gh api .../commits/<sha> --jq .commit.verification.reason == valid, link with entire trail link <trail> --branch <branch> --base main, then entire trail ci-pr <trail> --branch <branch> to open the PR (never gh pr create). You are authorized to push and link once green. Report: branch, sha, PR number, gate exit codes, Codex result, deferred lows. Rules (from the lead session close-gap-for-alpha). Be thorough before a push: a push costs a paid review, so find problems locally first.
+- Read AGENTS.md. Prefer a type or private constructor over a check; delete checks a type makes redundant; fix sibling call sites in the same PR.
+- A check, preview, dry run or test must run on exactly the structure the real path executes (one shared graph or derivation, the real tool), never a projection, copy or re-implementation. When fixing a failing or flaky test, assert the measured behaviour still happens.
+- No new traits, async or frameworks. No new error codes, JSON keys or flags without asking the lead.
+- Work in a named worktree off fresh origin/main. Write the failing test first for behaviour changes.
+- Before reporting a change as ready to push, run the AGENTS.md gate in full and judge each by exit code: `just pre-push && just lint && just doc-check && just test` (workspace-wide, not just the touched crate; tests elsewhere read scripts, specs and error registries). Run network/pty tests unsandboxed. Iterate with scoped `cargo test -p` while working.
+- If you change a public signature in callisto-manifests or callisto-model, also run `just fuzz-check` (the fuzz crate is outside the workspace, so crate tests miss it).
+- Run `cargo mutants --in-place --in-diff` only for new decision logic, not for merges, renames, docs, CI or tests; never commit mutants.out*.
+- Merges and conflict resolutions: resolve, run the touched crate's tests, push. Nothing else.
+- Changeset (`cargo run -p callisto-cli -- add ...`) only for user-visible changes, written for users.
+- Every push triggers a paid review. Before reporting, run the checklist in /Users/gabe/.claude/jobs/d58474bb/tmp/review-checklist.md against your full diff. Push once, only after the lead has read your diff and says push; for an existing PR, commit locally and report the worktree and sha first.
+- Signed commits, no session trailer. Merge the latest origin/main right before pushing (no rebase, no force-push). Push with git push origin HEAD:refs/heads/<branch>, confirm with git ls-remote, link the given trail, open with entire trail ci-pr.
+- Trails are semantic outcomes shared by many PRs. Never change a trail's title or description (no `entire trail update` on it, no `entire trail create` to rename it). Put PR-specific text in the PR body with `gh pr edit <n> --body-file`. Link your branch to the trail the lead named; if your work does not fit that trail's outcome, ask the lead instead of linking it anyway.
+- If CI fails, fix that failure only. If Entire raises findings, fix only wrong results, broken recovery, security issues or checks that cannot fail; report the rest to the lead.
+- Report to the lead (close-gap-for-alpha) in under 5 lines: PR, sha, what you ran.
+- CARGO_BUILD_JOBS is cores/5; never run two cargo builds in one worktree.
+- Findings: the lead writes a row in /Users/gabe/Projects/callisto/.claude/plans/FINDINGS-LEDGER.md (class, owning boundary, codebase-wide sweep, fix level) before any fix is briefed. If you find a finding without a row, stop and ask the lead.
+- Prompt UI is final: line-based lists (plain text + inquire single-line Text). Findings about the prompt library's own behaviour are dismissed with a documented limit; fix only behaviour Callisto owns. Never redesign the prompt UI in response to a finding.
+
+---
+
+<task-notification>
+<task-id>bdyyb2y4l</task-id>
+<tool-use-id>toolu_01RjKsc6smW2eLnz6UhqYZmT</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/ba2caf82-046b-4a03-a610-ab3655170111/tasks/bdyyb2y4l.output</output-file>
+<status>completed</status>
+<summary>Background command "Run pre-push, lint, doc-check and test gates" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bsdwgifj1</task-id>
+<tool-use-id>toolu_014XqV3JepDsKsTfa8rLREQi</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/ba2caf82-046b-4a03-a610-ab3655170111/tasks/bsdwgifj1.output</output-file>
+<status>completed</status>
+<summary>Background command "Run Codex targeted review round 1" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bkkvfy6dx</task-id>
+<tool-use-id>toolu_01UFccdTwkv2XGKzg4Lc8d1E</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/ba2caf82-046b-4a03-a610-ab3655170111/tasks/bkkvfy6dx.output</output-file>
+<status>completed</status>
+<summary>Background command "Run full gate and fuzz-check" completed (exit code 0)</summary>
+</task-notification>
