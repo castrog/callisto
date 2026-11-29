@@ -15,7 +15,7 @@ A package that has never been published is released from its manifest version wi
 - **Use a token that can create the package.** A token scoped to existing packages cannot publish a new one. Trusted publishing (OIDC) is configured per package on the registry and generally needs the package, or a pending publisher, to exist first, so plan on one token-based first publish. Follow each registry's current documentation.
 - **Package managers.** An npm package is packed with the manager its workspace uses (`npm`, `pnpm`, `yarn` 4 or `bun`), so `workspace:` and `catalog:` ranges are rewritten in the tarball, and published by `npm` as `npm publish <tarball> --ignore-scripts`, passing `--tag`, `--access` and `--registry` when set. Authentication is `npm`'s: `NPM_TOKEN` through the project or user `.npmrc`, so a token kept only in `.yarnrc.yml` (`npmAuthToken`) or Bun's config is not used. `npm publish <tarball>` does not read a registry from `.yarnrc.yml` (`npmPublishRegistry`, `npmRegistryServer`, or either under `npmScopes`) or from `bunfig.toml`, so a yarn or bun workspace that sets one there is refused with E168 before anything is published. Set the registry as `publishConfig.registry` in the package's `package.json`, or in `.npmrc`.
 - **Scoped npm packages** publish with `--access public` by default. A private scoped package sets `publishConfig.access` to `"restricted"` in its `package.json`, which Callisto passes through.
-- **Rehearse.** `callisto release --dry-run` shows what would be published and in which order, and works without credentials.
+- **Rehearse.** `callisto release --dry-run` shows what would be published and works without credentials. It lists packages by name; the release publishes dependencies first.
 
 ## Pulling a release
 
