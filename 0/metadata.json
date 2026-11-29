@@ -1,0 +1,92 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8MMPPCTKW6MEN2N24G2J1XD",
+  "session_id": "1a34ba7a-0059-44f2-bddd-c56253cd6643",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T21:52:24.384662Z",
+  "branch": "wp-onboarding-next-steps",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    ".github/actions/callisto-action/scripts/create-or-update-release-pr.sh",
+    ".github/actions/callisto-action/tests/test_release_pr_contract.sh",
+    "README.md",
+    "crates/callisto-cli/src/commands/add.rs",
+    "crates/callisto-cli/src/commands/init.rs",
+    "crates/callisto-cli/src/commands/init/tests.rs",
+    "crates/callisto-cli/tests/add_interactive_pty_tests.rs",
+    "docs/publishing.md",
+    "docs/releasing.md",
+    "docs/specs/cli.json"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "87cfd5012f64",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 152,
+    "cache_creation_tokens": 160011,
+    "cache_read_tokens": 9653950,
+    "output_tokens": 36305,
+    "api_call_count": 75
+  },
+  "session_token_usage": {
+    "input_tokens": 152,
+    "cache_creation_tokens": 160011,
+    "cache_read_tokens": 9653950,
+    "output_tokens": 36305,
+    "api_call_count": 75
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "summary": {
+    "intent": "Implement trail 487 in one PR on branch wp-onboarding-next-steps so first-time users always see the next step: README reorder and fixes, init Next steps on every exit, add wizard hint change, publishing.md dry-run claim fix, Actions-setting guidance in docs and the release-PR script. Then gate, run one Codex review, push signed, link trail and open the PR.",
+    "outcome": "All code, docs, spec, test and changeset changes were implemented test-first, the full gate (pre-push, lint, doc-check, test) passed with exit 0 after a fmt fix, and a signed local commit was made. The Codex review, push, ls-remote/verification checks, trail link and PR opening had not happened yet, so there is no PR number.",
+    "learnings": {
+      "repo": [
+        "Findings ledger row 23 in FINDINGS-LEDGER.md covers these fixes, so no stop-and-ask was needed.",
+        "The release-PR script contract test (.github/actions/callisto-action/tests/test_release_pr_contract.sh) fails inside the sandbox and passes unsandboxed, so it must be run unsandboxed.",
+        "The gh pr create refusal annotation for the Actions setting has to go to stderr for the contract test to pass.",
+        "README Quick start step 1 uses --no-workflow, so a literal `git add ... .github/` in step 4 would fail when .github/ does not exist.",
+        "The init Next steps change touched several places: init.rs, init/tests.rs, the workflow-only retry path, and the init spec criteria in docs/specs/cli.json.",
+        "The add wizard hint is asserted in crates/callisto-cli/tests/add_interactive_pty_tests.rs, so a hint change needs the pty test updated."
+      ],
+      "code": [],
+      "workflow": [
+        "Use a gate script that records each step's exit code (gate.sh) and run it in the background; this avoids misreading a chained && result.",
+        "The first gate run failed on formatting; running cargo fmt on callisto-cli and rerunning fixed it.",
+        "Run the baseline unmodified test before blaming new cases, which showed that sandboxing caused the failure.",
+        "Because trail rules forbid renaming a trail, PR-specific text belongs in the PR body rather than the trail."
+      ]
+    },
+    "friction": [
+      "The contract test failed under the sandbox, which cost extra runs to diagnose as an environment issue.",
+      "The first full gate run failed on formatting and had to be rerun.",
+      "The gate ran long enough in the background that waiting on it took repeated check-ins.",
+      "The WebSearch and ToolSearch calls needed to confirm the GitHub refusal text added overhead."
+    ],
+    "open_items": [
+      "Run the one targeted Codex review (codex exec --sandbox workspace-write) using the prepared codex-prompt.md, and fix any high or medium findings.",
+      "Merge the latest origin/main, push to refs/heads/wp-onboarding-next-steps, and verify with ls-remote and gh api commit verification reason == valid.",
+      "Link the trail with entire trail link 487 and open the PR with entire trail ci-pr; never use gh pr create.",
+      "Run the checklist at /Users/gabe/.claude/jobs/d58474bb/tmp/review-checklist.md against the full diff before the push.",
+      "The final report to the lead still needs the branch, sha, PR number, gate exit codes, Codex result and deferred lows.",
+      "The README latest-release download path depends on release assets; the transcript checked them but the outcome is not recorded."
+    ]
+  }
+}
