@@ -77,17 +77,13 @@ impl OriginConfig {
             .filter(move |(key, _)| *key == url || *key == pushurl)
             .filter_map(|(_, value)| value.as_deref())
     }
-
-    fn first_fetch_url(&self) -> Option<&str> {
-        let url = format!("remote.{}.url", programs::GIT_REMOTE);
-        self.0
-            .iter()
-            .find(|(key, _)| *key == url)
-            .and_then(|(_, value)| value.as_deref())
-    }
 }
 
-/// Per destination, the `include.path=<file>` under which `git ls-remote origin` reads exactly that destination.
+/// The address a read names; each read's scratch config rewrites it, once, to one push destination.
+const READ_TOKEN: &str = "callisto-read:";
+
+/// Per destination, the `include.path=<file>` under which `git ls-remote` of [`READ_TOKEN`] reads exactly that
+/// destination.
 #[derive(Debug)]
 struct ReadRoutes {
     _scratch: tempfile::TempDir,
@@ -114,8 +110,8 @@ impl PreparedGitRemote {
         ]
     }
 
-    /// `git ls-remote origin <references>` against each destination, by name so `origin`'s own settings apply and Git
-    /// rewrites nothing twice. `None` is a destination that could not be read.
+    /// `git ls-remote <references>` against each destination, through an address Git rewrites once to exactly that
+    /// destination. `None` is a destination that could not be read.
     pub(crate) fn read_each(
         &self,
         root: &Path,
@@ -129,7 +125,7 @@ impl PreparedGitRemote {
                 read.push(None);
                 continue;
             };
-            let mut args = vec!["-c", include.as_str(), "ls-remote", programs::GIT_REMOTE];
+            let mut args = vec!["-c", include.as_str(), "ls-remote", READ_TOKEN];
             args.extend_from_slice(references);
             let observed = run_observation(runner, programs::GIT, &args, root, timeouts::GIT_LS_REMOTE, true)?;
             // A timed-out, unavailable or failed read leaves that destination unknown.
@@ -151,8 +147,9 @@ impl PreparedGitRemote {
         Ok(self.routes.get_or_init(|| built))
     }
 
-    /// One Git-written config per destination that rewrites `origin`'s first URL to it, kept only when Git confirms
-    /// `origin` then reads that destination.
+    /// One Git-written config per destination that rewrites [`READ_TOKEN`] to it, kept only when Git confirms the
+    /// token then names that destination. Nothing of `origin`'s own config applies, so no fetch-only setting such as
+    /// `uploadpack` can send the read where `git push origin` does not go.
     fn build_routes(&self, root: &Path, runner: &dyn CommandRunner) -> Result<ReadRoutes, GraphError> {
         let scratch = tempfile::Builder::new()
             .prefix("callisto-origin-")
@@ -168,32 +165,21 @@ impl PreparedGitRemote {
                 includes.push(None);
                 continue;
             };
-            let write = |args: &[&str]| -> Result<bool, GraphError> {
-                let mut full = vec!["config", "-f", file_text];
-                full.extend_from_slice(args);
-                Ok(runner
-                    .run_quiet(programs::GIT, &full, root, timeouts::LOCAL_GIT)?
-                    .success())
-            };
-            let source = match self.resolved_from.first_fetch_url() {
-                Some(url) => url.to_owned(),
-                None => {
-                    let token = format!("callisto-route-{index}:");
-                    if !write(&[&format!("remote.{}.url", programs::GIT_REMOTE), &token])? {
-                        includes.push(None);
-                        continue;
-                    }
-                    token
-                }
-            };
-            if !write(&[&format!("url.{destination}.insteadOf"), &source])? {
+            let key = format!("url.{destination}.insteadOf");
+            let written = runner.run_quiet(
+                programs::GIT,
+                &["config", "-f", file_text, &key, READ_TOKEN],
+                root,
+                timeouts::LOCAL_GIT,
+            )?;
+            if !written.success() {
                 includes.push(None);
                 continue;
             }
             let include = format!("include.path={file_text}");
             let routed = runner.run_quiet(
                 programs::GIT,
-                &["-c", &include, "ls-remote", "--get-url", programs::GIT_REMOTE],
+                &["-c", &include, "ls-remote", "--get-url", READ_TOKEN],
                 root,
                 timeouts::LOCAL_GIT,
             )?;
@@ -449,7 +435,7 @@ pub(crate) fn recheck_git_remote(
 /// rewritten, since it is the destination.
 fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, &'static str> {
     // URL parsing drops tabs and trims spaces that Git keeps, so the parsed repository would not be the destination.
-    if raw.contains(|character: char| character.is_control() || character == ' ') {
+    if raw.contains(|character: char| character.is_control() || character.is_whitespace()) {
         return Err("URL contains whitespace or a control character");
     }
     let ssh_url = if raw.starts_with("git@") && !raw.contains("//") {
@@ -465,7 +451,10 @@ fn checked_destination(raw: &str) -> Result<Option<GitHubRepository>, &'static s
     if parsed.cannot_be_a_base() || parsed.host_str().is_none() {
         return Err("URL must have an authority");
     }
-    if !matches!(parsed.scheme(), "https" | "ssh") {
+    // Git reads `https:host/path` as SSH shorthand for the host `https`, so only the literal forms name the parsed URL.
+    if !matches!(parsed.scheme(), "https" | "ssh")
+        || !(raw.starts_with("git@") || raw.starts_with(&format!("{}://", parsed.scheme())))
+    {
         return Err("URL scheme must be HTTPS or SSH");
     }
     if parsed.password().is_some() || parsed.query().is_some() || parsed.fragment().is_some() {

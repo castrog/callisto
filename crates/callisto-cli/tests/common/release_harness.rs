@@ -1313,7 +1313,7 @@ if [ "$CALLISTO_TEST_PUSH" = real ]; then
   while [ "$i" -lt "$n" ]; do
     a=$1
     shift
-    if [ "$route" = yes ] && [ "$a" = origin ]; then a=$CALLISTO_TEST_BARE_REMOTE; fi
+    case "$route $a" in "yes origin"|"yes callisto-read:") a=$CALLISTO_TEST_BARE_REMOTE ;; esac
     set -- "$@" "$a"
     i=$((i + 1))
   done

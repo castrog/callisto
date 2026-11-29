@@ -214,6 +214,7 @@ fn a_remote_url_with_a_line_break_or_other_control_character_is_refused() {
         format!("{HOST}push.git\n{HOST}push.git"),
         format!("{HOST}pu\tsh.git"),
         format!("{HOST}push.git "),
+        format!("{HOST}pu\u{00a0}sh.git"),
         local.to_str().unwrap().to_owned(),
     ] {
         fixture.config("remote.origin.pushurl", &url);
@@ -372,6 +373,39 @@ fn push_destinations_naming_different_github_repositories_are_refused() {
     fixture.origin("ssh://git@github.com/example/push.git");
     fixture.add_config("remote.origin.pushurl", "ssh://git@github.com/example/push.git");
     fixture.add_config("remote.origin.pushurl", "ssh://git@github.com/example/wrong.git");
+    let prepared = fixture.prepare();
+    assert!(
+        matches!(prepared, Err(GraphError::UnsafeGitRemote { .. })),
+        "{prepared:?}"
+    );
+}
+
+/// A fetch-only setting such as `uploadpack` never sends the read somewhere `git push origin` does not go.
+#[test]
+fn a_fetch_setting_never_redirects_the_read() {
+    let fixture = Fixture::new();
+    fixture.origin(&format!("{HOST}push.git"));
+    fixture.land("wrong.git", "HEAD");
+    fixture.config("remote.origin.uploadpack", "git-upload-pack /team/wrong.git #");
+    assert_eq!(fixture.observe().unwrap(), ProviderObservationV1::Absent);
+}
+
+/// A rewrite of exactly origin's fetch URL does not stand between the read and a push URL.
+#[test]
+fn a_rewrite_of_the_fetch_url_does_not_block_reading_the_push_url() {
+    let fixture = Fixture::new();
+    fixture.origin("shortcut:repo");
+    fixture.config(&format!("url.{HOST}fetch.git.insteadOf"), "shortcut:repo");
+    fixture.config("remote.origin.pushurl", &format!("{HOST}push.git"));
+    fixture.land("push.git", "HEAD");
+    assert_eq!(fixture.observe().unwrap(), fixture.exact());
+}
+
+/// Git reads `https:host/path` as SSH host `https`, so it names no HTTPS repository.
+#[test]
+fn a_url_git_reads_as_ssh_shorthand_is_refused() {
+    let fixture = Fixture::new();
+    fixture.origin("https:github.com/example/push.git");
     let prepared = fixture.prepare();
     assert!(
         matches!(prepared, Err(GraphError::UnsafeGitRemote { .. })),
