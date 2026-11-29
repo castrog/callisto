@@ -28,7 +28,7 @@ fn git_init_with_commit(root: &Path) {
     callisto_fixtures::git::init_repo(root);
     fs::write(root.join(".gitkeep"), "").unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(&args)
             .current_dir(root)
             .output()
@@ -62,12 +62,12 @@ fn status_pending_severity_reflects_fixed_group_cascade() {
     fs::create_dir_all(root.join(".changeset")).unwrap();
     // Only pkg-a is named directly; pkg-b's bump comes solely from the Fixed group union.
     fs::write(root.join(".changeset/bump.md"), "---\npkg-a: minor\n---\n\nfeature.\n").unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add packages"])
         .current_dir(root)
         .output()
@@ -122,12 +122,12 @@ fn status_skips_private_versionless_root_package_json() {
         r#"{"name":"x","version":"1.0.0"}"#,
     )
     .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add packages"])
         .current_dir(root)
         .output()
@@ -162,12 +162,12 @@ fn status_pending_severity_is_none_with_no_planned_bump() {
     )
     .unwrap();
     fs::write(root.join("callisto.toml"), "").unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add package"])
         .current_dir(root)
         .output()
@@ -204,12 +204,12 @@ fn status_reports_unknown_package_diagnostic() {
         "---\ncargo/does-not-exist: patch\n---\n\nSome change.\n",
     )
     .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add package"])
         .current_dir(root)
         .output()
@@ -248,12 +248,12 @@ fn status_reports_empty_changeset_diagnostic() {
         "---\n---\n\nSome change with no entries.\n",
     )
     .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add changeset"])
         .current_dir(root)
         .output()
@@ -302,12 +302,12 @@ fn status_reports_unparseable_changeset_as_error_diagnostic() {
         "---\ncargo/pkg-a: patch\n---\n\nA real change.\n",
     )
     .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add changesets"])
         .current_dir(root)
         .output()

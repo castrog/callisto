@@ -2,10 +2,9 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 fn run(root: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap()])
         .args(args)
         .env("__CALLISTO_TEST_SLEEP_SCALE", "0")
@@ -53,7 +52,11 @@ fn workspace(members: &[&str]) -> tempfile::TempDir {
 
 fn commit(root: &Path) {
     for args in [vec!["add", "-A"], vec!["commit", "-m", "fixture"]] {
-        let out = Command::new("git").args(&args).current_dir(root).output().unwrap();
+        let out = callisto_fixtures::git::git_command()
+            .args(&args)
+            .current_dir(root)
+            .output()
+            .unwrap();
         assert!(
             out.status.success(),
             "git {args:?}: {}",

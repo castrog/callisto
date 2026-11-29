@@ -4,7 +4,6 @@ mod release_harness;
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use release_harness::{callisto, git};
 
@@ -89,7 +88,7 @@ fn concurrent_add_runs_never_replace_each_other() {
     let root = dir.path();
     let children: Vec<_> = (0..12)
         .map(|index| {
-            Command::new(env!("CARGO_BIN_EXE_callisto"))
+            callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
                 .args([
                     "--cwd",
                     root.to_str().unwrap(),

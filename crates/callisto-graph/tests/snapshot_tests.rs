@@ -113,7 +113,7 @@ fn snapshot_uses_declaration_context_for_promoted_dependents_and_inherited_alias
 
 /// Runs `git` for test-fixture setup.
 fn run_git(dir: &std::path::Path, args: &[&str]) {
-    let status = std::process::Command::new("git")
+    let status = callisto_fixtures::git::git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -127,7 +127,7 @@ fn init_git_repo_with_commit(dir: &std::path::Path) -> String {
     run_git(dir, &["add", "."]);
     run_git(dir, &["commit", "-q", "-m", "init"]);
 
-    let output = std::process::Command::new("git")
+    let output = callisto_fixtures::git::git_command()
         .args(["rev-parse", "HEAD"])
         .current_dir(dir)
         .output()

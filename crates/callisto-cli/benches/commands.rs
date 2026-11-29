@@ -5,7 +5,6 @@
 //! `CALLISTO_BENCH_SHAPES=1` to list which git commands the processes were.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use callisto_fixtures::perf::{PackageKind, ScaledWorkspace};
@@ -61,7 +60,7 @@ fn shape_of(line: &str) -> Option<String> {
 fn measure(root: &Path, args: &[&str], trace: &Path) -> Measured {
     drop(std::fs::remove_file(trace));
     let started = Instant::now();
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .arg("--cwd")
         .arg(root)
         .args(args)

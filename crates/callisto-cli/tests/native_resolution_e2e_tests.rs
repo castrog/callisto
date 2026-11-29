@@ -80,13 +80,13 @@ fn setup_mixed_native_resolution_workspace(root: &Path) {
             .success());
     }
 
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["-c", "commit.gpgSign=false", "commit", "-q", "-m", "Initial commit"])
         .current_dir(root)
         .status()
@@ -138,13 +138,13 @@ fn setup_promoted_dual_npm_snapshot_workspace(root: &Path) {
         "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n",
     )
     .unwrap();
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["-c", "commit.gpgSign=false", "commit", "-q", "-m", "Initial commit"])
         .current_dir(root)
         .status()
@@ -250,7 +250,7 @@ fn snapshot_rewrites_promoted_dual_source_using_its_npm_name() {
     let root = dir.path();
     setup_promoted_dual_npm_snapshot_workspace(root);
 
-    let status_output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let status_output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap(), "status"])
         .output()
         .unwrap();
@@ -269,7 +269,7 @@ fn snapshot_rewrites_promoted_dual_source_using_its_npm_name() {
     assert!(status_ids.contains(&"cargo/app"), "{status}");
     assert!(status_ids.contains(&"npm/app"), "{status}");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--format",
             "json",
@@ -363,13 +363,13 @@ fn setup_pnpm_and_uv_workspace(root: &Path, include_python: bool) {
             .success());
     }
 
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["add", "-A"])
         .current_dir(root)
         .status()
         .unwrap()
         .success());
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["-c", "commit.gpgSign=false", "commit", "-q", "-m", "Initial commit"])
         .current_dir(root)
         .status()
@@ -606,7 +606,7 @@ fn setup_pnpm_protocol_workspace(root: &Path) {
         vec!["add", "-A"],
         vec!["-c", "commit.gpgSign=false", "commit", "-q", "-m", "Initial commit"],
     ] {
-        assert!(Command::new("git")
+        assert!(callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .status()
@@ -832,7 +832,7 @@ fn relative_workspace_reference_never_falls_back_to_an_admitted_same_name() {
     app["dependencies"]["path-lib"] = serde_json::json!("workspace:../../outside-lib");
     fs::write(&app_path, serde_json::to_vec_pretty(&app).unwrap()).unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", root.to_str().unwrap(), "status"])
         .output()
         .unwrap();
@@ -866,7 +866,7 @@ fn relative_workspace_reference_resolves_when_workspace_root_is_a_symlink() {
     let symlink_dir = tempfile::tempdir().unwrap();
     let symlink_root = symlink_dir.path().join("workspace-link");
     std::os::unix::fs::symlink(root, &symlink_root).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--format", "json", "--cwd", symlink_root.to_str().unwrap(), "status"])
         .output()
         .unwrap();

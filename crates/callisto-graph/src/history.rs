@@ -194,7 +194,7 @@ mod tests {
     use crate::resolver::DependencyResolver;
 
     fn git(root: &Path, args: &[&str]) {
-        let output = std::process::Command::new("git")
+        let output = callisto_fixtures::git::git_command()
             .args(args)
             .current_dir(root)
             .output()

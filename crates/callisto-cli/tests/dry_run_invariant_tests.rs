@@ -9,7 +9,6 @@
 //! consulting the dry-run flag at all.
 
 use std::fs;
-use std::process::Command;
 
 use callisto_cli::cli::{
     AddArgs, GlobalArgs, InitArgs, InitVersioning, OutputFormat, PreArgs, ReleaseCommandArgs, SnapshotArgs, VersionArgs,
@@ -260,7 +259,7 @@ fn snapshot_dry_run_text_output_has_dry_run_marker() {
     let root = dir.path();
     seed_initialized_workspace(root);
 
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--format",
             "text",
@@ -299,7 +298,7 @@ fn pre_dry_run_json_output_fields_are_correct() {
     seed_initialized_workspace(root);
 
     // --- pre enter --dry-run --format json ---
-    let enter_out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let enter_out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--format",
             "json",
@@ -346,7 +345,7 @@ fn pre_dry_run_json_output_fields_are_correct() {
     );
 
     // --- pre exit --dry-run --format json ---
-    let exit_out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let exit_out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args([
             "--format",
             "json",

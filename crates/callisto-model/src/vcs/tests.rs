@@ -29,11 +29,14 @@ impl CommandRunner for SystemGit {
     }
 }
 
-fn hermetic(program: &str) -> std::process::Command {
+/// A child that ignores global, system and command-line git config; the model crate cannot use the FSL fixtures helper.
+pub(super) fn hermetic(program: &str) -> std::process::Command {
     let mut command = std::process::Command::new(program);
     command
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .env_remove("GIT_CONFIG_COUNT")
         .env_remove("GIT_AUTHOR_NAME")
         .env_remove("GIT_AUTHOR_EMAIL")
         .env_remove("GIT_COMMITTER_NAME")
@@ -651,4 +654,18 @@ fn a_workspace_prefix_keeps_its_leading_and_trailing_spaces() {
         .unwrap();
 
     assert_eq!(prefix, PathBuf::from("  release-work /"));
+}
+
+#[test]
+fn files_containing_at_names_files_relative_to_the_workspace_whatever_the_grep_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    init_repo(root);
+    commit_file(root, "ws/pkg/package.json", b"{\"name\": \"Foo\"}", "add");
+    git(root, &["config", "grep.fullName", "true"]);
+    git(root, &["config", "color.grep", "always"]);
+    let found = GitAccess::new(root.join("ws"), &SystemGit)
+        .files_containing_at("HEAD", "foo", &[crate::vcs::Pathspec::literal(Path::new("pkg"))])
+        .unwrap();
+    assert_eq!(found, vec![PathBuf::from("pkg/package.json")]);
 }

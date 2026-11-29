@@ -48,7 +48,7 @@ fn fixture() -> &'static CargoFixture {
 }
 
 fn run(program: &str, args: &[&str], cwd: &Path) {
-    let output = std::process::Command::new(program)
+    let output = callisto_fixtures::git::fixture_command(program)
         .args(args)
         .current_dir(cwd)
         .env("COPYFILE_DISABLE", "1")

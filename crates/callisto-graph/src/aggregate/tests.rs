@@ -61,7 +61,7 @@ struct RealGitRunner;
 
 impl CommandRunner for RealGitRunner {
     fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
-        let output = std::process::Command::new(program)
+        let output = callisto_fixtures::git::fixture_command(program)
             .args(args)
             .current_dir(cwd)
             .output()
@@ -258,7 +258,7 @@ fn test_aggregate_scopes_inference_window_to_last_tag() {
     run_git(root, &["add", "."]);
     run_git(root, &["commit", "-q", "-m", "feat: add changes file"]);
 
-    let expected_sha_output = std::process::Command::new("git")
+    let expected_sha_output = callisto_fixtures::git::git_command()
         .args(["rev-parse", "--verify", "--quiet", &format!("{tag_name}^{{commit}}")])
         .current_dir(root)
         .output()
@@ -619,7 +619,7 @@ fn test_aggregate_resolves_since_to_the_tag_commit() {
     run_git(root, &["add", "."]);
     run_git(root, &["commit", "-q", "-m", "feat: add changes file"]);
 
-    let expected_sha_output = std::process::Command::new("git")
+    let expected_sha_output = callisto_fixtures::git::git_command()
         .args(["rev-parse", "--verify", "--quiet", &format!("{tag_name}^{{commit}}")])
         .current_dir(root)
         .output()

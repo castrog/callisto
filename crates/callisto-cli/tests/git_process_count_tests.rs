@@ -1,7 +1,5 @@
 //! The commands that read a whole workspace start the same git processes however many packages it has.
 
-use std::process::Command;
-
 use callisto_fixtures::perf::{PackageKind, ScaledWorkspace};
 
 /// Runs `callisto` over a workspace of `packages` and returns how many git processes it started.
@@ -15,7 +13,7 @@ fn git_starts(kind: PackageKind, packages: usize, args: &[&str]) -> Vec<String> 
     .build(repository.path());
     let trace_dir = tempfile::tempdir().unwrap();
     let trace = trace_dir.path().join("trace.json");
-    let output = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let output = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .arg("--cwd")
         .arg(repository.path())
         .args(args)

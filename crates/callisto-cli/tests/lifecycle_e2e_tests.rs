@@ -1,7 +1,6 @@
 mod common;
 
 use std::fs;
-use std::process::Command;
 
 use callisto_cli::cli::{
     AddArgs, GlobalArgs, InitArgs, InitVersioning, OutputFormat, ReleaseCommandArgs, StatusArgs, VersionArgs,
@@ -22,7 +21,7 @@ fn test_full_polyglot_workspace_release_lifecycle() {
     };
 
     // 1. callisto init
-    assert!(Command::new("git")
+    assert!(callisto_fixtures::git::git_command()
         .args(["remote", "add", "origin", "https://github.com/example/core-crate.git"])
         .current_dir(root)
         .status()

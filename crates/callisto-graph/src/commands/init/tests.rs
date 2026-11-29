@@ -9,7 +9,7 @@ use crate::IgnoreWalkLocator;
 pub(in crate::commands::init) const ORIGIN: &str = "https://github.com/example/tools.git";
 
 fn git(root: &Path, args: &[&str]) {
-    let status = std::process::Command::new("git")
+    let status = callisto_fixtures::git::git_command()
         .args(args)
         .current_dir(root)
         .status()

@@ -261,7 +261,7 @@ mod tests {
         struct RealGitRunner;
         impl CommandRunner for RealGitRunner {
             fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
-                let output = std::process::Command::new(program)
+                let output = callisto_fixtures::git::fixture_command(program)
                     .args(args)
                     .current_dir(cwd)
                     .output()
@@ -280,7 +280,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dunce::canonicalize(dir.path()).unwrap();
         assert!(
-            std::process::Command::new("git")
+            callisto_fixtures::git::git_command()
                 .args(["init", "-q"])
                 .current_dir(&root)
                 .status()

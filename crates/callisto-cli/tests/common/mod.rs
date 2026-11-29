@@ -1,5 +1,4 @@
 use std::fs;
-use std::process::Command;
 use tempfile::tempdir;
 
 /// Creates a temporary directory with a minimal polyglot git repository:
@@ -39,12 +38,12 @@ license = "MIT"
 "#;
     fs::write(root.join("packages/web/package.json"), pkg_json).unwrap();
 
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .status()
         .unwrap();
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-m", "Initial commit"])
         .current_dir(root)
         .status()

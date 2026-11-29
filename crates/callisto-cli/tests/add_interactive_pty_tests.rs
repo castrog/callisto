@@ -113,7 +113,7 @@ impl Session {
             },
         )
         .unwrap();
-        let child = Command::new(env!("CARGO_BIN_EXE_callisto"))
+        let child = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
             .args(["--cwd", root.to_str().unwrap()])
             .args(args)
             .env_remove("VISUAL")
@@ -888,7 +888,7 @@ fn a_name_with_a_leading_tab_is_written_so_status_reads_it_back() {
     pick_the_only_package_as_a_patch(&mut add);
     add.after("Write this changeset?", 1, "\r");
     assert_eq!(add.exit_code(), Some(0), "{}", add.screen());
-    let status = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let status = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", dir.path().to_str().unwrap(), "status", "--format", "json"])
         .output()
         .unwrap();
@@ -899,7 +899,7 @@ fn a_name_with_a_leading_tab_is_written_so_status_reads_it_back() {
 
 /// The changesets `status` attributes to each package, by id.
 fn pending_by_package(root: &Path) -> Vec<(String, serde_json::Value)> {
-    let status = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let status = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", root.to_str().unwrap(), "status", "--format", "json"])
         .output()
         .unwrap();

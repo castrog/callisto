@@ -6,6 +6,29 @@ use std::path::Path;
 
 use callisto_model::{CommandError, CommandOutput, CommandRunner};
 
+/// A `git` child that ignores the machine's global, system and command-line config, so a developer's `insteadOf`,
+/// signing or hooks never reach a fixture; repository config and the caller's own environment still apply.
+pub fn git_command() -> std::process::Command {
+    fixture_command("git")
+}
+
+/// `program` as a fixture child, such as the `callisto` binary under test: every `git` it or its descendants start
+/// ignores the machine's global, system and command-line config, as [`git_command`] does.
+pub fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    command.envs(MACHINE_GIT_CONFIG_OFF);
+    command
+}
+
+/// The environment that makes `git` ignore global, system and command-line config; an empty parameter list and a
+/// zero count cancel inherited `-c` and `GIT_CONFIG_KEY_<n>` values, so a runner that can only set variables can use it.
+pub const MACHINE_GIT_CONFIG_OFF: [(&str, &str); 4] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_PARAMETERS", ""),
+    ("GIT_CONFIG_COUNT", "0"),
+];
+
 /// A [`CommandRunner`] that runs the real `git`, for tests that read a
 /// fixture repository through `callisto_model::vcs::GitAccess`. Every other program
 /// succeeds with no output.
@@ -30,7 +53,7 @@ impl CommandRunner for GitRunner {
                 stderr: String::new(),
             });
         }
-        let output = std::process::Command::new(program)
+        let output = git_command()
             .args(args)
             .current_dir(cwd)
             .envs(env.iter().copied())
@@ -59,7 +82,7 @@ impl CommandRunner for GitRunner {
                 reason: "the fixture runner only pipes input to git".to_string(),
             });
         }
-        let mut child = std::process::Command::new(program)
+        let mut child = git_command()
             .args(args)
             .current_dir(cwd)
             .stdin(std::process::Stdio::piped())
@@ -94,7 +117,7 @@ impl CommandRunner for GitRunner {
 /// Runs `git` with `args` in `dir`, panicking if `git` is unavailable or the
 /// invocation fails. Test-only helper for building fixture repos.
 pub fn run_git(dir: &Path, args: &[&str]) {
-    let status = std::process::Command::new("git")
+    let status = git_command()
         .args(args)
         .current_dir(dir)
         .status()
@@ -164,7 +187,7 @@ mod tests {
         run_git(&repo_root, &["add", "."]);
 
         let poisoned_config = write_poisoned_global_config(workdir.path());
-        let status = std::process::Command::new("git")
+        let status = git_command()
             .args(["commit", "-q", "-m", "test"])
             .current_dir(&repo_root)
             .env("GIT_CONFIG_GLOBAL", &poisoned_config)

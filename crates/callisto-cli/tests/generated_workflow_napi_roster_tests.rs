@@ -115,7 +115,7 @@ struct Run {
 /// intent for `root`.
 fn run_steps(root: &Path) -> Run {
     let callisto = env!("CARGO_BIN_EXE_callisto");
-    let preview = Command::new(callisto)
+    let preview = callisto_fixtures::git::fixture_command(callisto)
         .args([
             "--cwd",
             root.to_str().unwrap(),

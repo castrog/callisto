@@ -28,7 +28,7 @@ fn repository(files: &[(&str, &str)]) -> tempfile::TempDir {
         fs::write(path, content).unwrap();
     }
     for args in [["add", "."], ["commit", "-q"]] {
-        let mut command = std::process::Command::new("git");
+        let mut command = callisto_fixtures::git::git_command();
         command.args(args).current_dir(root);
         if args[0] == "commit" {
             command.args(["-m", "init"]);

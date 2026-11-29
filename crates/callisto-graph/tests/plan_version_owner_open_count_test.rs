@@ -33,7 +33,7 @@ fn git_init_with_commit(root: &Path) {
     callisto_fixtures::git::init_repo(root);
     std::fs::write(root.join(".gitkeep"), "").unwrap();
     for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
-        std::process::Command::new("git")
+        callisto_fixtures::git::git_command()
             .args(&args)
             .current_dir(root)
             .output()
@@ -84,12 +84,12 @@ fn plan_version_opens_owner_manifest_once_regardless_of_platform_sibling_count()
     let root = tmp.path();
     git_init_with_commit(root);
     build_owner_with_two_platform_siblings(root);
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["add", "."])
         .current_dir(root)
         .output()
         .expect("git add");
-    std::process::Command::new("git")
+    callisto_fixtures::git::git_command()
         .args(["commit", "-q", "-m", "add hybrid package with platform siblings"])
         .current_dir(root)
         .output()

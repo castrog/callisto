@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// Lockfile tools that succeed without touching anything, except the one named by `FAIL_PROG`, which fails once per
 /// `FAIL_FLAG` file. Cargo commands other than `update` run the real cargo, which workspace loading needs.
@@ -28,7 +28,11 @@ fn fake_tools(dir: &Path) -> PathBuf {
 }
 
 fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").args(args).current_dir(root).output().unwrap();
+    let output = callisto_fixtures::git::git_command()
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
     assert!(
         output.status.success(),
         "git {args:?}: {}",
@@ -39,7 +43,7 @@ fn git(root: &Path, args: &[&str]) -> String {
 
 fn version(workspace: &Path, bin: &Path, fail: Option<(&str, &Path)>) -> Output {
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+    let mut command = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"));
     command
         .args(["--cwd", workspace.to_str().unwrap(), "version"])
         .env("PATH", path);
@@ -204,7 +208,7 @@ fn state(root: &Path) -> (BTreeMap<PathBuf, Vec<u8>>, String, String) {
 }
 
 fn has_checkpoint(root: &Path) -> bool {
-    Command::new("git")
+    callisto_fixtures::git::git_command()
         .args([
             "rev-parse",
             "-q",
@@ -642,7 +646,7 @@ fn a_run_with_git_dir_set_records_no_checkpoint() {
     let flag = repo.root.parent().unwrap().join("failed-once");
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
 
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", repo.workspace.to_str().unwrap(), "version"])
         .env("PATH", path)
         .env("GIT_DIR", repo.root.join(".git"))
@@ -792,7 +796,7 @@ fn a_dry_run_leaves_other_worktrees_registered() {
     fs::rename(&other, &away).unwrap();
 
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-    Command::new(env!("CARGO_BIN_EXE_callisto"))
+    callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", repo.workspace.to_str().unwrap(), "--dry-run", "version"])
         .env("PATH", path)
         .output()
@@ -817,7 +821,7 @@ fn a_run_that_failed_to_write_its_preview_writes_it_when_run_again() {
     let preview = out_dir.join("preview.json");
     let run = |bin: &Path| {
         let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-        Command::new(env!("CARGO_BIN_EXE_callisto"))
+        callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
             .args([
                 "--cwd",
                 repo.workspace.to_str().unwrap(),
@@ -862,7 +866,7 @@ fn a_preview_outside_the_workspace_is_not_written_beside_the_scratch_checkout() 
     // Canonical, as on Linux: a `--cwd` through a symlinked temp directory would not share the workspace's prefix.
     let cwd = fs::canonicalize(&repo.workspace).unwrap();
     let run = |fail: Option<&Path>| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_callisto"));
+        let mut command = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"));
         command
             .args(["--cwd", cwd.to_str().unwrap(), "version", "--emit-preview", &preview])
             .env("TMPDIR", temp.path())
@@ -901,7 +905,7 @@ fn a_decision_emitted_into_the_changesets_directory_does_not_block_the_resume() 
         let preview = out_dir.join("preview.json");
         let decision = repo.workspace.join(".changeset/decision.json");
         let run = || {
-            Command::new(env!("CARGO_BIN_EXE_callisto"))
+            callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
                 .args(["--cwd", repo.workspace.to_str().unwrap(), "version"])
                 .args(["--emit-decision", ".changeset/decision.json"])
                 .args(["--emit-preview", preview.to_str().unwrap()])
@@ -977,7 +981,7 @@ fn a_dry_run_refuses_a_checkpoint_from_a_sibling_workspace() {
     assert!(has_checkpoint(&repo.root));
 
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-    let out = Command::new(env!("CARGO_BIN_EXE_callisto"))
+    let out = callisto_fixtures::git::fixture_command(env!("CARGO_BIN_EXE_callisto"))
         .args(["--cwd", repo.root.join("two").to_str().unwrap(), "--dry-run", "version"])
         .env("PATH", path)
         .output()
