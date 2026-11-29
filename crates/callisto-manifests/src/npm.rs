@@ -244,6 +244,37 @@ pub fn npm_declares_private(source: &str) -> bool {
     }
 }
 
+/// A package manager version a `package.json` pins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageManagerPin {
+    /// `pnpm`, `yarn`, `bun` or `npm`.
+    pub name: String,
+    /// An exact version or a range, without `packageManager`'s `+<hash>` suffix.
+    pub version: String,
+}
+
+/// The package manager raw `package.json` `source` pins: `devEngines.packageManager` (`name` and `version`) first, as
+/// pnpm reads it, else `packageManager` (`pnpm@9.15.0+sha512...`). `None` on invalid JSON or neither field.
+pub fn npm_pinned_package_manager(source: &str) -> Option<PackageManagerPin> {
+    let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(without_bom(source)) else {
+        return None;
+    };
+    let dev_engines = doc.get("devEngines").and_then(|engines| engines.get("packageManager"));
+    if let Some((name, version)) =
+        dev_engines.and_then(|pin| Some((pin.get("name")?.as_str()?, pin.get("version")?.as_str()?)))
+    {
+        return Some(PackageManagerPin {
+            name: name.to_owned(),
+            version: version.to_owned(),
+        });
+    }
+    let (name, version) = doc.get("packageManager")?.as_str()?.split_once('@')?;
+    Some(PackageManagerPin {
+        name: name.to_owned(),
+        version: version.split('+').next().unwrap_or(version).to_owned(),
+    })
+}
+
 /// `package.json` source without a leading byte-order mark, which every other reader of the file ignores.
 fn without_bom(source: &str) -> &str {
     source.strip_prefix('\u{feff}').unwrap_or(source)

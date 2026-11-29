@@ -120,49 +120,54 @@ pub struct InitFacts {
     pub has_napi_targets: bool,
     /// Some package declares `[tool.maturin].targets`.
     pub has_maturin_targets: bool,
-    /// The npm workspaces the npm packages belong to, root first; platform packages pack with `npm` alone.
+    /// Every npm workspace a release packs in or `callisto version` refreshes lockfiles in, root first.
     pub npm_workspaces: Vec<NpmWorkspace>,
 }
 
-/// One npm workspace, as `release pack-npm` and the lockfile refresh find it.
+/// One npm workspace, found the way `release pack-npm` and the lockfile refresh find it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NpmWorkspace {
     /// Relative to the root; empty for the root itself.
     pub dir: PathBuf,
+    /// The manager that packs its packages.
     pub manager: NpmPackageManager,
-    /// Its `package.json` names this manager in `packageManager`, which the setup action then reads for the version.
-    pub declares_manager: bool,
-    /// The manager's lockfile is present, so the dependencies install frozen to it.
-    pub has_lockfile: bool,
+    /// It owns a package `release pack-npm` packs with `manager`; platform packages pack with `npm` alone.
+    pub packs: bool,
+    /// The managers the lockfile refresh runs here, one per lockfile present.
+    pub refreshed_by: Vec<NpmPackageManager>,
+    /// The package manager its `package.json` pins.
+    pub pin: Option<callisto_manifests::PackageManagerPin>,
 }
 
 impl NpmWorkspace {
-    fn detect(root: &Path, dir: PathBuf) -> Result<Self, GraphError> {
+    fn detect(root: &Path, dir: PathBuf, packs: bool) -> Result<Self, GraphError> {
         let at = root.join(&dir);
-        let manager = detect_npm_package_manager(&at)?;
-        let (prefix, lockfiles): (&str, &[&str]) = match manager {
-            NpmPackageManager::Pnpm => ("pnpm@", &["pnpm-lock.yaml"]),
-            NpmPackageManager::Yarn => ("yarn@", &["yarn.lock"]),
-            NpmPackageManager::Bun => ("bun@", &["bun.lock", "bun.lockb"]),
-            NpmPackageManager::Npm => ("npm@", &["package-lock.json", "npm-shrinkwrap.json"]),
-        };
-        let mut has_lockfile = false;
-        for name in lockfiles {
-            let path = at.join(name);
-            has_lockfile |= callisto_model::strict_fs::exists(&path).map_err(io_err(&path))?;
-        }
         let manifest = at.join("package.json");
         let text = callisto_model::strict_fs::read_optional(&manifest).map_err(io_err(&manifest))?;
-        // Not JSON: no declared manager here; the setup action reports the file itself.
-        let declared = text
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|json| json.get("packageManager")?.as_str().map(str::to_owned));
         Ok(Self {
+            manager: detect_npm_package_manager(&at)?,
+            packs,
+            refreshed_by: crate::apply::npm_lockfile_refreshes(root, &dir)?
+                .into_iter()
+                .map(|(_, manager, _)| manager)
+                .collect(),
+            // Not JSON: no pin here; the setup action reports the file itself.
+            pin: text.as_deref().and_then(callisto_manifests::npm_pinned_package_manager),
             dir,
-            manager,
-            declares_manager: declared.is_some_and(|declared| declared.starts_with(prefix)),
-            has_lockfile,
         })
+    }
+
+    /// Its packing manager's lockfile is present, so the dependencies install frozen to it.
+    fn installs(&self) -> bool {
+        self.packs && self.refreshed_by.contains(&self.manager)
+    }
+
+    /// The version its `package.json` pins for `manager`.
+    fn pinned(&self, manager: NpmPackageManager) -> Option<&str> {
+        self.pin
+            .as_ref()
+            .filter(|pin| pin.name == manager.program())
+            .map(|pin| pin.version.as_str())
     }
 }
 
@@ -439,24 +444,38 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         .packages()
         .any(|package| is_platform_package(package) || workspace.identity.platforms_of(&package.id).next().is_some());
 
-    let mut npm_dirs = BTreeSet::new();
-    for package in workspace
-        .graph
-        .packages()
-        .filter(|package| !is_platform_package(package))
-    {
-        for manifest in package
-            .canonical_manifests()
-            .filter(|manifest| manifest.ecosystem() == Ecosystem::Npm)
-        {
-            let package_dir = manifest.path.parent().unwrap_or(Path::new(""));
-            npm_dirs.insert(crate::workspace_owner::npm_workspace_dir(&root, package_dir)?);
+    // Every package.json `callisto version` may write, and whether its package packs with its workspace's manager. The
+    // refresh falls back to the root when it writes none.
+    let mut npm_manifests: Vec<(&Path, bool)> = vec![(Path::new("package.json"), false)];
+    for package in workspace.graph.packages() {
+        let packs = !is_platform_package(package);
+        for manifest in &package.manifests {
+            if manifest.format == callisto_model::ManifestFormat::PackageJson {
+                npm_manifests.push((
+                    &manifest.path,
+                    packs && manifest.role == callisto_model::ManifestRole::Canonical,
+                ));
+            }
+        }
+        npm_manifests.extend(
+            workspace
+                .identity
+                .platforms_of(&package.id)
+                .map(|(_, path)| (path, false)),
+        );
+    }
+    let mut npm_dirs: BTreeMap<PathBuf, bool> = BTreeMap::new();
+    for (manifest, packs) in npm_manifests {
+        let dir = crate::workspace_owner::npm_workspace_dir(&root, manifest.parent().unwrap_or(Path::new("")))?;
+        *npm_dirs.entry(dir).or_default() |= packs;
+    }
+    let mut npm_workspaces = Vec::new();
+    for (dir, packs) in npm_dirs {
+        let workspace = NpmWorkspace::detect(&root, dir, packs)?;
+        if workspace.packs || !workspace.refreshed_by.is_empty() {
+            npm_workspaces.push(workspace);
         }
     }
-    let npm_workspaces = npm_dirs
-        .into_iter()
-        .map(|dir| NpmWorkspace::detect(&root, dir))
-        .collect::<Result<_, _>>()?;
 
     let matrix = crate::commands::matrix::matrix(&workspace, &crate::commands::matrix::MatrixOptions::default())?;
     let has_kind = |kind| matrix.platform_targets.values().any(|group| group.kind == kind);
@@ -996,32 +1015,53 @@ fn workflow_path_text(path: &Path) -> String {
     parts.join("/")
 }
 
-/// Puts each workspace's package manager on the PATH, once per manager; the runner already has `npm`.
-fn npm_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
+/// Puts `managers` on the PATH, at the version a workspace in `workspaces` pins; the runner already has `npm`.
+///
+/// One version per job: where workspaces pin different ones, the highest is set up and pnpm switches to each
+/// workspace's own `packageManager` version.
+fn npm_setup_steps(managers: &[NpmPackageManager], workspaces: &[&NpmWorkspace], condition: Option<&str>) -> String {
     let mut steps = String::new();
-    let mut seen = Vec::new();
-    for workspace in workspaces {
-        if seen.contains(&workspace.manager) {
-            continue;
-        }
-        seen.push(workspace.manager);
-        let manifest = WorkflowScalar::quoted(&workflow_path_text(&workspace.dir.join("package.json"))).0;
-        let (name, uses, with) = match workspace.manager {
-            NpmPackageManager::Pnpm if workspace.declares_manager => (
-                "Set up pnpm",
-                PNPM_SETUP_ACTION,
-                format!("package_json_file: {manifest}"),
-            ),
-            NpmPackageManager::Pnpm => ("Set up pnpm", PNPM_SETUP_ACTION, format!("version: \"{PNPM_VERSION}\"")),
-            NpmPackageManager::Bun if workspace.declares_manager => {
-                ("Set up Bun", BUN_SETUP_ACTION, format!("bun-version-file: {manifest}"))
+    for &manager in managers {
+        let users: Vec<&NpmWorkspace> = workspaces
+            .iter()
+            .copied()
+            .filter(|workspace| workspace.manager == manager || workspace.refreshed_by.contains(&manager))
+            .collect();
+        let pinned = users
+            .iter()
+            .filter_map(|workspace| Some((*workspace, workspace.pinned(manager)?)))
+            .max_by_key(|(_, version)| semver::Version::parse(version).ok());
+        let manifest = |workspace: &NpmWorkspace| {
+            WorkflowScalar::quoted(&workflow_path_text(&workspace.dir.join("package.json"))).0
+        };
+        let (name, uses, with) = match manager {
+            // The action reads the pin itself, `devEngines` before `packageManager`.
+            NpmPackageManager::Pnpm => match (pinned, users.first()) {
+                (Some((workspace, _)), _) => (
+                    "Set up pnpm",
+                    PNPM_SETUP_ACTION,
+                    format!("package_json_file: {}", manifest(workspace)),
+                ),
+                // Its own `package.json`, not the root's, which may pin another version.
+                (None, Some(workspace)) => (
+                    "Set up pnpm",
+                    PNPM_SETUP_ACTION,
+                    format!(
+                        "version: \"{PNPM_VERSION}\", package_json_file: {}",
+                        manifest(workspace)
+                    ),
+                ),
+                (None, None) => continue,
+            },
+            NpmPackageManager::Bun => {
+                let version = pinned.map_or(BUN_VERSION, |(_, version)| version);
+                (
+                    "Set up Bun",
+                    BUN_SETUP_ACTION,
+                    format!("bun-version: {}", WorkflowScalar::quoted(version).0),
+                )
             }
-            NpmPackageManager::Bun => (
-                "Set up Bun",
-                BUN_SETUP_ACTION,
-                format!("bun-version: \"{BUN_VERSION}\""),
-            ),
-            // Yarn 4 comes from `packageManager` through Corepack, which ships with the runner's Node.
+            // Yarn 4 comes from each workspace's `packageManager` through Corepack, which ships with the runner's Node.
             NpmPackageManager::Yarn => {
                 steps.push_str(&workflow_step(
                     "Enable yarn through Corepack",
@@ -1041,11 +1081,28 @@ fn npm_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> Stri
     steps
 }
 
-/// Installs each workspace's dependencies frozen to its lockfile, so `pack` resolves `workspace:` ranges and `prepack`
-/// finds its tools.
-fn npm_install_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
-    let mut steps = String::new();
-    for workspace in workspaces.iter().filter(|workspace| workspace.has_lockfile) {
+/// The managers the lockfile refresh runs, for the release PR job.
+fn npm_refresh_setup_steps(workspaces: &[NpmWorkspace]) -> String {
+    let mut managers = Vec::new();
+    for manager in workspaces.iter().flat_map(|workspace| &workspace.refreshed_by) {
+        if !managers.contains(manager) {
+            managers.push(*manager);
+        }
+    }
+    npm_setup_steps(&managers, &workspaces.iter().collect::<Vec<_>>(), None)
+}
+
+/// The packing managers and the frozen installs, for the job that packs.
+fn npm_pack_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
+    let packing: Vec<&NpmWorkspace> = workspaces.iter().filter(|workspace| workspace.packs).collect();
+    let mut managers = Vec::new();
+    for workspace in &packing {
+        if !managers.contains(&workspace.manager) {
+            managers.push(workspace.manager);
+        }
+    }
+    let mut steps = npm_setup_steps(&managers, &packing, condition);
+    for workspace in packing.iter().filter(|workspace| workspace.installs()) {
         let command = match workspace.manager {
             NpmPackageManager::Pnpm => "pnpm install --frozen-lockfile",
             NpmPackageManager::Yarn => "yarn install --immutable",
@@ -1243,9 +1300,8 @@ pub fn render_workflow(
     let has = |ecosystem| facts.ecosystems.contains(&ecosystem);
     let npm_gate = Some("steps.plan.outputs.has_npm == 'true'");
     let package_npm_steps = format!(
-        "{}{}{PACKAGE_NPM_STEP}",
-        npm_setup_steps(&facts.npm_workspaces, npm_gate),
-        npm_install_steps(&facts.npm_workspaces, npm_gate)
+        "{}{PACKAGE_NPM_STEP}",
+        npm_pack_setup_steps(&facts.npm_workspaces, npm_gate)
     );
     let package_steps: String = [
         (has(Ecosystem::Cargo), PACKAGE_CARGO_STEP),
@@ -1270,15 +1326,11 @@ pub fn render_workflow(
             ("          __PUBLISH_AUTH__\n", WorkflowScalar::trusted(publish_auth)),
             (
                 "      __NPM_SETUP__\n",
-                WorkflowScalar::trusted(npm_setup_steps(&facts.npm_workspaces, None)),
+                WorkflowScalar::trusted(npm_refresh_setup_steps(&facts.npm_workspaces)),
             ),
             (
                 "      __NPM_INSTALL__\n",
-                WorkflowScalar::trusted(format!(
-                    "{}{}",
-                    npm_setup_steps(&facts.npm_workspaces, None),
-                    npm_install_steps(&facts.npm_workspaces, None)
-                )),
+                WorkflowScalar::trusted(npm_pack_setup_steps(&facts.npm_workspaces, None)),
             ),
             (
                 "      __PACKAGE_STEPS__\n",

@@ -199,6 +199,18 @@ pub enum NpmPackageManager {
     Npm,
 }
 
+impl NpmPackageManager {
+    /// The executable, which is also the name `packageManager` uses.
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::Pnpm => "pnpm",
+            Self::Yarn => "yarn",
+            Self::Bun => "bun",
+            Self::Npm => "npm",
+        }
+    }
+}
+
 /// Detects the npm-compatible package manager of the workspace in `workspace_dir` from the files that mark it.
 /// Detection priority: pnpm > yarn > bun > npm (default). A `pnpm-workspace.yaml` is pnpm even where the lockfile is not
 /// committed, and a file that cannot be inspected is an error, not a reason to fall back to `npm`.

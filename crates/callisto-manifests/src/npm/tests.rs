@@ -1509,3 +1509,32 @@ fn update_dependency_spec_leaves_reference_and_protocol_overrides_alone() {
     assert_eq!(manifest.doc["overrides"]["left-pad"], "npm:other@1");
     assert_eq!(manifest.doc["resolutions"]["lodash"], "file:../lodash");
 }
+
+#[test]
+fn npm_pinned_package_manager_reads_dev_engines_before_package_manager() {
+    let pin = |name: &str, version: &str| {
+        Some(PackageManagerPin {
+            name: name.to_owned(),
+            version: version.to_owned(),
+        })
+    };
+    assert_eq!(
+        npm_pinned_package_manager("\u{feff}{\"packageManager\":\"pnpm@9.15.0+sha512.abc\"}"),
+        pin("pnpm", "9.15.0")
+    );
+    assert_eq!(
+        npm_pinned_package_manager(
+            r#"{"packageManager":"pnpm@10.0.0","devEngines":{"packageManager":{"name":"pnpm","version":"^9.15.0"}}}"#
+        ),
+        pin("pnpm", "^9.15.0")
+    );
+    assert_eq!(
+        npm_pinned_package_manager(
+            r#"{"packageManager":"yarn@4.5.0","devEngines":{"packageManager":{"name":"pnpm"}}}"#
+        ),
+        pin("yarn", "4.5.0")
+    );
+    assert_eq!(npm_pinned_package_manager(r#"{"packageManager":7}"#), None);
+    assert_eq!(npm_pinned_package_manager(r#"{"name":"root"}"#), None);
+    assert_eq!(npm_pinned_package_manager("not json"), None);
+}

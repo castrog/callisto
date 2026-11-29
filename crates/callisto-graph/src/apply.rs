@@ -11,6 +11,7 @@ use callisto_model::{
 
 use crate::cascade::DepWriteTarget;
 use crate::cascade::SpecRewrite;
+use crate::commands::registry_argv::NpmPackageManager;
 use crate::error::GraphError;
 use crate::plan::{OptionalDepUpdate, PlannedBump, PlatformWrite, VersionPlan, VersionWriteTarget};
 use crate::workspace_owner::{npm_workspace_dir, python_workspace_dir, NPM_LOCKFILES, PYPI_LOCKFILES};
@@ -693,23 +694,8 @@ fn refresh_lockfiles<R: CommandRunner>(
     }
 
     for dir in &lockfile_dirs.npm {
-        for (file, program, args) in NPM_REFRESH {
-            if path_exists(root, &dir.join(file))? {
-                refresh_results.push(refresh_in(runner, root, dir, file, program, args)?);
-            }
-        }
-        for file in ["bun.lock", "bun.lockb"] {
-            if path_exists(root, &dir.join(file))? {
-                refresh_results.push(refresh_in(
-                    runner,
-                    root,
-                    dir,
-                    file,
-                    "bun",
-                    &["install", "--lockfile-only"],
-                )?);
-                break;
-            }
+        for (file, manager, args) in npm_lockfile_refreshes(root, dir)? {
+            refresh_results.push(refresh_in(runner, root, dir, file, manager.program(), args)?);
         }
     }
 
@@ -725,16 +711,39 @@ const PYPI_REFRESH: [Refresh; 3] = [
     ("pdm.lock", "pdm", &["lock", "--update-reuse"]),
 ];
 
-/// Each npm-family lockfile present is refreshed independently (bun's two spellings are handled apart).
-const NPM_REFRESH: [Refresh; 3] = [
+type NpmRefresh = (&'static str, NpmPackageManager, &'static [&'static str]);
+
+/// Each npm-family lockfile present is refreshed independently, but bun's two spellings only once.
+const NPM_REFRESH: [NpmRefresh; 5] = [
     (
         "package-lock.json",
-        "npm",
+        NpmPackageManager::Npm,
         &["install", "--package-lock-only", "--ignore-scripts"],
     ),
-    ("pnpm-lock.yaml", "pnpm", &["install", "--lockfile-only"]),
-    ("yarn.lock", "yarn", &["install", "--mode", "update-lockfile"]),
+    (
+        "pnpm-lock.yaml",
+        NpmPackageManager::Pnpm,
+        &["install", "--lockfile-only"],
+    ),
+    (
+        "yarn.lock",
+        NpmPackageManager::Yarn,
+        &["install", "--mode", "update-lockfile"],
+    ),
+    ("bun.lock", NpmPackageManager::Bun, &["install", "--lockfile-only"]),
+    ("bun.lockb", NpmPackageManager::Bun, &["install", "--lockfile-only"]),
 ];
+
+/// The lockfile refreshes `callisto version` runs in the npm workspace `dir` (relative to `root`), in order.
+pub(crate) fn npm_lockfile_refreshes(root: &Path, dir: &Path) -> Result<Vec<NpmRefresh>, GraphError> {
+    let mut found: Vec<NpmRefresh> = Vec::new();
+    for refresh in NPM_REFRESH {
+        if !found.iter().any(|(_, manager, _)| *manager == refresh.1) && path_exists(root, &dir.join(refresh.0))? {
+            found.push(refresh);
+        }
+    }
+    Ok(found)
+}
 
 /// Runs the refresh of `dir/file` in `dir`, reporting the lockfile by its path from the workspace root.
 fn refresh_in<R: CommandRunner>(
