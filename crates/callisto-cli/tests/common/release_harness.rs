@@ -563,7 +563,7 @@ pub fn fake_publishers(
     fs::write(
         bin.join("git"),
         format!(
-            "#!/bin/sh\nprintf 'git %s\\n' \"$*\" >> \"$CALLISTO_TEST_GIT_TRACE\"\n{FAKE_GIT_REMOTE_TAGS}\nif [ \"$1\" = push ]; then\n  no_flags_allowed \"$@\"\n  printf 'git %s\\n' \"$*\" >> \"$CALLISTO_TEST_LOG\"\n  record_pushed_tag \"$3\"\n  exit 0\nfi\nexec \"$CALLISTO_TEST_REAL_GIT\" \"$@\"\n"
+            "#!/bin/sh\nprintf 'git %s\\n' \"$*\" >> \"$CALLISTO_TEST_GIT_TRACE\"\n{FAKE_GIT_REMOTE_TAGS}\nif [ \"$sub\" = push ]; then\n  while [ \"$1\" = -c ]; do shift 2; done\n  no_flags_allowed \"$@\"\n  printf 'git %s\\n' \"$*\" >> \"$CALLISTO_TEST_LOG\"\n  for refspec; do :; done\n  record_pushed_tag \"$refspec\"\n  exit 0\nfi\nexec \"$CALLISTO_TEST_REAL_GIT\" \"$@\"\n"
         ),
     )
     .unwrap();
@@ -821,12 +821,12 @@ pub const TOOL_SHAPES: &[ToolShape] = &[
     ToolShape {
         tool: "git",
         subcommand: &["ls-remote"],
-        flags: &[],
+        flags: &["--get-url"],
     },
     ToolShape {
         tool: "git",
         subcommand: &["push"],
-        flags: &[],
+        flags: &["--no-follow-tags", "--recurse-submodules"],
     },
     ToolShape {
         tool: "git",
@@ -867,7 +867,12 @@ pub const TOOL_SHAPES: &[ToolShape] = &[
     ToolShape {
         tool: "git",
         subcommand: &["remote", "get-url"],
-        flags: &["--push"],
+        flags: &["--push", "--all"],
+    },
+    ToolShape {
+        tool: "git",
+        subcommand: &["config"],
+        flags: &["-z", "--get-regexp", "-f"],
     },
     ToolShape {
         tool: "git",
@@ -1249,16 +1254,24 @@ gh_release() {
 /// records the pushed tag exactly as `ls-remote` would report it (the tag
 /// object plus its peeled commit, the captured `ls-remote` line shape), and
 /// `ls-remote` answers from that record. Real git is used instead wherever the
-/// rig points at a real bare remote. `push` and `ls-remote` take no flags.
+/// rig points at a real bare remote, and for the local `ls-remote --get-url`.
+/// Leading `-c` pairs are skipped; `push` takes only the flags that keep it to
+/// one tag, and `ls-remote` none.
 const FAKE_GIT_REMOTE_TAGS: &str = r#"
 store="$CALLISTO_TEST_GIT_TRACE.remote-tags"
 tab=$(printf '\t')
+subcommand() {
+  while [ "$1" = -c ]; do shift 2; done
+  printf '%s' "$1"
+}
+sub=$(subcommand "$@")
 no_flags_allowed() {
   first=$1
   shift
   for a in "$@"; do
-    case "$a" in
-      -*) printf "error: unknown option \`%s'\n" "${a#-}" >&2; printf 'usage: git %s <remote> <ref>...\n' "$first" >&2; exit 129 ;;
+    case "$first $a" in
+      "push --no-follow-tags"|"push --recurse-submodules=no") ;;
+      *" -"*) printf "error: unknown option \`%s'\n" "${a#-}" >&2; printf 'usage: git %s <remote> <ref>...\n' "$first" >&2; exit 129 ;;
     esac
   done
 }
@@ -1270,7 +1283,9 @@ record_pushed_tag() {
   printf '%s%srefs/tags/%s\n' "$obj" "$tab" "$1" >> "$store"
   printf '%s%srefs/tags/%s^{}\n' "$commit" "$tab" "$1" >> "$store"
 }
-if [ "$1" = ls-remote ]; then
+if [ "$sub" = ls-remote ]; then
+  case " $* " in *" --get-url "*) exec "$CALLISTO_TEST_REAL_GIT" "$@" ;; esac
+  while [ "$1" = -c ]; do shift 2; done
   no_flags_allowed "$@"
   shift
   shift
@@ -1287,13 +1302,18 @@ fi
 const RIG_GIT: &str = r#"#!/bin/sh
 printf 'git %s\n' "$*" >> "$CALLISTO_TEST_GIT_TRACE"
 if [ "$CALLISTO_TEST_PUSH" = real ]; then
-  if [ "$1" = push ]; then printf 'git %s\n' "$*" >> "$CALLISTO_TEST_LOG"; fi
+  route=no
+  case "$*" in
+    *" push "*) route=yes; all="$*"; printf 'git push %s\n' "${all#* push }" >> "$CALLISTO_TEST_LOG" ;;
+    *" --get-url "*) ;;
+    *" ls-remote "*) route=yes ;;
+  esac
   n=$#
   i=0
   while [ "$i" -lt "$n" ]; do
     a=$1
     shift
-    if [ "$a" = "$CALLISTO_TEST_REMOTE_URL" ]; then a=$CALLISTO_TEST_BARE_REMOTE; fi
+    case "$route $a" in "yes origin"|"yes callisto-read:") a=$CALLISTO_TEST_BARE_REMOTE ;; esac
     set -- "$@" "$a"
     i=$((i + 1))
   done
@@ -1302,14 +1322,16 @@ fi
 "#;
 
 const RIG_GIT_TAIL: &str = r#"
-if [ "$1" = push ]; then
+if [ "$sub" = push ]; then
+  while [ "$1" = -c ]; do shift 2; done
   no_flags_allowed "$@"
   printf 'git %s\n' "$*" >> "$CALLISTO_TEST_LOG"
   if [ "$CALLISTO_TEST_PUSH" = fail ]; then
     printf 'fatal: unable to access remote\n' >&2
     exit 1
   fi
-  record_pushed_tag "$3"
+  for refspec; do :; done
+  record_pushed_tag "$refspec"
   exit 0
 fi
 exec "$CALLISTO_TEST_REAL_GIT" "$@"
@@ -1422,11 +1444,10 @@ impl Rig {
     pub fn forge_default_branch(&mut self, branch: &str) -> &mut Self {
         self.set("CALLISTO_TEST_FORGE_COMMITISH", branch)
     }
-    /// `git push`/`ls-remote` are real git against a bare `file://` remote that replaces `remote_url` in their arguments.
-    pub fn real_git_push(&mut self, bare: &Path, remote_url: &str) -> &mut Self {
+    /// `git push`/`ls-remote` are real git against a bare `file://` remote that replaces `origin` in their arguments.
+    pub fn real_git_push(&mut self, bare: &Path) -> &mut Self {
         self.set("CALLISTO_TEST_PUSH", "real")
             .set("CALLISTO_TEST_BARE_REMOTE", &format!("file://{}", bare.display()))
-            .set("CALLISTO_TEST_REMOTE_URL", remote_url)
     }
     pub fn failing_git_push(&mut self) -> &mut Self {
         self.set("CALLISTO_TEST_PUSH", "fail")

@@ -192,7 +192,7 @@
     },
     {
       "id": "REL-AUTH-07",
-      "criterion": "Before each operation, the executor re-checks HEAD, worktree cleanliness and the `origin` push URL. A change stops the run before that operation's effect, with E124 for a moved HEAD or a changed `origin` push URL, E132 when `origin` has lost its push URL, and E267 for a dirty worktree.",
+      "criterion": "Before each operation, the executor re-checks HEAD, worktree cleanliness and the `origin` push URLs (its `url` and `pushurl` values and every URL rewrite). A change stops the run before that operation's effect, with E124 for a moved HEAD or a changed `origin` push URL, E132 when `origin` has lost its push URL, and E267 for a dirty worktree.",
       "is_error_case": true
     },
     {
@@ -245,7 +245,7 @@
     },
     {
       "id": "REL-PUB-05",
-      "criterion": "A `publishConfig.registry` in package.json that does not match the `url` of an npm-kind `[registries]` entry fails with E120. A registry URL that is not `https`, or has userinfo, a query or a fragment, fails with E126. An `origin` push URL that is not HTTPS or `git@` SSH, that carries credentials, or that contains a line break, fails with E132, which never names the value. All three fail before any effect.",
+      "criterion": "A `publishConfig.registry` in package.json that does not match the `url` of an npm-kind `[registries]` entry fails with E120. A registry URL that is not `https`, or has userinfo, a query or a fragment, fails with E126. An `origin` push URL that is not HTTPS or `git@` SSH, that carries credentials, that contains a line break, whitespace or a control character, or push URLs that name different GitHub repositories, fail with E132, which never names the value. All three fail before any effect.",
       "is_error_case": true
     },
     {
@@ -286,7 +286,7 @@
     },
     {
       "id": "REL-PUB-14",
-      "criterion": "When a Cargo or npm registry publish is adopted because the exact version is already published, and the registry entry names a repository whose host, owner and name differ from the `origin` remote's (compared case-insensitively, ignoring `.git`, `git+` and URL form), Callisto prints a warning on stderr naming both repositories. The run still adopts the version. No warning is printed when the registry names no repository, when either value cannot be read as a repository, or when they match. PyPI is not checked. When the package has no tag in this repository (a first release) and the registry holds the version under a differing repository, `release` and `release --dry-run` fail with E322 before anything else, because the version is another project's; tagging the commit that set the version by hand makes the package no longer a first release. When `release --dry-run` cannot observe the registry for a first release, it still shows the plan and exits 0, with one stderr note (in text and JSON modes) naming each unchecked package and version."
+      "criterion": "When a Cargo or npm registry publish is adopted because the exact version is already published, and the registry entry names a repository whose host, owner and name differ from those of every `origin` push URL (compared case-insensitively, ignoring `.git`, `git+` and URL form), Callisto prints a warning on stderr naming both repositories. The run still adopts the version. No warning is printed when the registry names no repository, when either value cannot be read as a repository, or when they match. PyPI is not checked. When the package has no tag in this repository (a first release) and the registry holds the version under a differing repository, `release` and `release --dry-run` fail with E322 before anything else, because the version is another project's; tagging the commit that set the version by hand makes the package no longer a first release. When `release --dry-run` cannot observe the registry for a first release, it still shows the plan and exits 0, with one stderr note (in text and JSON modes) naming each unchecked package and version."
     },
     {
       "id": "REL-PUB-15",
@@ -340,7 +340,7 @@
     },
     {
       "id": "REL-RERUN-08",
-      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on `origin` (one `git ls-remote` for all of them), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
+      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on every `origin` push URL (one `git ls-remote` per push URL for all of them), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
     },
     {
       "id": "REL-RERUN-09",
@@ -356,7 +356,7 @@
     },
     {
       "id": "REL-GH-01",
-      "criterion": "Every package with a publish target gets an annotated, unsigned tag named by its tag template, with message `Release <tag>`, on the source commit, pushed to the `origin` push URL."
+      "criterion": "Every package with a publish target gets an annotated, unsigned tag named by its tag template, with message `Release <tag>`, on the source commit, pushed with `git push origin` to every `origin` push URL exactly as Git rewrites it. The push carries only that tag: no followed tags, mirror or submodule push. The tag is satisfied only when every push URL holds it; a push URL that cannot be read leaves it unknown, and one holding the tag on another commit is a conflict."
     },
     {
       "id": "REL-GH-02",

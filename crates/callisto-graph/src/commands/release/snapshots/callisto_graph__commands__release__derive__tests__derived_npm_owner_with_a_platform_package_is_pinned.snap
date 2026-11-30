@@ -10,7 +10,7 @@ packages:
             name: "@s/cli",
         },
         fingerprint: SemanticInputDigest(
-            "36c66dcc00495b510817e4c0cecbba2bbd5a0fed6de8032124c6684d750f1ccd",
+            "ececd54fa555cd82f98a680d171ba01fd4a64d5fc9d6158240e9840e0d35d75e",
         ),
     },
 ]

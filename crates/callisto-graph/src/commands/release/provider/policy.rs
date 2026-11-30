@@ -42,8 +42,10 @@ pub(crate) mod programs {
     pub(crate) const NPM: &str = "npm";
     /// The PyPI simple-index observation query (`curl -sS -i`).
     pub(crate) const CURL: &str = "curl";
-    /// The remote whose push URL is the trusted release destination.
+    /// The remote whose push URLs are the trusted release destinations.
     pub(crate) const GIT_REMOTE: &str = "origin";
+    /// Keeps a mirror `origin` from refusing, or widening, an explicit tag push.
+    pub(crate) const GIT_REMOTE_NOT_MIRROR: &str = "remote.origin.mirror=false";
 }
 
 /// Total tries for one read-only observation, including the first.

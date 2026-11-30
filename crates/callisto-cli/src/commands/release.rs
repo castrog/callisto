@@ -179,7 +179,7 @@ fn release(
     } else {
         LocalReleaseSource::Trusted
     };
-    // The one `ls-remote` is network latency; it runs beside the plan rather than before it. Best effort: a tag that
+    // The `ls-remote` reads are network latency; they run beside the plan rather than before it. Best effort: a tag that
     // never reached `origin` is a release that did not finish, whatever the plan says next.
     let probe = origin_tag_probe(&workspace).ok().flatten();
     let (missing, planned) = std::thread::scope(|scope| {

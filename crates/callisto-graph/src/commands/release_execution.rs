@@ -612,10 +612,11 @@ mod tests {
             args: &[&str],
             _cwd: &std::path::Path,
         ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-            let subcommand = args.first().copied().unwrap_or_default();
+            let subcommand = callisto_fixtures::git::subcommand(args).unwrap_or_default();
             self.0.lock().unwrap().push(subcommand.to_owned());
             let (exit_code, stdout, stderr) = match subcommand {
-                "remote" => (0, "https://github.com/orin-dx/callisto", ""),
+                "config" => (0, "remote.origin.url\nhttps://github.com/orin-dx/callisto\0", ""),
+                "remote" => (0, "https://github.com/orin-dx/callisto\n", ""),
                 "rev-parse" => (128, "", "fatal: not a git repository\n"),
                 _ => (0, "", ""),
             };
@@ -689,7 +690,7 @@ mod tests {
         );
         assert_eq!(
             runner.0.lock().unwrap().as_slice(),
-            ["remote", "rev-parse"],
+            ["config", "remote", "rev-parse"],
             "no tag was created and nothing was pushed"
         );
     }

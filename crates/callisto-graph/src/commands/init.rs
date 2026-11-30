@@ -99,7 +99,7 @@ pub struct InitFacts {
     pub root: PathBuf,
     pub ecosystems: BTreeSet<Ecosystem>,
     pub packages: Vec<InitPackage>,
-    /// Canonical `origin` push URL; `None` when there is no hosted `origin`.
+    /// `origin`'s push URLs, comma-separated; `None` when there is no hosted `origin`.
     pub origin: Option<String>,
     /// Why `origin` is not a hosted remote (a local path, say), when it is configured but not hosted: `init` treats it
     /// as no `origin`.
@@ -371,7 +371,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         root: root.clone(),
         ecosystems: BTreeSet::new(),
         packages: Vec::new(),
-        origin: origin.as_ref().map(|remote| remote.endpoint.clone()),
+        origin: origin.as_ref().map(|remote| remote.destinations().join(", ")),
         origin_not_hosted,
         origin_repository: origin.as_ref().and_then(|remote| remote.github_repository.clone()),
         tag_templates,

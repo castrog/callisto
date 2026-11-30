@@ -113,7 +113,7 @@ fn warn_if_foreign_repository(
     id: &ReleaseOperationId,
     operation: &RegistryPublishOperation,
 ) {
-    let Some(origin) = context.origin_endpoint() else {
+    let Some(origin) = context.origin_destinations() else {
         return;
     };
     let registry_repository = adapter.repository(context, operation);

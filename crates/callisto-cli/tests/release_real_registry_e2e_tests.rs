@@ -173,7 +173,7 @@ fn npm_publish_against_a_real_verdaccio_registry_is_retrievable_afterward() {
 
     let bare = bare_remote(external.path());
     let mut rig = Rig::new(external.path(), &release_commit);
-    rig.real_git_push(&bare, NPM_ORIGIN);
+    rig.real_git_push(&bare);
 
     let receipt = external.path().join("release-receipt.json");
     let tag = format!("{NPM_PACKAGE}@0.2.0");
@@ -250,7 +250,7 @@ fn a_dependent_npm_package_is_published_with_its_dependency_against_a_real_verda
 
     let bare = bare_remote(external.path());
     let mut rig = Rig::new(external.path(), &release_commit);
-    rig.real_git_push(&bare, NPM_ORIGIN);
+    rig.real_git_push(&bare);
 
     let receipt = external.path().join("release-receipt.json");
     let sealed = pack_and_seal(root, &intent, external.path());

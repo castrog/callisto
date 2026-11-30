@@ -10,7 +10,7 @@ packages:
             name: "a",
         },
         fingerprint: SemanticInputDigest(
-            "f04c328d5a1d2bfc6ef8fb040c8d6f2123080a4669650699fbab70db2d7642d8",
+            "9e855db629b1faabb95d2a4960c37a457ed16f450ac9b4dd22da9c0ab4e9a201",
         ),
     },
     ReleasePackageInputV1 {
@@ -19,7 +19,7 @@ packages:
             name: "b",
         },
         fingerprint: SemanticInputDigest(
-            "31fff5f941e399fe3e0441bc3c26e950ca369b32c7ca7ebf16b5adcf99520606",
+            "7cf94bac7baba2026db95c0aa6026b85e4502977e71a72d95c10afe35e5078fe",
         ),
     },
     ReleasePackageInputV1 {
@@ -28,7 +28,7 @@ packages:
             name: "c",
         },
         fingerprint: SemanticInputDigest(
-            "f1195559c49457d54b474e94371e7ced4cda604ed805e1a7d53c1e1e797f6742",
+            "3f73fe86510aa55eb4240c177da89978f1a89cef6d64882d2f5c3f6e075bfd24",
         ),
     },
 ]

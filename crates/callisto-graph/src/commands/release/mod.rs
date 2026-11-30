@@ -154,7 +154,7 @@ pub(crate) mod tests {
     }
     impl CommandRunner for StubbedRemote {
         fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
-            if args.first() == Some(&"ls-remote") {
+            if callisto_fixtures::git::subcommand(args) == Some("ls-remote") && !args.contains(&"--get-url") {
                 return Ok(CommandOutput {
                     exit_code: Some(0),
                     stdout: std::fs::read_to_string(&self.ls_remote).unwrap_or_default(),

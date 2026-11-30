@@ -64,6 +64,10 @@ pub use resolver::{DependencyResolver, ManifestWalkResolver};
 pub use tags::TagIndex;
 pub use toposort::toposort_impl;
 
+/// `origin` as one [`Workspace`] reads it, shared by every plan, preview and check made from that workspace.
+#[derive(Default)]
+pub struct OriginCache(OnceCell<crate::commands::release::Origin>);
+
 pub struct Workspace<'a, R: CommandRunner, D: DependencyResolver = ManifestWalkResolver> {
     pub root: PathBuf,
     pub config: ResolvedConfig,
@@ -84,9 +88,8 @@ pub struct Workspace<'a, R: CommandRunner, D: DependencyResolver = ManifestWalkR
     /// is called. `pub` so tests can hand-construct a `Workspace` with a
     /// pre-seeded value.
     pub git: OnceCell<GitAccess<'a>>,
-    /// `origin`'s push URL, read by one git process the first time `Workspace::origin` is called. Never formatted
-    /// into output.
-    pub origin_url: OnceCell<Option<String>>,
+    /// `origin`'s push destinations, read the first time `Workspace::origin` is called. Never formatted into output.
+    pub origin_cache: OriginCache,
     pub runner: &'a R,
     /// Path-keyed cache of manifest handles opened read-only during this
     /// workspace's lifetime. Populated during graph discovery
@@ -143,7 +146,7 @@ impl<'a, R: CommandRunner> Workspace<'a, R, ManifestWalkResolver> {
             graph,
             tags: OnceCell::new(),
             git: OnceCell::new(),
-            origin_url: OnceCell::new(),
+            origin_cache: OriginCache::default(),
             runner,
             manifest_cache,
             identity,
@@ -206,14 +209,11 @@ impl<'a, R: CommandRunner, D: DependencyResolver> Workspace<'a, R, D> {
 
     /// `origin`, read from git once per workspace; a plan, its preview and its checks all see the same remote.
     pub(crate) fn origin(&self) -> Result<crate::commands::release::Origin, GraphError> {
-        let raw = match self.origin_url.get() {
-            Some(raw) => raw,
-            None => {
-                let raw = crate::commands::release::Origin::read_push_url(&self.root, self.runner)?;
-                self.origin_url.get_or_init(|| raw)
-            }
-        };
-        Ok(crate::commands::release::Origin::parse_push_url(raw.as_deref()))
+        if let Some(origin) = self.origin_cache.0.get() {
+            return Ok(origin.clone());
+        }
+        let origin = crate::commands::release::Origin::read(&self.root, self.runner)?;
+        Ok(self.origin_cache.0.get_or_init(|| origin).clone())
     }
 
     /// The GitHub repository a product release publishes to: `[release] forge-repository` when set, else `origin`'s.

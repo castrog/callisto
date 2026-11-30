@@ -379,7 +379,7 @@ pub enum CliError {
         help(
             "{}",
             if not_hosted.is_some() {
-                format!("use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push origin`, fix with `git remote set-url --push origin <url>`, then re-run init")
+                format!("use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push --all origin`, fix with `git remote set-url --push origin <url>`, then re-run init")
             } else {
                 "add the repository's remote as `origin` (`git remote add origin <url>`), then re-run init".to_owned()
             }

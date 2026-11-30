@@ -1008,7 +1008,7 @@ impl OriginRefusal {
         match self {
             Self::NoPushUrl => "add the repository's remote with `git remote add origin <url>`".to_owned(),
             Self::NotHosted { .. } => format!(
-                "use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push origin`, fix with `git remote set-url --push origin <url>`"
+                "use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push --all origin`, fix with `git remote set-url --push origin <url>`"
             ),
         }
     }
