@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use callisto_fixtures::git::{init_repo, run_git, GitRunner};
+use callisto_fixtures::git::{configure_repo, init_repo, run_git, GitRunner};
 use callisto_model::{
     CommandError, CommandOutput, CommandRunner, CommitSha, ProviderEvidenceV1, ProviderObservationV1,
 };
@@ -354,6 +354,7 @@ fn the_tag_push_pushes_no_submodule() {
         ],
     );
     let checkout = fixture.work().join("sub");
+    configure_repo(&checkout);
     run_git(&checkout, &["commit", "-q", "--allow-empty", "-m", "unpushed"]);
     run_git(&fixture.work(), &["commit", "-q", "-am", "bump sub"]);
     fixture.origin(&format!("{HOST}push.git"));
