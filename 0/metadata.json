@@ -1,0 +1,82 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8Q6CWETMJ012YEDHVCP79YY",
+  "session_id": "8da34244-3cc9-4961-acd7-103d9253a76a",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-30T21:40:04.328432Z",
+  "branch": "wp-zizmor-replaces-greps",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".github/actions/callisto-action/tests/test_release_contract.sh",
+    ".github/actions/callisto-action/tests/test_release_pr_contract.sh",
+    ".github/actions/install-registry-test-tools/action.yml",
+    ".github/actions/install-workflow-linters/action.yml",
+    ".github/tests/verify-action-pins.sh",
+    ".github/tests/verify-release-workflow-contract.sh",
+    ".github/tests/verify-release-workflow-policy.sh",
+    ".github/workflows/callisto-advisories.yml",
+    ".github/workflows/callisto-ci.yml",
+    ".github/workflows/callisto-quality.yml",
+    ".github/workflows/callisto-release.yml",
+    "CONTRIBUTING.md",
+    "justfile"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "832f43ff2089",
+  "checkpoint_transcript_start": 1121,
+  "transcript_lines_at_start": 1121,
+  "compact_transcript_start": 89,
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 10905,
+    "cache_read_tokens": 2493159,
+    "output_tokens": 5427,
+    "api_call_count": 11
+  },
+  "session_token_usage": {
+    "input_tokens": 196,
+    "cache_creation_tokens": 202929,
+    "cache_read_tokens": 15329963,
+    "output_tokens": 67516,
+    "api_call_count": 96
+  },
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 3,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "summary": {
+    "intent": "Replace grep-based workflow policy checks with zizmor-based linting in the callisto repo, and harden the release workflow policy verification tests against regressions.",
+    "outcome": "Addressed Codex review feedback by adding new checks to verify-release-workflow-policy.sh with corresponding mutation proofs; all 36 mutations were caught and baselines passed. origin/main had no new commits, affected checks were rerun, and the signed commit was amended with the fix.",
+    "learnings": {
+      "repo": [
+        "Work is done in a git worktree at .claude/worktrees/wp-zizmor-replaces-greps within the callisto repo.",
+        "Workflow policy is enforced by shell verifiers in .github/tests/ (verify-action-pins.sh, verify-release-workflow-contract.sh, verify-release-workflow-policy.sh) plus contract tests under .github/actions/callisto-action/tests/.",
+        "Linter and test tool installs are centralized in composite actions (install-workflow-linters, install-registry-test-tools).",
+        "Commits in this repo are signed, so fixes are applied by amending the signed commit rather than adding new commits.",
+        "Changes touch CI, quality, advisories and release workflows plus CONTRIBUTING.md and the justfile, so tooling changes need docs and task-runner updates in step."
+      ],
+      "code": [],
+      "workflow": [
+        "Mutation proofs (a script that mutates each policy check and confirms it fails) verify that verifier checks actually catch regressions; every new check should get a proof and all proofs are rerun afterward.",
+        "A targeted Codex review of the diff, run as a background command, is used as a pre-push review step and its findings are folded into the commit.",
+        "Fetch origin/main and check for new commits before pushing, then rerun only the checks affected by the fix."
+      ]
+    },
+    "friction": null,
+    "open_items": null
+  }
+}

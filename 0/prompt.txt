@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>bvcdk4xkw</task-id>
+<tool-use-id>toolu_01XQLYrW3Nwd3SUXZkb7EJpS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/8da34244-3cc9-4961-acd7-103d9253a76a/tasks/bvcdk4xkw.output</output-file>
+<status>completed</status>
+<summary>Background command "Run targeted Codex review of the diff" completed (exit code 0)</summary>
+</task-notification>
