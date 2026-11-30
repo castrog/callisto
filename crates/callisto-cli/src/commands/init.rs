@@ -38,18 +38,23 @@ fn merge_publishes_note(branch: &BranchName) -> String {
         "Merging to `{branch}` publishes: require pull requests and reviews on `{branch}` (GitHub → Settings → Rules)."
     )
 }
-/// Printed once a generated workflow is written: what to do before the first release.
-fn next_steps_note(secrets: &[&str]) -> String {
-    let secrets = if secrets.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "\n  - Add the repository secrets {} (GitHub → Settings → Secrets and variables → Actions).",
-            secrets.join(", ")
-        )
-    };
+/// Printed after every write: what to do before the first release. `workflow` holds the secrets a written workflow
+/// needs, and is `None` when no workflow was written.
+fn next_steps_note(workflow: Option<&[&str]>) -> String {
+    let mut steps = String::new();
+    if let Some(secrets) = workflow {
+        if !secrets.is_empty() {
+            steps.push_str(&format!(
+                "\n  - Add the repository secrets {} (GitHub → Settings → Secrets and variables → Actions).",
+                secrets.join(", ")
+            ));
+        }
+        steps.push_str(
+            "\n  - Turn on \"Allow GitHub Actions to create and approve pull requests\" (GitHub → Settings → Actions → General).",
+        );
+    }
     format!(
-        "\nNext steps:{secrets}\n  - Describe a change with `callisto add`, then commit.\n  - Preview the first release with `callisto release --dry-run`.\n  - A new package's first publish needs a token that can create it: see {FIRST_PUBLISH_URL}."
+        "\nNext steps:{steps}\n  - Describe a change with `callisto add`, then commit; `callisto version --dry-run` previews the bumps.\n  - A new package's first publish needs a token that can create it: see {FIRST_PUBLISH_URL}."
     )
 }
 /// Where the registry-by-registry first-publish guidance lives.
@@ -398,14 +403,19 @@ fn run_queued<'a, R: CommandRunner>(
         if let Some((workflow, branch)) = &workflow {
             scaffold::write_workflow(&facts.root, workflow, &permit)?;
             notes.items.push(merge_publishes_diagnostic(branch));
-            // The merge note and its advice come before the next steps.
-            notes.emit(&mut *err);
-            writeln!(
-                human!(),
-                "{}",
-                next_steps_note(&scaffold::registry_secret_names(&facts))
-            )?;
         }
+        // The notes and their advice come before the next steps.
+        notes.emit(&mut *err);
+        writeln!(
+            human!(),
+            "{}",
+            next_steps_note(
+                workflow
+                    .as_ref()
+                    .map(|_| scaffold::registry_secret_names(&facts))
+                    .as_deref()
+            )
+        )?;
         report.files = files;
         report
     };
@@ -482,7 +492,11 @@ fn run_workflow_only<R: CommandRunner>(
         let note = merge_publishes_diagnostic(&branch);
         advise_diagnostics(std::slice::from_ref(&note), err);
         let human: &mut dyn Write = if json { &mut *err } else { &mut *out };
-        writeln!(human, "{}", next_steps_note(&scaffold::registry_secret_names(&facts)))?;
+        writeln!(
+            human,
+            "{}",
+            next_steps_note(Some(&scaffold::registry_secret_names(&facts)))
+        )?;
         diagnostics.push(note);
     }
     let config_path = facts.root.join("callisto.toml");

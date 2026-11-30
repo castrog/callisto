@@ -65,6 +65,71 @@ flowchart LR
 
 Callisto is pre-v1. The [guide](docs/how-callisto-works.md) covers current support, known limits, and when another tool may be a better fit, and [stability](docs/stability.md) says what will and will not change.
 
+## Install
+
+**proto** ([moonrepo/proto](https://moonrepo.dev/proto)), from a release binary:
+
+```toml
+# .prototools
+[plugins.tools]
+callisto = "https://raw.githubusercontent.com/orin-dx/callisto/main/proto/callisto.toml"
+```
+
+```bash
+proto install callisto
+```
+
+**cargo**, built from source (package `callisto-cli`, binary `callisto`):
+
+```bash
+cargo install callisto-cli
+```
+
+Upgrading from 0.21.x: follow the [0.22 checklist](docs/upgrading-0.22.md).
+
+**Release binaries**, the latest from [GitHub Releases](https://github.com/orin-dx/callisto/releases) for this machine:
+
+```bash
+target="$(uname -m | sed s/arm64/aarch64/)-$(uname -s | sed 's/Darwin/apple-darwin/;s/Linux/unknown-linux-gnu/')"
+curl -sL "https://github.com/orin-dx/callisto/releases/latest/download/callisto-$target.tar.gz" | tar -xz
+```
+
+On a musl system such as Alpine, set `target=x86_64-unknown-linux-musl`. For a fixed version, use `releases/download/callisto@<version>/` in place of `releases/latest/download/`. Available targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`.
+
+## Quick start
+
+Start in a Git repository whose `origin` is a hosted HTTPS or SSH URL (a local path or `file://` remote is refused for real releases, which accept an https:// or ssh://git@ URL, or git@host:owner/repo, without credentials; `init` and `release --dry-run` treat it like no origin) and with registry credentials. This example publishes from your machine; to publish from CI instead, keep the workflow `init` writes and see [releasing](docs/releasing.md).
+
+```bash
+# 1. Detect packages, write callisto.toml and .changeset/, preview the first release.
+#    --no-workflow skips the GitHub Actions release workflow it writes for a GitHub origin.
+callisto init --yes --no-workflow
+
+# 2. Record a pending change against a package: cargo/<crate>, npm/<name> (npm/@scope/name) or pypi/<name>
+callisto add --package cargo/my-crate:minor --summary "Add authentication middleware"
+
+# 3. See pending changesets and the version bumps they imply
+callisto status
+
+# 4. Commit the configuration and pending change; add .github/ too when init wrote a workflow
+git add callisto.toml .changeset/
+git commit -m "chore: configure releases and record pending changes"
+
+# 5. Consume changesets, bump manifests, update changelogs and lockfiles
+callisto version
+
+# 6. Commit the staged release changes; release requires a clean checkout
+git commit -m "chore(release): version packages"
+
+# 7. Preview, then publish
+callisto release --dry-run
+callisto release
+```
+
+Drop `--no-workflow` to publish from GitHub Actions instead: a push to the default branch opens a release PR, and merging it publishes. A first release of a Cargo crate needs a `description` and a `license`; Callisto stops with a fix before publishing anything if they are missing.
+
+Run `callisto --help` for prerelease mode, snapshots, CI checks, JSON output, and shell completions.
+
 ## What you get
 
 ### Versioning from changesets
@@ -125,70 +190,6 @@ Callisto is pre-v1. The [guide](docs/how-callisto-works.md) covers current suppo
 - Registry credentials are tokens passed to the native tools. Native npm and twine handle tokenless publishing; see [Tokenless trusted publishing](docs/publishing.md#tokenless-trusted-publishing). It is not yet verified against real registries.
 - `release` requires the workspace to be at the repository root; `status` and `version` also work in a subdirectory ([releasing](docs/releasing.md#local-release-callisto-release)).
 - Windows is not supported ([stability](docs/stability.md)).
-
-## Install
-
-**proto** ([moonrepo/proto](https://moonrepo.dev/proto)), from a release binary:
-
-```toml
-# .prototools
-[plugins.tools]
-callisto = "https://raw.githubusercontent.com/orin-dx/callisto/main/proto/callisto.toml"
-```
-
-```bash
-proto install callisto
-```
-
-**cargo**, built from source (package `callisto-cli`, binary `callisto`):
-
-```bash
-cargo install callisto-cli
-```
-
-Upgrading from 0.21.x: follow the [0.22 checklist](docs/upgrading-0.22.md).
-
-**Release binaries**, from [GitHub Releases](https://github.com/orin-dx/callisto/releases) (tag `callisto@<version>`):
-
-```bash
-curl -sL "https://github.com/orin-dx/callisto/releases/download/callisto@<version>/callisto-<target>.tar.gz" | tar -xz
-```
-
-Available targets: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`.
-
-## Quick start
-
-Start in a Git repository whose `origin` is a hosted HTTPS or SSH URL (a local path or `file://` remote is refused for real releases, which accept an https:// or ssh://git@ URL, or git@host:owner/repo, without credentials; `init` and `release --dry-run` treat it like no origin) and with registry credentials. This example publishes from your machine; to publish from CI instead, keep the workflow `init` writes and see [releasing](docs/releasing.md).
-
-```bash
-# 1. Detect packages, write callisto.toml and .changeset/, preview the first release.
-#    --no-workflow skips the GitHub Actions release workflow it writes for a GitHub origin.
-callisto init --yes --no-workflow
-
-# 2. Record a pending change against a package
-callisto add --package cargo/my-crate:minor --summary "Add authentication middleware"
-
-# 3. See pending changesets and the version bumps they imply
-callisto status
-
-# 4. Commit the configuration and pending change
-git add callisto.toml .changeset/
-git commit -m "chore: configure releases and record pending changes"
-
-# 5. Consume changesets, bump manifests, update changelogs and lockfiles
-callisto version
-
-# 6. Commit the staged release changes; release requires a clean checkout
-git commit -m "chore(release): version packages"
-
-# 7. Preview, then publish
-callisto release --dry-run
-callisto release
-```
-
-Drop `--no-workflow` to publish from GitHub Actions instead: a push to the default branch opens a release PR, and merging it publishes. A first release of a Cargo crate needs a `description` and a `license`; Callisto stops with a fix before publishing anything if they are missing.
-
-Run `callisto --help` for prerelease mode, snapshots, CI checks, JSON output, and shell completions.
 
 ## Documentation
 

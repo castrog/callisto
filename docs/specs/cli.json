@@ -299,7 +299,7 @@
     },
     {
       "id": "CLI-WF-01",
-      "criterion": "A workflow is written to .github/workflows/callisto-release.yml when --workflow is given, the interactive workflow question is answered yes, or, with --yes and no --no-workflow, the origin is a GitHub repository. A workflow nobody asked for that cannot be built (the release tag cannot be resolved, or the file exists) is skipped with a warning and init succeeds. After writing, init prints that merging to the default branch publishes, advises requiring pull requests and reviews on it, and lists the next steps: the repository secrets for the detected registries, `callisto add`, `callisto release --dry-run` and the first-publish guide."
+      "criterion": "A workflow is written to .github/workflows/callisto-release.yml when --workflow is given, the interactive workflow question is answered yes, or, with --yes and no --no-workflow, the origin is a GitHub repository. A workflow nobody asked for that cannot be built (the release tag cannot be resolved, or the file exists) is skipped with a warning and init succeeds. After writing a workflow, init prints that merging to the default branch publishes and advises requiring pull requests and reviews on it. After every write, init lists the next steps: `callisto add`, `callisto version --dry-run` and the first-publish guide, preceded, when it wrote a workflow, by the repository secrets for the detected registries and the repository setting that lets GitHub Actions create pull requests."
     },
     {
       "id": "CLI-WF-02",
