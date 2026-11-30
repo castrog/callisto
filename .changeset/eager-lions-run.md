@@ -6,7 +6,9 @@ callisto-cli: minor
 
 Workflows from `callisto init` install a binary whose release attestation was verified, in the job that holds publish credentials.
 
-**Breaking:** `setup-callisto` no longer accepts the `verification` input and never falls back to installing from crates.io. It downloads the release archive, runs `gh attestation verify` on it and only then extracts it; a missing platform asset, a failed verification or a missing `gh` fails the step. Remove `verification:` from your workflow. On runners without `gh` or on other CI systems, follow `docs/install-in-ci.md`.
+**Breaking:** `setup-callisto` no longer accepts the `verification` input and never falls back to installing from crates.io. It downloads the release archive, runs `gh attestation verify` on it and only then extracts it; a missing platform asset, a failed verification or a missing `gh` fails the step.
+
+**Action:** Remove `verification:` from your workflow. On runners without `gh` or on other CI systems, follow `docs/install-in-ci.md`.
 
 - Why it matters: the job with `id-token: write` and registry credentials only runs a binary that the release workflow attested.
 - How to adopt: nothing to change beyond removing `verification:`; GitHub-hosted runners include `gh`.
