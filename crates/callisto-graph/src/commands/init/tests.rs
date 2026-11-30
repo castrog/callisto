@@ -2090,3 +2090,30 @@ fn a_workflow_without_npm_packages_sets_up_no_npm_manager() {
     let workflow = render_workflow_0_8_0(&facts, "main");
     assert!(!workflow.contains("pnpm"), "{workflow}");
 }
+
+// A pnpm workspace with no lockfile still packs with its pinned pnpm, installs nothing and refreshes no lockfile.
+#[test]
+fn a_pnpm_workspace_without_a_lockfile_sets_up_its_pin_only_where_it_packs() {
+    let repo = repo(
+        &[
+            ("package.json", r#"{"private":true,"packageManager":"pnpm@9.15.0"}"#),
+            ("pnpm-workspace.yaml", "packages: [\"packages/*\"]\n"),
+            ("packages/lib/package.json", r#"{"name":"@x/lib","version":"1.0.0"}"#),
+        ],
+        Some(ORIGIN),
+    );
+    let facts = detect_in(repo.path()).unwrap();
+    for (shape, packer) in [
+        (WorkflowShape::Simple, "package"),
+        (WorkflowShape::BuildMatrix, "pack-npm"),
+    ] {
+        let workflow = render_workflow(&facts, shape, &branch("main"), &fake_commit(), &v0_8_0());
+        let pack_job = job(&workflow, packer);
+        assert!(
+            pack_job.contains("        with: {package_json_file: \"package.json\"}\n"),
+            "{workflow}"
+        );
+        assert!(!pack_job.contains("pnpm install"), "{workflow}");
+        assert!(!job(&workflow, "version-pr").contains("pnpm"), "{workflow}");
+    }
+}

@@ -461,10 +461,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         let packs = !is_platform_package(package);
         for manifest in &package.manifests {
             if manifest.format == callisto_model::ManifestFormat::PackageJson {
-                npm_manifests.push((
-                    &manifest.path,
-                    packs && manifest.role == callisto_model::ManifestRole::Canonical,
-                ));
+                npm_manifests.push((&manifest.path, packs));
             }
         }
         npm_manifests.extend(
@@ -1028,18 +1025,33 @@ fn workflow_path_text(path: &Path) -> String {
     parts.join("/")
 }
 
-/// Puts `managers` on the PATH, at the version a workspace in `workspaces` pins; the runner already has `npm`.
+/// Each manager a job runs, with the workspaces it runs in.
+type NpmUsers<'a> = Vec<(NpmPackageManager, Vec<&'a NpmWorkspace>)>;
+
+fn npm_users<'a>(
+    workspaces: impl Iterator<Item = &'a NpmWorkspace>,
+    runs: impl Fn(&NpmWorkspace) -> Vec<NpmPackageManager>,
+) -> NpmUsers<'a> {
+    let mut users: NpmUsers<'a> = Vec::new();
+    for workspace in workspaces {
+        for manager in runs(workspace) {
+            match users.iter_mut().find(|(known, _)| *known == manager) {
+                Some((_, workspaces)) => workspaces.push(workspace),
+                None => users.push((manager, vec![workspace])),
+            }
+        }
+    }
+    users
+}
+
+/// Puts each manager on the PATH, at the version a workspace it runs in pins; the runner already has `npm`.
 ///
 /// One version per job: where workspaces pin different ones, the highest is set up and pnpm switches to each
 /// workspace's own `packageManager` version.
-fn npm_setup_steps(managers: &[NpmPackageManager], workspaces: &[&NpmWorkspace], condition: Option<&str>) -> String {
+fn npm_setup_steps(managers: &NpmUsers<'_>, condition: Option<&str>) -> String {
     let mut steps = String::new();
-    for &manager in managers {
-        let users: Vec<&NpmWorkspace> = workspaces
-            .iter()
-            .copied()
-            .filter(|workspace| workspace.manager == manager || workspace.refreshed_by.contains(&manager))
-            .collect();
+    for (manager, users) in managers {
+        let manager = *manager;
         let pinned = users
             .iter()
             .filter_map(|workspace| Some((*workspace, workspace.pinned(manager)?)))
@@ -1096,25 +1108,15 @@ fn npm_setup_steps(managers: &[NpmPackageManager], workspaces: &[&NpmWorkspace],
 
 /// The managers the lockfile refresh runs, for the release PR job.
 fn npm_refresh_setup_steps(workspaces: &[NpmWorkspace]) -> String {
-    let mut managers = Vec::new();
-    for manager in workspaces.iter().flat_map(|workspace| &workspace.refreshed_by) {
-        if !managers.contains(manager) {
-            managers.push(*manager);
-        }
-    }
-    npm_setup_steps(&managers, &workspaces.iter().collect::<Vec<_>>(), None)
+    let users = npm_users(workspaces.iter(), |workspace| workspace.refreshed_by.clone());
+    npm_setup_steps(&users, None)
 }
 
 /// The packing managers and the frozen installs, for the job that packs.
 fn npm_pack_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
     let packing: Vec<&NpmWorkspace> = workspaces.iter().filter(|workspace| workspace.packs).collect();
-    let mut managers = Vec::new();
-    for workspace in &packing {
-        if !managers.contains(&workspace.manager) {
-            managers.push(workspace.manager);
-        }
-    }
-    let mut steps = npm_setup_steps(&managers, &packing, condition);
+    let users = npm_users(packing.iter().copied(), |workspace| vec![workspace.manager]);
+    let mut steps = npm_setup_steps(&users, condition);
     for workspace in packing.iter().filter(|workspace| workspace.installs()) {
         let command = match workspace.manager {
             NpmPackageManager::Pnpm => "pnpm install --frozen-lockfile",
