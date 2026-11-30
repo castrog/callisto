@@ -46,6 +46,7 @@ Rules for AI agents working in this repo.
 5. No emojis in docs or code.
 6. No cargo features in shipped crates; behaviour is chosen at runtime (#143). The dev-only `callisto-model/test-util` feature is the exception.
 7. No `unwrap()` outside tests (`just lint` denies it). An `expect` names the invariant that makes it unreachable.
+8. Unit tests live in `<module>/tests.rs` behind `#[cfg(test)] mod tests;`, never inline. Binary and public-API tests go in `crates/*/tests/`.
 
 ## Enforcing an invariant
 
