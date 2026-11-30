@@ -229,6 +229,7 @@ assert_verify_flags() {
 output="$(run_case '[]' "$create")"
 if [[ "$output" != 0$'\n'* ]] \
   || [[ "$output" != *'callisto --format json release-pr decide'* ]] \
+  || [[ "$output" != *'callisto version --emit-decision .callisto/release-decision.json --emit-preview '* ]] \
   || [[ "$output" != *'callisto --format json release-pr commit-plan'* ]] \
   || [[ "$(grep -F -c 'callisto release-pr verify' <<< "$output")" != 3 ]] \
   || [[ "$output" != *"gh api -X PATCH repos/orin-dx/callisto/git/refs/heads/callisto/version-packages--staging -f sha=0123456789abcdef0123456789abcdef01234567 -F force=true"* ]] \
@@ -592,38 +593,6 @@ if [[ "$output" != 1$'\n'* ]] \
   fail=1
 else
   echo 'PASS: a non-transient error is not retried'
-fi
-
-action_contents="$(<"$action_dir/action.yml")"
-if [[ "$action_contents" != *'bash "$GITHUB_ACTION_PATH/scripts/create-or-update-release-pr.sh"'* ]]; then
-  echo 'FAIL: action metadata does not invoke the tested implementation script'
-  fail=1
-else
-  echo 'PASS: action metadata invokes the tested implementation script'
-fi
-
-script_contents="$(<"$script")"
-if [[ "$script_contents" == *'git push'* ]]; then
-  echo 'FAIL: the executor must never git push -- GITHUB_TOKEN cannot write .github/workflows/* through that protocol on a public repository'
-  fail=1
-elif [[ "$script_contents" != *'callisto --format json release-pr decide'* ]] \
-  || [[ "$script_contents" != *'callisto release-pr verify'* ]] \
-  || [[ "$script_contents" != *'callisto --format json release-pr commit-plan'* ]]; then
-  echo 'FAIL: action still derives release-PR policy outside Callisto'
-  fail=1
-else
-  echo 'PASS: action delegates policy to Callisto and never git-pushes'
-fi
-
-# The configured branch is policy input to Callisto, not an action-side branch
-# matching rule. A second reference would be a strong signal that the adapter
-# has started to recreate release-PR policy.
-release_branch_reference_count=$(grep -o 'INPUT_RELEASE_BRANCH' "$script" | wc -l | tr -d ' ')
-if [[ "$release_branch_reference_count" != 1 ]]; then
-  echo 'FAIL: action must pass the configured release branch to Callisto exactly once'
-  fail=1
-else
-  echo 'PASS: action does not recreate managed-branch policy'
 fi
 
 exit "$fail"

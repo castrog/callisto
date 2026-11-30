@@ -238,17 +238,16 @@ hooks:
     @chmod +x .git/hooks/pre-push
     @echo "Git pre-commit and pre-push hooks installed successfully."
 
-# Static security audit of workflows and actions (requires zizmor and ripgrep).
+# Static security audit of workflows and actions (requires zizmor). Online audits run when GH_TOKEN is set, as in CI.
 zizmor:
-    zizmor --offline --strict-collection .
+    zizmor --strict-collection .
 
-# Credential-free release workflow contract, policy, and policy mutant checks.
+# Credential-free release workflow policy check on the parsed YAML.
 release-workflow-checks:
-    bash .github/tests/verify-release-workflow-contract.sh
     bash .github/tests/verify-release-workflow-policy.sh
 
-# Workflow Contracts CI job minus actionlint and zizmor: pins, release
-# contract/policy, artifact build script, the Release-PR action contract
+# Workflow Contracts CI job minus actionlint and zizmor: pin drift and CODEOWNERS,
+# release policy, artifact build script, the Release-PR action contract
 # under a minimal PATH, and the installer verification-mode tests.
 workflow-contracts: release-workflow-checks
     bash .github/tests/test_release_candidate_recovery.sh

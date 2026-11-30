@@ -1,31 +1,19 @@
 #!/usr/bin/env bash
-# Every external action must use a full commit hash (Docker: a content digest), in templates too, and one action maps to one commit.
+# zizmor requires hash pins; this adds what it cannot see: a digest on docker:// actions, one commit per action across
+# .github and the generated-workflow templates, and CODEOWNERS coverage of the workflows and actions.
 set -euo pipefail
 
 status=0
-pairs=''
-while IFS= read -r line; do
-  reference=${line#*uses: }
-  reference=${reference%% #*}
-  reference=${reference//[[:space:]]/}
-  # Workspace-relative and GitHub's self-repository references are bound to
-  # local repository content; only external actions need an explicit pin.
-  [[ "$reference" == ./* || "$reference" == '$/'* ]] && continue
-  # A template placeholder is replaced with a commit when the workflow is rendered.
-  [[ "$reference" =~ @__[A-Z_]+__$ ]] && continue
-  if [[ "$reference" == docker://* ]]; then
-    valid='^docker://[^@[:space:]]+@sha256:[0-9a-f]{64}$'
-  else
-    valid='^[^@[:space:]]+@[0-9a-f]{40}$'
-  fi
-  if [[ ! "$reference" =~ $valid ]]; then
-    printf 'mutable or malformed external action reference: %s\n' "$line" >&2
-    status=1
-    continue
-  fi
-  pairs+="${reference%@*} ${reference##*@}"$'\n'
-done < <(rg --no-heading --no-filename --glob '*.yml' --glob '*.yaml' --glob '*.tmpl' '^\s*(- )?uses:\s*' .github crates/callisto-graph/src/templates)
-drift=$(printf '%s' "$pairs" | sort -u | awk '{ seen[$1] = seen[$1] " " $2; count[$1]++ } END { for (name in count) if (count[name] > 1) print name ":" seen[name] }')
+uses=(--no-heading --glob '*.yml' --glob '*.yaml' --glob '*.tmpl' .github crates/callisto-graph/src/templates)
+# zizmor's regular persona accepts a tag-pinned docker:// action.
+if rg --line-number '^\s*(?:- )?uses:\s*docker://' "${uses[@]}" | rg -v '@sha256:[0-9a-f]{64}(\s|$)' >&2; then
+  printf 'docker:// actions must be pinned by digest\n' >&2
+  status=1
+fi
+# Local (./, $/) and template-placeholder (@__NAME__) references carry no external pin.
+drift=$(rg --no-filename --only-matching --replace '$1 $2' '^\s*(?:- )?uses:\s*([^.$\s][^@\s]*)@(\S+)' "${uses[@]}" \
+  | rg -v ' __[A-Z_]+__$' | sort -u \
+  | awk '{ seen[$1] = seen[$1] " " $2; count[$1]++ } END { for (name in count) if (count[name] > 1) print name ":" seen[name] }')
 if [[ -n "$drift" ]]; then
   printf 'an action is pinned to more than one commit:\n%s\n' "$drift" >&2
   status=1

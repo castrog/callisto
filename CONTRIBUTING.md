@@ -48,8 +48,8 @@ just ci      # full local verification pipeline
 | `just check-api` | Public API compared with the published crates (`cargo semver-checks`); CI runs it on the release PR, where versions have moved |
 | `just bench` | Wall time and process counts for `status`, `version --dry-run` and `release --dry-run` over generated workspaces |
 | `just fuzz-check` | Compiles the fuzz targets so they cannot rot; CI runs it |
-| `just zizmor` | Static security audit of workflow/action YAML (requires `zizmor`) |
-| `just workflow-contracts` | Release-workflow contract/policy tests, action pin verification, installer tests — what the CI `workflow-contracts` job runs besides actionlint |
+| `just zizmor` | Static security audit of workflow/action YAML, including hash-pinned actions (requires `zizmor`); runs the online audits when `GH_TOKEN` is set, as CI does |
+| `just workflow-contracts` | Release-workflow policy and script tests, one commit per action, installer tests — what the CI `workflow-contracts` job runs besides actionlint |
 | `just release-workflow-behavior` | Release lifecycle exercised at the real CLI boundary with faked registry/Git/forge/attestation providers |
 | `just pre-commit` | `fmt-check` only — fast, runs on every local commit via the installed hook |
 | `just pre-push` | `fmt-check` + `lint-affected` — runs on every local push via the installed hook |
@@ -98,7 +98,7 @@ CI (`.github/workflows/callisto-ci.yml`) gates on:
 - **`security`** — `just audit`
 - **`validate`** — changeset and workspace-status validation
 - **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (same-repo PRs and pushes to main only; skipped when no release exists)
-- **`workflow-contracts`** — actionlint, zizmor, action pin verification (every external action pinned to a full commit, and one commit per action across `.github` and the generated-workflow templates), and the release-workflow contract/policy tests
+- **`workflow-contracts`** — actionlint, zizmor (online: every external action pinned to a commit hash matching its version comment), one commit per action across `.github` and the generated-workflow templates, and the release-workflow policy and script tests
 
 The release artifact preflight (`.github/workflows/callisto-release-preflight.yml`) is separate from PR CI. It runs on pushes to main and by `workflow_dispatch`, and builds the release binary for each configured target (macOS arm64 and x64, Linux x64 gnu, arm64 gnu and x64 musl).
 
