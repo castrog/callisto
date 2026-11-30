@@ -227,7 +227,17 @@ case "$decision_kind" in
     # Born a draft, so a failed tip check below leaves it unmergeable rather than ready on a stale base.
     create_args=(--draft --head "$release_branch" --base "$INPUT_BRANCH" --title "$INPUT_TITLE" --body "$body" --label "$INPUT_PR_LABEL")
     for name in "${applied_labels[@]}"; do create_args+=(--label "$name"); done
-    pr_url=$(gh pr create "${create_args[@]}")
+    create_err=$(mktemp)
+    if ! pr_url=$(gh pr create "${create_args[@]}" 2> "$create_err"); then
+      cat "$create_err" >&2
+      if grep -qF 'GitHub Actions is not permitted to create or approve pull requests' "$create_err"; then
+        echo '::error::Turn on "Allow GitHub Actions to create and approve pull requests" (Settings -> Actions -> General), then re-run this job.' >&2
+      fi
+      rm -f "$create_err"
+      exit 1
+    fi
+    cat "$create_err" >&2
+    rm -f "$create_err"
     echo "$pr_url"
     pr_number=${pr_url##*/}
     ;;
