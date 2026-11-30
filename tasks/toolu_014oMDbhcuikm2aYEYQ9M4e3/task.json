@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_014oMDbhcuikm2aYEYQ9M4e3",
+  "agent_id": "adb9841da01540325",
+  "subagent_type": "general-purpose",
+  "task_description": "Research GitHub Actions for high-volume CI",
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 96772,
+    "cache_read_tokens": 1934980,
+    "output_tokens": 22768,
+    "api_call_count": 23
+  },
+  "started_at": "2026-11-30T13:12:34.889756-08:00",
+  "completed_at": "2026-11-30T13:17:42.266768-08:00"
+}

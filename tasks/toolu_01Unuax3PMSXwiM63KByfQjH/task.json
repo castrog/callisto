@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Unuax3PMSXwiM63KByfQjH",
+  "agent_id": "a6055baf15f43669c",
+  "subagent_type": "general-purpose",
+  "task_description": "Research cargo/nextest/clippy CI features",
+  "token_usage": {
+    "input_tokens": 44,
+    "cache_creation_tokens": 82530,
+    "cache_read_tokens": 1525719,
+    "output_tokens": 20056,
+    "api_call_count": 21
+  },
+  "started_at": "2026-11-30T13:12:34.889962-08:00",
+  "completed_at": "2026-11-30T13:16:43.52615-08:00"
+}

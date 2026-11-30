@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01KPydFcYeQmXSEJjJR6e73b",
+  "agent_id": "aec7c1d239c224d91",
+  "subagent_type": "general-purpose",
+  "task_description": "Research moon vs just for this repo",
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 60399,
+    "cache_read_tokens": 764649,
+    "output_tokens": 9282,
+    "api_call_count": 12
+  },
+  "started_at": "2026-11-30T13:12:34.890128-08:00",
+  "completed_at": "2026-11-30T13:14:28.423251-08:00"
+}

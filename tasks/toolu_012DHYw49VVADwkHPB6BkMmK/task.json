@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012DHYw49VVADwkHPB6BkMmK",
+  "agent_id": "a3ef15e2e8e64f8b5",
+  "subagent_type": "general-purpose",
+  "task_description": "Audit CI for over-engineering",
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 99586,
+    "cache_read_tokens": 911793,
+    "output_tokens": 14657,
+    "api_call_count": 13
+  },
+  "started_at": "2026-11-30T13:05:34.140834-08:00",
+  "completed_at": "2026-11-30T13:08:06.570741-08:00"
+}
