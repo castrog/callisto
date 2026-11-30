@@ -362,10 +362,7 @@ pub(crate) fn package_cargo_workspace(
         return Err(GraphError::ReleaseCommand {
             program: argv.program.clone(),
             args: argv.args.clone(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: output.exit_code,
-                stderr: output.stderr,
-            },
+            failure: CommandFailure::NonZeroExit { output },
         });
     }
     Ok(())

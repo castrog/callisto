@@ -81,10 +81,7 @@ impl ReleaseProvider for ArtifactUploadProvider {
             return Err(GraphError::ReleaseCommand {
                 program: programs::GH.to_owned(),
                 args: args.iter().map(ToString::to_string).collect(),
-                failure: CommandFailure::NonZeroExit {
-                    exit_code: uploaded.exit_code,
-                    stderr: uploaded.stderr,
-                },
+                failure: CommandFailure::NonZeroExit { output: uploaded },
             });
         }
         confirmed_evidence(

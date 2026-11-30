@@ -109,10 +109,7 @@ fn push_tag(
     Err(GraphError::ReleaseCommand {
         program: programs::GIT.to_string(),
         args: push_args.iter().map(ToString::to_string).collect(),
-        failure: CommandFailure::NonZeroExit {
-            exit_code: pushed.exit_code,
-            stderr: pushed.stderr,
-        },
+        failure: CommandFailure::NonZeroExit { output: pushed },
     })
 }
 
@@ -250,10 +247,7 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
         return Err(GraphError::ReleaseCommand {
             program: programs::GIT.to_string(),
             args: rev_parse_args.iter().map(ToString::to_string).collect(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: observed.exit_code,
-                stderr: observed.stderr,
-            },
+            failure: CommandFailure::NonZeroExit { output: observed },
         });
     }
     let target = CommitSha::parse(observed.stdout.trim()).map_err(|error| GraphError::ReleaseCommand {
@@ -273,10 +267,7 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
         return Err(GraphError::ReleaseCommand {
             program: programs::GIT.to_string(),
             args: for_each_ref_args.iter().map(ToString::to_string).collect(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: details.exit_code,
-                stderr: details.stderr,
-            },
+            failure: CommandFailure::NonZeroExit { output: details },
         });
     }
     // Only the object type is read: annotation text, however many paragraphs or a signature, is never part of tag
@@ -635,8 +626,10 @@ mod tests {
                 observe_with_rev_parse(&script),
                 Err(GraphError::ReleaseCommand {
                     failure: CommandFailure::NonZeroExit {
-                        exit_code: Some(128),
-                        ..
+                        output: callisto_model::CommandOutput {
+                            exit_code: Some(128),
+                            ..
+                        },
                     },
                     ..
                 })
@@ -697,8 +690,10 @@ mod tests {
                 observed,
                 Err(GraphError::ReleaseCommand {
                     failure: CommandFailure::NonZeroExit {
-                        exit_code: Some(128),
-                        ..
+                        output: callisto_model::CommandOutput {
+                            exit_code: Some(128),
+                            ..
+                        },
                     },
                     ..
                 })
