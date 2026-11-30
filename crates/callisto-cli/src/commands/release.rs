@@ -59,6 +59,22 @@ fn tags_unbound_note(refusal: &callisto_graph::error::OriginRefusal) -> String {
     format!("note: {refusal}, so tag operations are unbound; a real `callisto release` needs a hosted remote")
 }
 
+/// Stderr note for first releases whose registry could not be asked whether another project holds their version.
+fn names_unchecked_note(unchecked: &[callisto_graph::commands::UncheckedName]) -> Option<String> {
+    if unchecked.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = unchecked
+        .iter()
+        .map(|name| format!("`{}` {}", name.package, name.version))
+        .collect();
+    Some(format!(
+        "note: could not check whether another project already published {}: the registry could not be read; a real \
+         `callisto release` checks again before publishing",
+        names.join(", ")
+    ))
+}
+
 /// The version work `callisto version` has pending for a selection, or the error that stopped the check. Advisory: it
 /// never fails the command it decorates.
 pub(crate) struct PendingWork {
@@ -296,6 +312,9 @@ fn write_release_preview_notes(plan: Option<&LocalReleasePlan>, pending: &Pendin
     if let Some(plan) = plan {
         if let Some(refusal) = &plan.tags_unbound {
             advise(err, format_args!("{}\n", tags_unbound_note(refusal)));
+        }
+        if let Some(note) = names_unchecked_note(&plan.names_unchecked) {
+            advise(err, format_args!("{note}\n"));
         }
         for diagnostic in &plan.diagnostics {
             advise(err, format_args!("warning: {}\n", diagnostic.message));
