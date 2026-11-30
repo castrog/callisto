@@ -550,21 +550,35 @@ pub(crate) struct TakenName {
     pub(crate) origin: String,
 }
 
+/// A first release whose registry could not be asked whether another project already holds its version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UncheckedName {
+    pub package: callisto_model::ReleasePackageId,
+    pub version: String,
+}
+
+/// What the name check found among the registry publishes it was given.
+#[derive(Default)]
+pub(crate) struct NameCheck {
+    pub(crate) taken: Vec<TakenName>,
+    pub(crate) unchecked: Vec<UncheckedName>,
+}
+
 /// Of the registry publishes of `among`, those whose version the registry already holds under a repository other than
-/// this one. An unreadable or unrecorded repository proves nothing, so it is not reported; neither is a publish that
-/// cannot be observed.
+/// this one, and those whose registry could not be observed. An unreadable or unrecorded repository proves nothing, so
+/// it is not reported.
 pub(crate) fn names_taken_by_other_projects(
     root: &Path,
     runner: &dyn CommandRunner,
     prepared: &super::derive::PreparedDerivation,
     among: &std::collections::BTreeSet<callisto_model::ReleasePackageId>,
-) -> Result<Vec<TakenName>, GraphError> {
+) -> Result<NameCheck, GraphError> {
     // Advisory: a registry that does not answer promptly leaves the check unable to tell, so it does not wait out the
     // full retry schedule that the checks a release depends on use.
     let context =
         ProviderContext::new(root, runner, prepared.git_remote.as_ref()).with_patience(ADVISORY_OBSERVATION_PATIENCE);
     let Some(origin) = context.origin_destinations() else {
-        return Ok(Vec::new());
+        return Ok(NameCheck::default());
     };
     let publishes: Vec<_> = prepared
         .operations
@@ -573,40 +587,60 @@ pub(crate) fn names_taken_by_other_projects(
             among.contains(&id.package) && matches!(operation, PreparedOperation::RegistryPublish(_))
         })
         .collect();
-    let found = in_parallel(&publishes, |(id, operation)| -> Result<Option<TakenName>, GraphError> {
-        let PreparedOperation::RegistryPublish(publish) = operation else {
-            return Ok(None);
-        };
-        // A registry that cannot be reached, or a tool that is missing, leaves this check unable to tell: the
-        // publish itself reports that when it matters.
-        let observed = provider_for(operation).observe(
-            &context,
-            &ProviderRequest {
-                id,
-                operation,
-                artifacts: None,
-            },
-        );
-        if !matches!(observed, Ok(ProviderObservationV1::Exact { .. })) {
-            return Ok(None);
-        }
-        let recorded = super::provider::registry::recorded_repository(&context, id.package.ecosystem(), publish);
-        Ok(
-            super::provider::repository::differing_repositories(recorded.as_deref(), origin).map(
-                |(registry_repository, origin)| TakenName {
-                    package: id.package.clone(),
-                    version: publish.version.render().to_string(),
-                    registry_repository,
-                    origin,
+    let found = in_parallel(
+        &publishes,
+        |(id, operation)| -> Result<Option<NameFinding>, GraphError> {
+            let PreparedOperation::RegistryPublish(publish) = operation else {
+                return Ok(None);
+            };
+            let observed = provider_for(operation).observe(
+                &context,
+                &ProviderRequest {
+                    id,
+                    operation,
+                    artifacts: None,
                 },
-            ),
-        )
-    });
-    let mut taken = Vec::new();
+            );
+            match observed {
+                Ok(ProviderObservationV1::Exact { .. }) => {}
+                Ok(ProviderObservationV1::Absent | ProviderObservationV1::Conflict { .. }) => return Ok(None),
+                // A registry that cannot be reached, or a tool that is missing, leaves this check unable to tell.
+                Ok(ProviderObservationV1::Indeterminate { .. }) | Err(_) => {
+                    return Ok(Some(NameFinding::Unchecked(UncheckedName {
+                        package: id.package.clone(),
+                        version: publish.version.render().to_string(),
+                    })))
+                }
+            }
+            let recorded = super::provider::registry::recorded_repository(&context, id.package.ecosystem(), publish);
+            Ok(
+                super::provider::repository::differing_repositories(recorded.as_deref(), origin).map(
+                    |(registry_repository, origin)| {
+                        NameFinding::Taken(TakenName {
+                            package: id.package.clone(),
+                            version: publish.version.render().to_string(),
+                            registry_repository,
+                            origin,
+                        })
+                    },
+                ),
+            )
+        },
+    );
+    let mut check = NameCheck::default();
     for found in found {
-        taken.extend(found?);
+        match found? {
+            Some(NameFinding::Taken(taken)) => check.taken.push(taken),
+            Some(NameFinding::Unchecked(unchecked)) => check.unchecked.push(unchecked),
+            None => {}
+        }
     }
-    Ok(taken)
+    Ok(check)
+}
+
+enum NameFinding {
+    Taken(TakenName),
+    Unchecked(UncheckedName),
 }
 
 pub(crate) fn canonical_root(root: &Path) -> Result<std::path::PathBuf, GraphError> {

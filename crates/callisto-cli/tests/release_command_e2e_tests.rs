@@ -1195,6 +1195,42 @@ fn a_first_release_of_a_name_another_project_published_is_refused_before_any_eff
     assert!(same.status.success(), "{}", stderr(&same));
 }
 
+/// A preview that cannot reach the registry still shows the plan, but says the name check did not run, in both formats.
+#[test]
+fn a_dry_run_that_cannot_reach_the_registry_says_the_name_was_not_checked() {
+    let (dir, release_commit) = on_branch();
+    let root = dir.path();
+    let rig = Rig::new(&release_commit);
+    set_registry_unreachable(root, true);
+    let note = "could not check whether another project already published `cargo/core-crate` 0.2.0";
+
+    for args in [
+        &["release", "--dry-run"][..],
+        &["--format", "json", "release", "--dry-run"][..],
+    ] {
+        let preview = rig.run(root, args);
+        assert!(preview.status.success(), "{args:?}: {}", stderr(&preview));
+        assert_eq!(
+            stderr(&preview).matches(note).count(),
+            1,
+            "{args:?}: {}",
+            stderr(&preview)
+        );
+        assert_no_effects(&rig, root);
+    }
+    let json = rig.run(root, &["--format", "json", "release", "--dry-run"]);
+    serde_json::from_slice::<serde_json::Value>(&json.stdout).expect("stdout stays one JSON document");
+
+    set_registry_unreachable(root, false);
+    let reachable = rig.run(root, &["release", "--dry-run"]);
+    assert!(reachable.status.success(), "{}", stderr(&reachable));
+    assert!(
+        !stderr(&reachable).contains("could not check whether"),
+        "{}",
+        stderr(&reachable)
+    );
+}
+
 /// The preview of an interrupted release shows the remaining work, and a selected package whose
 /// release is complete is still not a release.
 #[test]
