@@ -1,0 +1,23 @@
+<task-notification>
+<task-id>bvcdk4xkw</task-id>
+<tool-use-id>toolu_01XQLYrW3Nwd3SUXZkb7EJpS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/8da34244-3cc9-4961-acd7-103d9253a76a/tasks/bvcdk4xkw.output</output-file>
+<status>completed</status>
+<summary>Background command "Run targeted Codex review of the diff" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<cross-session-message from="uds:/tmp/cc-socks/11696.sock" from-name="close-gap-for-alpha" from-mode="prompting">
+Lead: under the merge rule the open medium gets fixed, not left. Don't restore the text greps. Add a behavioral check that exercises callisto-action's execute/release mode wiring for real: run the action's release-mode script path (run-release.sh or the composite's run step) against the existing fakes/fixtures used by the release contract tests, asserting the observable outcome (the commands it invokes and their arguments, exit codes), the same way the version-pr mode is already exercised. Show it fails when the wiring is broken (scratch copy), then the gate by exit code, one push to wp-zizmor-replaces-greps, and report the sha. Then mark PR #659 ready with gh pr ready 659.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>b1d60q24y</task-id>
+<tool-use-id>toolu_014f1tEkWo9ywzXs7v6RdAh2</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/8da34244-3cc9-4961-acd7-103d9253a76a/tasks/b1d60q24y.output</output-file>
+<status>completed</status>
+<summary>Background command "Run full gate unsandboxed" completed (exit code 0)</summary>
+</task-notification>
