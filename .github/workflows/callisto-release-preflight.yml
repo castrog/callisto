@@ -6,9 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+# Only the newest main commit is built; a release always builds from it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
