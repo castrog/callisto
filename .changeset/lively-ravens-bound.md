@@ -2,6 +2,4 @@
 callisto-cli: patch
 ---
 
-**A failed `callisto init` can be retried**
-
-When `init` cannot write `.changeset/README.md`, it now stops before writing `callisto.toml`, so running `callisto init` again once the directory is writable completes the setup instead of refusing an already initialized workspace.
+**A failed `callisto init` can be run again.** If `init` cannot write `.changeset/README.md`, it stops before writing `callisto.toml`, so rerunning it once the directory is writable finishes the setup.
