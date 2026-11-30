@@ -1,0 +1,99 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8Q3G52TF3WMCAD9JMS8Y12W",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-30T20:49:29.091236Z",
+  "branch": "wp-ci-macos-in-queue",
+  "checkpoints_count": 5,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "b3eb8d359803",
+  "checkpoint_transcript_start": 25424,
+  "transcript_lines_at_start": 25424,
+  "compact_transcript_start": 2311,
+  "token_usage": {
+    "input_tokens": 72,
+    "cache_creation_tokens": 484859,
+    "cache_read_tokens": 15092705,
+    "output_tokens": 18075,
+    "api_call_count": 34
+  },
+  "session_token_usage": {
+    "input_tokens": 4248,
+    "cache_creation_tokens": 10812681,
+    "cache_read_tokens": 889460160,
+    "output_tokens": 1137696,
+    "api_call_count": 1885,
+    "subagent_tokens": {
+      "input_tokens": 1824,
+      "cache_creation_tokens": 2973664,
+      "cache_read_tokens": 91403574,
+      "output_tokens": 607494,
+      "api_call_count": 912
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 51,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 14,
+      "entropy": 23,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 427
+  },
+  "summary": {
+    "intent": "Get all pending Callisto changesets rewritten into the AGENTS.md user-focused format, resolve merge conflicts on open PRs, diagnose repeatedly cancelled macOS CI jobs, and reduce CI slowness caused by pre-flight running on PRs instead of main only.",
+    "outcome": "Opened PR #656 rewriting main's 16 changesets (gate green), fixed two changesets on #654/#652, merged main into #654 resolving conflicts in capability.rs and release.json and pushed it. Diagnosed macOS cancellations as GitHub runner capacity shortage and re-ran the job; applied two CI workflow changes to stop preflight on PRs, with gate/push/PR creation in progress at transcript end.",
+    "learnings": {
+      "repo": [
+        "Changesets follow the AGENTS.md format: bold lead-in naming the user-visible change, one value line, then ordered bullets (why, how to adopt, limits) with bold labels, and **Breaking:**/**Action:** as separate paragraphs.",
+        "Release PR body renders Breaking and Action required paragraphs under 'Read before merging', so changeset text affects release notes (merge #656 before release #628 for 0.23.0).",
+        "Changeset-only edits to open PRs only need pre-push and doc-check; full gate (pre-push, lint, doc-check, test) is used for code changes and pushes automatically when green.",
+        "Workflow changes are validated with zizmor, workflow-contracts, release-workflow-behavior and a release policy script.",
+        "Linking a branch to an Entire trail right after push can race; retry using the idempotency key returned.",
+        "PRs are tracked against Entire trails (e.g. #250 for changeset work, #490 'PR CI is fast and reliable').",
+        "The CI preflight includes macOS jobs and the Release workflow depends on it; it was running per commit on PRs."
+      ],
+      "code": [
+        {
+          "path": "capability.rs",
+          "finding": "Merged name-check function must keep both #651's 'could not check this name' reporting and #654's comparison against every origin push URL."
+        },
+        {
+          "path": "release.json",
+          "finding": "Release spec merges #651's new dry-run sentence with #654's 'every origin push URL' wording."
+        }
+      ],
+      "workflow": [
+        "Verify merged conflict resolutions by reading the resulting function, not only that it builds.",
+        "Diagnose CI cancellations by checking runner assignment and step count: jobs with no runner and 0 steps indicate capacity issues, not test hangs; GitHub annotations confirm this.",
+        "Re-run only the failed job rather than the whole workflow to save CI capacity.",
+        "With many stacked open PRs, each merge into main will likely force merge-from-main conflicts in the others."
+      ]
+    },
+    "friction": [
+      "macOS test job on #652 cancelled repeatedly because GitHub macOS arm64 runners were unavailable; also hit a main run.",
+      "Trail link raced the branch push and failed on first attempt.",
+      "Merge conflicts on #654 after #651 landed touching the same files.",
+      "Pipeline slowed by preflight and macOS jobs running on every PR push across ~8 PRs."
+    ],
+    "open_items": [
+      "Remaining open PRs (#652, #653, #655, #656) will likely need merge-from-main as earlier PRs land.",
+      "Confirm the CI PR (preflight on main only / macOS reduction on trail #490) gate passes, pushes and opens; outcome not shown.",
+      "Merge #656 before release #628.",
+      "Macos re-run (attempt 3) on #652 result still pending; user hadn't confirmed option 1 (macOS only on main/merge queue) before the preflight change."
+    ]
+  }
+}
