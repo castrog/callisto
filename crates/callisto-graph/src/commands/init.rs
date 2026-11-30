@@ -479,13 +479,10 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         let dir = crate::workspace_owner::npm_workspace_dir(&root, manifest.parent().unwrap_or(Path::new("")))?;
         *npm_dirs.entry(dir).or_default() |= packs;
     }
-    let mut npm_workspaces = Vec::new();
-    for (dir, packs) in npm_dirs {
-        let workspace = NpmWorkspace::detect(&root, dir, packs)?;
-        if workspace.packs || !workspace.refreshed_by.is_empty() {
-            npm_workspaces.push(workspace);
-        }
-    }
+    let npm_workspaces = npm_dirs
+        .into_iter()
+        .map(|(dir, packs)| NpmWorkspace::detect(&root, dir, packs))
+        .collect::<Result<_, _>>()?;
 
     let matrix = crate::commands::matrix::matrix(&workspace, &crate::commands::matrix::MatrixOptions::default())?;
     let has_kind = |kind| matrix.platform_targets.values().any(|group| group.kind == kind);
