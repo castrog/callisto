@@ -22,8 +22,7 @@ fn stage_pre_json(runner: &dyn CommandRunner, root: &Path, rel_path: &Path) -> R
     if !output.success() {
         return Err(callisto_model::CommandError::Failed {
             program: "git".to_string(),
-            exit_code: output.exit_code,
-            stderr: output.redacted_stderr(),
+            output,
         }
         .into());
     }

@@ -2,11 +2,9 @@
 callisto-cli: minor
 ---
 
-**A non-hosted `origin` is treated like no `origin` by `init` and `release --dry-run`**
+**A local-path or `file://` `origin` previews like no `origin`.** `init` and `release --dry-run` work in such a repository, and a real release explains which `origin` it needs.
 
-An `origin` that is a local path or a `file://` URL previews like no `origin`, and a real release says which forms it accepts.
-
-- `release --dry-run` shows the plan with one note that says why tags are unbound.
-- `init` accepts it the same way, since it never pushes, and says once that it is not hosted.
-- A real `callisto release` refuses it with an error that names the accepted forms: an `https://` or `ssh://git@` URL, or `git@host:owner/repo`.
-- The error never shows the `origin` value; run `git remote get-url --push origin` to see it.
+- `release --dry-run` shows the plan with one note saying why tags are not bound.
+- `init` sets up the workspace and notes once that `origin` is not hosted.
+- `callisto release` refuses it and names the accepted forms: an `https://` or `ssh://git@` URL, or `git@host:owner/repo`.
+- The error never prints the URL; run `git remote get-url --push origin` to see it.

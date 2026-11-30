@@ -541,11 +541,10 @@ pub fn check_partial_run<R: CommandRunner, D: DependencyResolver>(ws: &Workspace
             match output.exit_code {
                 Some(1) => return Ok(()),
                 Some(0) => return Err(error.into()),
-                exit_code => {
+                _ => {
                     return Err(GraphError::Command(callisto_model::CommandError::Failed {
                         program: "git".to_string(),
-                        exit_code,
-                        stderr: output.stderr,
+                        output,
                     }))
                 }
             }
@@ -716,10 +715,9 @@ fn head_object_exists<R: CommandRunner, D: DependencyResolver>(
     match output.exit_code {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
-        exit_code => Err(GraphError::Command(callisto_model::CommandError::Failed {
+        _ => Err(GraphError::Command(callisto_model::CommandError::Failed {
             program: "git".to_string(),
-            exit_code,
-            stderr: output.stderr,
+            output,
         })),
     }
 }
@@ -756,8 +754,7 @@ fn git_stdout(output: callisto_model::CommandOutput) -> Result<GitStdout, GraphE
     GitStdout::of(output).map_err(|output| {
         GraphError::Command(callisto_model::CommandError::Failed {
             program: "git".to_string(),
-            exit_code: output.exit_code,
-            stderr: output.stderr,
+            output,
         })
     })
 }

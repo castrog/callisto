@@ -1708,4 +1708,50 @@ esac
             "the published bytes are the sealed bytes: {log} vs {digest}"
         );
     }
+
+    /// pnpm prints its error on stdout and nothing on stderr; the failure must still say what the tool said.
+    #[test]
+    fn a_failed_pack_shows_the_message_the_tool_printed_on_stdout() {
+        let (dir, revision) = release_fixture();
+        let external = tempfile::tempdir().unwrap();
+        let intent = external.path().join("intent.json");
+        let planned = callisto(
+            dir.path(),
+            &[
+                "release",
+                "plan",
+                "--from-release-commit",
+                &revision,
+                "--decision",
+                DECISION_PATH,
+                "--out",
+                intent.to_str().unwrap(),
+            ],
+        );
+        assert!(planned.status.success(), "plan failed: {}", stderr_of(&planned));
+
+        let rig = Rig::new(external.path(), &revision);
+        let shim = rig.bin.join("npm");
+        fs::write(
+            &shim,
+            "#!/bin/sh\nprintf 'ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL  Cannot resolve workspace protocol\\n'\nexit 1\n",
+        )
+        .unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        let artifacts = external.path().join("artifacts");
+        fs::create_dir(&artifacts).unwrap();
+        let packed = rig_command(dir.path(), dir.path(), &rig, TAG)
+            .args(["release", "pack-npm", "--intent", intent.to_str().unwrap()])
+            .args(["--artifact-dir", artifacts.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let stderr = stderr_of(&packed);
+        assert!(!packed.status.success(), "{stderr}");
+        assert!(stderr.contains("E164"), "{stderr}");
+        assert!(stderr.contains("exited with status 1"), "{stderr}");
+        assert!(
+            stderr.contains("ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL"),
+            "the tool's own message must reach the user: {stderr}"
+        );
+    }
 }

@@ -199,6 +199,18 @@ pub enum NpmPackageManager {
     Npm,
 }
 
+impl NpmPackageManager {
+    /// The executable, which is also the name `packageManager` uses.
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::Pnpm => "pnpm",
+            Self::Yarn => "yarn",
+            Self::Bun => "bun",
+            Self::Npm => "npm",
+        }
+    }
+}
+
 /// Detects the npm-compatible package manager of the workspace in `workspace_dir` from the files that mark it.
 /// Detection priority: pnpm > yarn > bun > npm (default). A `pnpm-workspace.yaml` is pnpm even where the lockfile is not
 /// committed, and a file that cannot be inspected is an error, not a reason to fall back to `npm`.
@@ -491,21 +503,6 @@ fn combined_lower(output: &CommandOutput) -> String {
     format!("{}\n{}", output.stdout, output.stderr).to_lowercase()
 }
 
-/// What a failed publish said: the last lines of redacted stdout, then redacted stderr. pnpm and twine print their
-/// errors to stdout, so stderr alone can leave the failure message empty.
-fn failure_detail(output: &CommandOutput) -> String {
-    const STDOUT_TAIL_LINES: usize = 8;
-    let stdout = callisto_model::redact_command_stderr(&output.stdout);
-    let tail: Vec<&str> = stdout.lines().rev().take(STDOUT_TAIL_LINES).collect();
-    let tail = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
-    let stderr = output.redacted_stderr();
-    [tail.trim(), stderr.trim()]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// Parses a numeric retry-after value (seconds) as reported by a registry
 /// tool's output.
 fn parse_retry_after(raw: &str) -> Option<Duration> {
@@ -541,7 +538,7 @@ fn detect_rate_limit(text_lower: &str) -> Option<RegistryError> {
     }
 }
 
-fn detect_auth_failure(text_lower: &str, raw_stderr: &CommandOutput) -> Option<RegistryError> {
+fn detect_auth_failure(text_lower: &str, output: &CommandOutput) -> Option<RegistryError> {
     // Match 401/403 with context, like the 429 guard; byte counts and timings contain those digits.
     if (text_lower.contains("401") && text_lower.contains("auth"))
         || (text_lower.contains("403") && (text_lower.contains("auth") || text_lower.contains("forbidden")))
@@ -550,7 +547,7 @@ fn detect_auth_failure(text_lower: &str, raw_stderr: &CommandOutput) -> Option<R
         || text_lower.contains("invalid token")
         || text_lower.contains("forbidden")
     {
-        Some(RegistryError::AuthFailed(raw_stderr.redacted_stderr()))
+        Some(RegistryError::AuthFailed(output.failure_summary()))
     } else {
         None
     }
@@ -576,9 +573,8 @@ pub(crate) fn classify_cargo_output(output: &CommandOutput) -> Result<PublishOut
         return Err(err);
     }
     Err(RegistryError::Other(format!(
-        "cargo publish failed (exit {:?}): {}",
-        output.exit_code,
-        failure_detail(output)
+        "cargo publish failed: {}",
+        output.failure_summary()
     )))
 }
 
@@ -605,9 +601,8 @@ pub(crate) fn classify_npm_publish_output(output: &CommandOutput) -> Result<Publ
         return Err(err);
     }
     Err(RegistryError::Other(format!(
-        "npm publish failed (exit {:?}): {}",
-        output.exit_code,
-        failure_detail(output)
+        "npm publish failed: {}",
+        output.failure_summary()
     )))
 }
 
@@ -643,9 +638,8 @@ pub(crate) fn classify_twine_output(output: &CommandOutput) -> Result<PublishOut
         return Err(err);
     }
     Err(RegistryError::Other(format!(
-        "twine upload failed (exit {:?}): {}",
-        output.exit_code,
-        failure_detail(output)
+        "twine upload failed: {}",
+        output.failure_summary()
     )))
 }
 
@@ -680,15 +674,6 @@ mod tests {
             assert!(message.contains("ERR_PNPM_BAD_THING"), "{message}");
             assert!(message.contains("second line"), "{message}");
         }
-    }
-
-    #[test]
-    fn a_failed_publish_reports_stdout_then_stderr_and_only_the_last_stdout_lines() {
-        let stdout = (1..=20).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-        let message = failure_message(classify_npm_publish_output(&output(1, &stdout, "boom on stderr")));
-        assert!(message.contains("line 20") && message.contains("line 13"), "{message}");
-        assert!(!message.contains("line 12"), "{message}");
-        assert!(message.find("line 20") < message.find("boom on stderr"), "{message}");
     }
 
     fn v(raw: &str) -> Version {

@@ -767,10 +767,7 @@ pub(super) fn command_non_zero_exit(
     GraphError::ReleaseCommand {
         program: program.to_string(),
         args: args.iter().map(|s| s.to_string()).collect(),
-        failure: CommandFailure::NonZeroExit {
-            exit_code: output.exit_code,
-            stderr: output.stderr.clone(),
-        },
+        failure: CommandFailure::NonZeroExit { output: output.clone() },
     }
 }
 
