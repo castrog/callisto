@@ -96,6 +96,10 @@ fn check_tool(tool: &str) {
         if shape.tool == "git" && shape.subcommand == ["show"] {
             continue;
         }
+        // `git config -h` lists only its subcommand forms; the release remote tests run these flags on real git.
+        if shape.tool == "git" && shape.subcommand == ["config"] {
+            continue;
+        }
         let Some(help) = help_for(shape) else {
             eprintln!("SKIPPED `{tool} {}`: help unavailable", shape.subcommand.join(" "));
             continue;

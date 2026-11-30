@@ -283,7 +283,7 @@ mod historical_version_authority {
                 graph: ManifestRoster(packages),
                 tags: loaded.tags,
                 git: loaded.git,
-                origin_url: loaded.origin_url,
+                origin_cache: loaded.origin_cache,
                 runner: loaded.runner,
                 manifest_cache: loaded.manifest_cache,
                 identity: loaded.identity,
@@ -1147,7 +1147,7 @@ mod static_python_release {
     fn python_publishers(external: &Path, revision: &str) -> Rig {
         let mut rig = Rig::new(external, revision);
         let bare = bare_remote(external);
-        rig.real_git_push(&bare, REMOTE);
+        rig.real_git_push(&bare);
         rig.set(
             "CALLISTO_TEST_PYPI_MARKER",
             external.join("pypi-published").to_str().unwrap(),
@@ -1636,7 +1636,7 @@ esac
         let calls = external.path().join("npm-calls.log");
         let mut rig = Rig::new(external.path(), &revision);
         let bare = bare_remote(external.path());
-        rig.real_git_push(&bare, REMOTE);
+        rig.real_git_push(&bare);
         rig.set("CALLISTO_TEST_NPM_MARKER", marker.to_str().unwrap());
         rig.set("CALLISTO_TEST_NPM_CALLS", calls.to_str().unwrap());
         rig.set(
@@ -1706,6 +1706,52 @@ esac
         assert!(
             digest.contains(published[0].trim_start_matches("publish ")),
             "the published bytes are the sealed bytes: {log} vs {digest}"
+        );
+    }
+
+    /// pnpm prints its error on stdout and nothing on stderr; the failure must still say what the tool said.
+    #[test]
+    fn a_failed_pack_shows_the_message_the_tool_printed_on_stdout() {
+        let (dir, revision) = release_fixture();
+        let external = tempfile::tempdir().unwrap();
+        let intent = external.path().join("intent.json");
+        let planned = callisto(
+            dir.path(),
+            &[
+                "release",
+                "plan",
+                "--from-release-commit",
+                &revision,
+                "--decision",
+                DECISION_PATH,
+                "--out",
+                intent.to_str().unwrap(),
+            ],
+        );
+        assert!(planned.status.success(), "plan failed: {}", stderr_of(&planned));
+
+        let rig = Rig::new(external.path(), &revision);
+        let shim = rig.bin.join("npm");
+        fs::write(
+            &shim,
+            "#!/bin/sh\nprintf 'ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL  Cannot resolve workspace protocol\\n'\nexit 1\n",
+        )
+        .unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        let artifacts = external.path().join("artifacts");
+        fs::create_dir(&artifacts).unwrap();
+        let packed = rig_command(dir.path(), dir.path(), &rig, TAG)
+            .args(["release", "pack-npm", "--intent", intent.to_str().unwrap()])
+            .args(["--artifact-dir", artifacts.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let stderr = stderr_of(&packed);
+        assert!(!packed.status.success(), "{stderr}");
+        assert!(stderr.contains("E164"), "{stderr}");
+        assert!(stderr.contains("exited with status 1"), "{stderr}");
+        assert!(
+            stderr.contains("ERR_PNPM_CANNOT_RESOLVE_WORKSPACE_PROTOCOL"),
+            "the tool's own message must reach the user: {stderr}"
         );
     }
 }

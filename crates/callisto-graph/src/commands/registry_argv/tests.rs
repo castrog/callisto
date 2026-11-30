@@ -29,15 +29,6 @@ fn a_failed_publish_reports_what_the_tool_printed_to_stdout() {
     }
 }
 
-#[test]
-fn a_failed_publish_reports_stdout_then_stderr_and_only_the_last_stdout_lines() {
-    let stdout = (1..=20).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-    let message = failure_message(classify_npm_publish_output(&output(1, &stdout, "boom on stderr")));
-    assert!(message.contains("line 20") && message.contains("line 13"), "{message}");
-    assert!(!message.contains("line 12"), "{message}");
-    assert!(message.find("line 20") < message.find("boom on stderr"), "{message}");
-}
-
 fn v(raw: &str) -> Version {
     Version::parse(raw, callisto_model::VersionGrammar::SemVer).unwrap()
 }

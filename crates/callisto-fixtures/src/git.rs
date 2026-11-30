@@ -21,12 +21,15 @@ pub fn fixture_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Co
 }
 
 /// The environment that makes `git` ignore global, system and command-line config; an empty parameter list and a
-/// zero count cancel inherited `-c` and `GIT_CONFIG_KEY_<n>` values, so a runner that can only set variables can use it.
-pub const MACHINE_GIT_CONFIG_OFF: [(&str, &str); 4] = [
+/// count of our own replace inherited `-c` and `GIT_CONFIG_KEY_<n>` values, so a runner that can only set variables can
+/// use it. `user.useConfigOnly` stops Git guessing an identity from the host name, which macOS allows and CI does not.
+pub const MACHINE_GIT_CONFIG_OFF: [(&str, &str); 6] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_NOSYSTEM", "1"),
     ("GIT_CONFIG_PARAMETERS", ""),
-    ("GIT_CONFIG_COUNT", "0"),
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "user.useConfigOnly"),
+    ("GIT_CONFIG_VALUE_0", "true"),
 ];
 
 /// A [`CommandRunner`] that runs the real `git`, for tests that read a
@@ -114,6 +117,15 @@ impl CommandRunner for GitRunner {
     }
 }
 
+/// The git subcommand `args` run, past any leading `-c <name>=<value>` pairs.
+pub fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
+    let mut rest = args;
+    while let ["-c", _, tail @ ..] = rest {
+        rest = tail;
+    }
+    rest.first().copied()
+}
+
 /// Runs `git` with `args` in `dir`, panicking if `git` is unavailable or the
 /// invocation fails. Test-only helper for building fixture repos.
 pub fn run_git(dir: &Path, args: &[&str]) {
@@ -138,6 +150,11 @@ pub fn run_git(dir: &Path, args: &[&str]) {
 /// minutes instead of failing fast, or fails outright).
 pub fn init_repo(root: &Path) {
     run_git(root, &["init", "-q", "-b", "main"]);
+    configure_repo(root);
+}
+
+/// Gives an existing repository, such as a clone or a submodule checkout, [`init_repo`]'s identity and settings.
+pub fn configure_repo(root: &Path) {
     run_git(root, &["config", "user.email", "test@example.com"]);
     run_git(root, &["config", "user.name", "Test"]);
     run_git(root, &["config", "commit.gpgsign", "false"]);

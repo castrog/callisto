@@ -139,8 +139,11 @@ mod redaction_tests {
                     program: "cargo".to_owned(),
                     args: vec!["publish".to_owned()],
                     failure: CommandFailure::NonZeroExit {
-                        exit_code: Some(1),
-                        stderr: format!("error: failed to authenticate with token {secret}\n"),
+                        output: callisto_model::CommandOutput {
+                            exit_code: Some(1),
+                            stdout: format!("token {secret}\n"),
+                            stderr: format!("error: failed to authenticate with token {secret}\n"),
+                        },
                     },
                 }
                 .to_string()
@@ -165,8 +168,11 @@ mod redaction_tests {
     #[test]
     fn non_zero_exit_display_redacts_url_userinfo() {
         let failure = CommandFailure::NonZeroExit {
-            exit_code: Some(128),
-            stderr: "fatal: could not read from https://x-access-token:ghs_live@github.com/o/r\n".to_owned(),
+            output: callisto_model::CommandOutput {
+                exit_code: Some(128),
+                stdout: String::new(),
+                stderr: "fatal: could not read from https://x-access-token:ghs_live@github.com/o/r\n".to_owned(),
+            },
         };
         let rendered = failure.to_string();
         assert!(!rendered.contains("ghs_live"), "userinfo survived: {rendered}");

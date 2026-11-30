@@ -325,9 +325,9 @@ impl<'a> ProviderContext<'a> {
         self.sleeper
     }
 
-    /// The origin URL the release is bound to, if one is prepared. Not re-checked: it only labels a warning.
-    pub(crate) fn origin_endpoint(&self) -> Option<&'a str> {
-        self.git_remote.map(|remote| remote.endpoint.as_str())
+    /// The push URLs the release is bound to, if prepared. Not re-checked: they only label a warning.
+    pub(crate) fn origin_destinations(&self) -> Option<&'a [String]> {
+        self.git_remote.map(PreparedGitRemote::destinations)
     }
 
     pub(crate) fn checked_git_remote(&self) -> Result<&'a PreparedGitRemote, GraphError> {

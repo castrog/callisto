@@ -137,7 +137,7 @@ pub fn handle(args: AddArgs, global: &GlobalArgs) -> Result<ExitCode, CliError> 
     if wizard {
         advise(
             &mut std::io::stderr(),
-            "Next: commit it with your change; `callisto release --dry-run` previews the release.\n",
+            "Next: commit it with your change; `callisto version --dry-run` previews the bumps.\n",
         );
     }
 

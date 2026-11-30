@@ -24,22 +24,6 @@ fn registry_binding_normalizes_host_and_default_port_without_retaining_url() {
     assert_eq!(explicit.path, "/index");
 }
 
-struct RemoteUrl(&'static str);
-impl callisto_model::CommandRunner for RemoteUrl {
-    fn run(
-        &self,
-        _program: &str,
-        _args: &[&str],
-        _cwd: &Path,
-    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-        Ok(callisto_model::CommandOutput {
-            exit_code: Some(if self.0.is_empty() { 2 } else { 0 }),
-            stdout: self.0.to_owned(),
-            stderr: String::new(),
-        })
-    }
-}
-
 /// Answers `git remote get-url` with a failure (no `origin`) and records
 /// whether the probe went through the live-echoing `run_with_timeout` path
 /// or the quiet one -- `Origin::read` must never let git's own
@@ -108,6 +92,22 @@ fn origin_probes_quietly_when_origin_is_missing() {
     );
 }
 
+fn repository_with_origin(url: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    callisto_fixtures::git::init_repo(dir.path());
+    callisto_fixtures::git::run_git(dir.path(), &["remote", "add", "origin", url]);
+    dir
+}
+
+/// `origin` as read from a real repository whose only URL is `url`.
+fn origin_of(url: &str) -> Origin {
+    Origin::read(repository_with_origin(url).path(), &callisto_fixtures::git::GitRunner).unwrap()
+}
+
+fn prepared_git_remote(root: &Path, runner: &dyn CommandRunner) -> Result<PreparedGitRemote, GraphError> {
+    Origin::read(root, runner)?.required()
+}
+
 #[test]
 fn a_refused_origin_never_echoes_the_remote() {
     for raw in [
@@ -117,7 +117,7 @@ fn a_refused_origin_never_echoes_the_remote() {
         "remotes/origin.git",
         "https://user:secret@host:99999/x.git",
     ] {
-        let error = Origin::parse(raw).optional().unwrap_err();
+        let error = origin_of(raw).optional().unwrap_err();
         assert!(
             error.to_string().contains("`origin` is not a hosted remote: "),
             "{error}"
@@ -162,40 +162,49 @@ fn a_refused_origin_says_why_in_fixed_words() {
         ("http://github.com/o/r.git", "URL scheme must be HTTPS or SSH"),
         ("remotes/origin.git", "URL has no scheme"),
     ] {
-        let error = Origin::parse(raw).optional().unwrap_err();
+        let error = origin_of(raw).optional().unwrap_err();
         assert!(error.to_string().contains(reason), "{raw}: {error}");
     }
 }
 
 #[test]
 fn recheck_reports_a_unreadable_remote_as_itself_and_a_moved_remote_as_stale() {
-    let expected = canonical_git_remote("https://github.com/example/release-fixture.git").unwrap();
-    let root = Path::new(".");
-    recheck_git_remote(
-        root,
-        &RemoteUrl("https://github.com/example/release-fixture.git"),
-        &expected,
-    )
-    .unwrap();
+    let runner = callisto_fixtures::git::GitRunner;
+    let dir = repository_with_origin("https://github.com/example/release-fixture.git");
+    let expected = prepared_git_remote(dir.path(), &runner).unwrap();
+    recheck_git_remote(dir.path(), &runner, &expected).unwrap();
+    callisto_fixtures::git::run_git(
+        dir.path(),
+        &[
+            "config",
+            "url.https://github.com/example/other.git.insteadOf",
+            "https://github.com/example/release-fixture.git",
+        ],
+    );
     assert!(matches!(
-        recheck_git_remote(root, &RemoteUrl(""), &expected),
-        Err(GraphError::UnsafeGitRemote { .. })
-    ));
-    assert!(matches!(
-        recheck_git_remote(root, &RemoteUrl("https://github.com/example/other.git"), &expected),
+        recheck_git_remote(dir.path(), &runner, &expected),
         Err(GraphError::ReleaseIntentStale { .. })
+    ));
+    callisto_fixtures::git::run_git(dir.path(), &["remote", "remove", "origin"]);
+    assert!(matches!(
+        recheck_git_remote(dir.path(), &runner, &expected),
+        Err(GraphError::UnsafeGitRemote { .. })
     ));
 }
 
+/// The push URL is kept exactly as Git resolves it; only the forge identity is normalized.
 #[test]
-fn git_remote_binding_normalizes_credential_free_ssh_and_rejects_credentialed_https() {
-    let ssh = canonical_git_remote("git@GitHub.com:example/release-fixture.git").unwrap();
-    assert_eq!(ssh.endpoint, "ssh://git@github.com/example/release-fixture.git");
+fn git_remote_binding_keeps_the_exact_ssh_url_and_rejects_credentialed_https() {
+    let runner = callisto_fixtures::git::GitRunner;
+    let dir = repository_with_origin("git@GitHub.com:Example/release-fixture");
+    let ssh = prepared_git_remote(dir.path(), &runner).unwrap();
+    assert_eq!(ssh.destinations(), ["git@GitHub.com:Example/release-fixture"]);
     assert_eq!(
         ssh.github_repository.as_ref().map(GitHubRepository::as_slug),
         Some("example/release-fixture".to_string())
     );
-    assert!(canonical_git_remote("https://token@github.com/example/release-fixture.git").is_err());
+    let dir = repository_with_origin("https://token@github.com/example/release-fixture.git");
+    assert!(prepared_git_remote(dir.path(), &runner).is_err());
 }
 
 #[test]

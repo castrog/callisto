@@ -8,7 +8,7 @@ use callisto_model::{
     PublishTarget, TagName, TagTemplate, Version, SCHEMA_VERSION,
 };
 
-use crate::commands::registry_argv::npm_default_access;
+use crate::commands::registry_argv::{detect_npm_package_manager, npm_default_access, NpmPackageManager};
 use crate::commands::release::{
     canonical_root, is_platform_package, plan_workspace_release, programs, timeouts, LocalReleasePlan,
     LocalReleaseSource, Origin,
@@ -99,7 +99,7 @@ pub struct InitFacts {
     pub root: PathBuf,
     pub ecosystems: BTreeSet<Ecosystem>,
     pub packages: Vec<InitPackage>,
-    /// Canonical `origin` push URL; `None` when there is no hosted `origin`.
+    /// `origin`'s push URLs, comma-separated; `None` when there is no hosted `origin`.
     pub origin: Option<String>,
     /// Why `origin` is not a hosted remote (a local path, say), when it is configured but not hosted: `init` treats it
     /// as no `origin`.
@@ -120,6 +120,65 @@ pub struct InitFacts {
     pub has_napi_targets: bool,
     /// Some package declares `[tool.maturin].targets`.
     pub has_maturin_targets: bool,
+    /// Every npm workspace a release packs in or `callisto version` refreshes lockfiles in, root first.
+    pub npm_workspaces: Vec<NpmWorkspace>,
+}
+
+/// One npm workspace, found the way `release pack-npm` and the lockfile refresh find it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NpmWorkspace {
+    /// Relative to the root; empty for the root itself.
+    pub dir: PathBuf,
+    /// The manager that packs its packages.
+    pub manager: NpmPackageManager,
+    /// It owns a package `release pack-npm` packs with `manager`; platform packages pack with `npm` alone.
+    pub packs: bool,
+    /// The managers the lockfile refresh runs here, one per lockfile present.
+    pub refreshed_by: Vec<NpmPackageManager>,
+    /// The versions its `package.json` pins, per manager.
+    pub pins: Vec<(NpmPackageManager, String)>,
+}
+
+impl NpmWorkspace {
+    fn detect(root: &Path, dir: PathBuf, packs: bool) -> Result<Self, GraphError> {
+        let at = root.join(&dir);
+        let manifest = at.join("package.json");
+        let text = callisto_model::strict_fs::read_optional(&manifest).map_err(io_err(&manifest))?;
+        Ok(Self {
+            manager: detect_npm_package_manager(&at)?,
+            packs,
+            refreshed_by: crate::apply::npm_lockfile_refreshes(root, &dir)?
+                .into_iter()
+                .map(|(_, manager, _)| manager)
+                .collect(),
+            // Not JSON: no pin here; the setup action reports the file itself.
+            pins: text.as_deref().map_or_else(Vec::new, |text| {
+                [NpmPackageManager::Pnpm, NpmPackageManager::Bun]
+                    .into_iter()
+                    .filter_map(|manager| {
+                        Some((
+                            manager,
+                            callisto_manifests::npm_pinned_version(text, manager.program())?,
+                        ))
+                    })
+                    .collect()
+            }),
+            dir,
+        })
+    }
+
+    /// Its packing manager's lockfile is present, so the dependencies install frozen to it.
+    fn installs(&self) -> bool {
+        self.packs && self.refreshed_by.contains(&self.manager)
+    }
+
+    /// The version its `package.json` pins for `manager`.
+    fn pinned(&self, manager: NpmPackageManager) -> Option<&str> {
+        self.pins
+            .iter()
+            .find(|(pinned, _)| *pinned == manager)
+            .map(|(_, version)| version.as_str())
+    }
 }
 
 impl InitFacts {
@@ -312,7 +371,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         root: root.clone(),
         ecosystems: BTreeSet::new(),
         packages: Vec::new(),
-        origin: origin.as_ref().map(|remote| remote.endpoint.clone()),
+        origin: origin.as_ref().map(|remote| remote.destinations().join(", ")),
         origin_not_hosted,
         origin_repository: origin.as_ref().and_then(|remote| remote.github_repository.clone()),
         tag_templates,
@@ -320,6 +379,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         has_platform_packages: false,
         has_napi_targets: false,
         has_maturin_targets: false,
+        npm_workspaces: Vec::new(),
     };
     let workspace = if initialized {
         discovered
@@ -394,6 +454,36 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         .packages()
         .any(|package| is_platform_package(package) || workspace.identity.platforms_of(&package.id).next().is_some());
 
+    // Every package.json `callisto version` may write, and whether its package packs with its workspace's manager. The
+    // refresh falls back to the root when it writes none.
+    let mut npm_manifests: Vec<(&Path, bool)> = Vec::new();
+    for package in workspace.graph.packages() {
+        let packs = !is_platform_package(package);
+        for manifest in &package.manifests {
+            if manifest.format == callisto_model::ManifestFormat::PackageJson {
+                npm_manifests.push((&manifest.path, packs));
+            }
+        }
+        npm_manifests.extend(
+            workspace
+                .identity
+                .platforms_of(&package.id)
+                .map(|(_, path)| (path, false)),
+        );
+    }
+    let mut npm_dirs: BTreeMap<PathBuf, bool> = BTreeMap::new();
+    if !npm_manifests.is_empty() {
+        npm_manifests.push((Path::new("package.json"), false));
+    }
+    for (manifest, packs) in npm_manifests {
+        let dir = crate::workspace_owner::npm_workspace_dir(&root, manifest.parent().unwrap_or(Path::new("")))?;
+        *npm_dirs.entry(dir).or_default() |= packs;
+    }
+    let npm_workspaces = npm_dirs
+        .into_iter()
+        .map(|(dir, packs)| NpmWorkspace::detect(&root, dir, packs))
+        .collect::<Result<_, _>>()?;
+
     let matrix = crate::commands::matrix::matrix(&workspace, &crate::commands::matrix::MatrixOptions::default())?;
     let has_kind = |kind| matrix.platform_targets.values().any(|group| group.kind == kind);
 
@@ -403,6 +493,7 @@ fn detect_facts<L: ProjectLocator, R: CommandRunner>(
         has_platform_packages,
         has_napi_targets: has_kind(callisto_model::PlatformTargetKind::Napi),
         has_maturin_targets: has_kind(callisto_model::PlatformTargetKind::Maturin),
+        npm_workspaces,
         ..templates_only
     })
 }
@@ -904,6 +995,143 @@ const PACKAGE_SEAL_STEP: &str = "      - name: Seal the artifact manifest
           callisto release artifact-manifest \"${args[@]}\"
 ";
 
+const PNPM_SETUP_ACTION: &str = "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1";
+/// For a workspace whose `package.json` names no pnpm version; pnpm 10 reads lockfile v9 and runs on the runner's Node.
+const PNPM_VERSION: &str = "10.34.9";
+const BUN_SETUP_ACTION: &str = "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0";
+const BUN_VERSION: &str = "1.4.4";
+
+/// One step, `if: condition` when given; `fields` are its YAML lines after the name.
+fn workflow_step(name: &str, condition: Option<&str>, fields: &[String]) -> String {
+    let mut step = format!("      - name: {name}\n");
+    if let Some(condition) = condition {
+        step.push_str(&format!("        if: {condition}\n"));
+    }
+    for field in fields {
+        step.push_str(&format!("        {field}\n"));
+    }
+    step
+}
+
+/// A repository-relative path as the Linux runner reads it, `/`-separated whatever platform `init` ran on.
+fn workflow_path_text(path: &Path) -> String {
+    let parts: Vec<_> = path
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+/// Each manager a job runs, with the workspaces it runs in.
+type NpmUsers<'a> = Vec<(NpmPackageManager, Vec<&'a NpmWorkspace>)>;
+
+fn npm_users<'a>(
+    workspaces: impl Iterator<Item = &'a NpmWorkspace>,
+    runs: impl Fn(&NpmWorkspace) -> Vec<NpmPackageManager>,
+) -> NpmUsers<'a> {
+    let mut users: NpmUsers<'a> = Vec::new();
+    for workspace in workspaces {
+        for manager in runs(workspace) {
+            match users.iter_mut().find(|(known, _)| *known == manager) {
+                Some((_, workspaces)) => workspaces.push(workspace),
+                None => users.push((manager, vec![workspace])),
+            }
+        }
+    }
+    users
+}
+
+/// Puts each manager on the PATH, at the version a workspace it runs in pins; the runner already has `npm`.
+///
+/// One version per job: where workspaces pin different ones, the highest is set up and pnpm switches to each
+/// workspace's own `packageManager` version.
+fn npm_setup_steps(managers: &NpmUsers<'_>, condition: Option<&str>) -> String {
+    let mut steps = String::new();
+    for (manager, users) in managers {
+        let manager = *manager;
+        let pinned = users
+            .iter()
+            .filter_map(|workspace| Some((*workspace, workspace.pinned(manager)?)))
+            .max_by_key(|(_, version)| semver::Version::parse(version).ok());
+        let manifest = |workspace: &NpmWorkspace| {
+            WorkflowScalar::quoted(&workflow_path_text(&workspace.dir.join("package.json"))).0
+        };
+        let (name, uses, with) = match manager {
+            // The action reads the pin itself, `devEngines` before `packageManager`.
+            NpmPackageManager::Pnpm => match (pinned, users.first()) {
+                (Some((workspace, _)), _) => (
+                    "Set up pnpm",
+                    PNPM_SETUP_ACTION,
+                    format!("package_json_file: {}", manifest(workspace)),
+                ),
+                // Its own `package.json`, not the root's, which may pin another version.
+                (None, Some(workspace)) => (
+                    "Set up pnpm",
+                    PNPM_SETUP_ACTION,
+                    format!(
+                        "version: \"{PNPM_VERSION}\", package_json_file: {}",
+                        manifest(workspace)
+                    ),
+                ),
+                (None, None) => continue,
+            },
+            NpmPackageManager::Bun => {
+                let version = pinned.map_or(BUN_VERSION, |(_, version)| version);
+                (
+                    "Set up Bun",
+                    BUN_SETUP_ACTION,
+                    format!("bun-version: {}", WorkflowScalar::quoted(version).0),
+                )
+            }
+            // Yarn 4 comes from each workspace's `packageManager` through Corepack, which ships with the runner's Node.
+            NpmPackageManager::Yarn => {
+                steps.push_str(&workflow_step(
+                    "Enable yarn through Corepack",
+                    condition,
+                    &["run: corepack enable yarn".to_owned()],
+                ));
+                continue;
+            }
+            NpmPackageManager::Npm => continue,
+        };
+        steps.push_str(&workflow_step(
+            name,
+            condition,
+            &[format!("uses: {uses}"), format!("with: {{{with}}}")],
+        ));
+    }
+    steps
+}
+
+/// The managers the lockfile refresh runs, for the release PR job.
+fn npm_refresh_setup_steps(workspaces: &[NpmWorkspace]) -> String {
+    let users = npm_users(workspaces.iter(), |workspace| workspace.refreshed_by.clone());
+    npm_setup_steps(&users, None)
+}
+
+/// The packing managers and the frozen installs, for the job that packs.
+fn npm_pack_setup_steps(workspaces: &[NpmWorkspace], condition: Option<&str>) -> String {
+    let packing: Vec<&NpmWorkspace> = workspaces.iter().filter(|workspace| workspace.packs).collect();
+    let users = npm_users(packing.iter().copied(), |workspace| vec![workspace.manager]);
+    let mut steps = npm_setup_steps(&users, condition);
+    for workspace in packing.iter().filter(|workspace| workspace.installs()) {
+        let command = match workspace.manager {
+            NpmPackageManager::Pnpm => "pnpm install --frozen-lockfile",
+            NpmPackageManager::Yarn => "yarn install --immutable",
+            NpmPackageManager::Bun => "bun install --frozen-lockfile",
+            NpmPackageManager::Npm => "npm ci",
+        };
+        let mut fields = Vec::new();
+        if !workspace.dir.as_os_str().is_empty() {
+            let dir = WorkflowScalar::quoted(&workflow_path_text(&workspace.dir)).0;
+            fields.push(format!("working-directory: {dir}"));
+        }
+        fields.push(format!("run: {command}"));
+        steps.push_str(&workflow_step("Install the npm dependencies", condition, &fields));
+    }
+    steps
+}
+
 /// Hands a repository secret to npm as an `.npmrc` entry that reads `NPM_TOKEN`; an empty secret leaves trusted publishing to npm.
 const MATRIX_NPM_AUTH: &str = "          if [[ -n \"${NPM_TOKEN:-}\" ]]; then
             npmrc=\"$RUNNER_TEMP/publish-npmrc\"
@@ -1082,10 +1310,15 @@ pub fn render_workflow(
         WorkflowShape::BuildMatrix => MATRIX_WORKFLOW_TEMPLATE,
     };
     let has = |ecosystem| facts.ecosystems.contains(&ecosystem);
+    let npm_gate = Some("steps.plan.outputs.has_npm == 'true'");
+    let package_npm_steps = format!(
+        "{}{PACKAGE_NPM_STEP}",
+        npm_pack_setup_steps(&facts.npm_workspaces, npm_gate)
+    );
     let package_steps: String = [
         (has(Ecosystem::Cargo), PACKAGE_CARGO_STEP),
         (has(Ecosystem::Pypi), PACKAGE_PYTHON_STEP),
-        (has(Ecosystem::Npm), PACKAGE_NPM_STEP),
+        (has(Ecosystem::Npm), package_npm_steps.as_str()),
         (has(Ecosystem::Pypi) || has(Ecosystem::Npm), PACKAGE_SEAL_STEP),
     ]
     .into_iter()
@@ -1103,6 +1336,14 @@ pub fn render_workflow(
         template,
         &[
             ("          __PUBLISH_AUTH__\n", WorkflowScalar::trusted(publish_auth)),
+            (
+                "      __NPM_SETUP__\n",
+                WorkflowScalar::trusted(npm_refresh_setup_steps(&facts.npm_workspaces)),
+            ),
+            (
+                "      __NPM_INSTALL__\n",
+                WorkflowScalar::trusted(npm_pack_setup_steps(&facts.npm_workspaces, None)),
+            ),
             (
                 "      __PACKAGE_STEPS__\n",
                 WorkflowScalar::trusted(package_steps.replace("__BUILD__", BUILD_REQUIREMENT)),

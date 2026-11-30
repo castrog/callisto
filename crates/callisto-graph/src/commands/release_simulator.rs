@@ -672,8 +672,11 @@ fn command_failure(stderr: &str) -> GraphError {
         program: "simulated".to_owned(),
         args: Vec::new(),
         failure: CommandFailure::NonZeroExit {
-            exit_code: Some(1),
-            stderr: stderr.to_owned(),
+            output: callisto_model::CommandOutput {
+                exit_code: Some(1),
+                stdout: String::new(),
+                stderr: stderr.to_owned(),
+            },
         },
     }
 }

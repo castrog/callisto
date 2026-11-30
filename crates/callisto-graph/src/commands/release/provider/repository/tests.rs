@@ -47,7 +47,7 @@ fn other_hosts_keep_their_host_and_nonsense_reads_as_nothing() {
 
 #[test]
 fn differing_repositories_names_both_sides_and_stays_silent_when_it_cannot_tell() {
-    let origin = "https://github.com/example/single.git";
+    let origin = &["https://github.com/example/single.git".to_owned()];
     assert_eq!(
         differing_repositories(Some("https://github.com/CAD97/rust-single"), origin),
         Some((
@@ -63,14 +63,14 @@ fn differing_repositories_names_both_sides_and_stays_silent_when_it_cannot_tell(
     assert_eq!(differing_repositories(None, origin), None);
     assert_eq!(differing_repositories(Some("not a url"), origin), None);
     assert_eq!(
-        differing_repositories(Some("https://github.com/a/b"), "/tmp/local/remote.git"),
+        differing_repositories(Some("https://github.com/a/b"), &["/tmp/local/remote.git".to_owned()]),
         None
     );
 }
 
 #[test]
 fn a_different_repository_is_warned_about_and_the_same_one_is_not() {
-    let origin = "https://github.com/orin-dx/callisto.git";
+    let origin = &["https://github.com/orin-dx/callisto.git".to_owned()];
     let warning = foreign_repository_warning("cargo/itoa", "1.0.0", Some("https://github.com/dtolnay/itoa"), origin)
         .expect("a foreign repository warns");
     assert!(warning.contains("cargo/itoa 1.0.0"), "{warning}");
@@ -87,16 +87,41 @@ fn a_different_repository_is_warned_about_and_the_same_one_is_not() {
     );
 }
 
+/// A registry entry naming any of `origin`'s push destinations names this repository.
+#[test]
+fn a_registry_naming_any_push_destination_is_not_foreign() {
+    let origin = &[
+        "https://github.com/orin-dx/callisto.git".to_owned(),
+        "ssh://git@gitlab.com/orin-dx/callisto.git".to_owned(),
+    ];
+    assert_eq!(
+        differing_repositories(Some("https://gitlab.com/orin-dx/callisto"), origin),
+        None
+    );
+    assert_eq!(
+        differing_repositories(Some("https://github.com/someone/else"), origin),
+        Some((
+            "github.com/someone/else".to_owned(),
+            "github.com/orin-dx/callisto".to_owned()
+        ))
+    );
+}
+
 #[test]
 fn a_missing_or_unreadable_repository_is_never_a_warning() {
-    let origin = "https://github.com/orin-dx/callisto";
+    let origin = &["https://github.com/orin-dx/callisto".to_owned()];
     assert_eq!(foreign_repository_warning("npm/x", "1.0.0", None, origin), None);
     assert_eq!(
         foreign_repository_warning("npm/x", "1.0.0", Some("nonsense"), origin),
         None
     );
     assert_eq!(
-        foreign_repository_warning("npm/x", "1.0.0", Some("https://github.com/a/b"), "nonsense"),
+        foreign_repository_warning(
+            "npm/x",
+            "1.0.0",
+            Some("https://github.com/a/b"),
+            &["nonsense".to_owned()]
+        ),
         None
     );
 }

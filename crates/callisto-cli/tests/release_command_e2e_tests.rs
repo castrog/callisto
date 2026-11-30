@@ -466,7 +466,7 @@ fn an_origin_that_is_not_hosted_previews_unbound_and_refuses_by_name() {
             );
             assert!(!refusal.contains(&squash(origin)), "{}", stderr(&run));
             assert!(
-                refusal.contains(&squash("git remote get-url --push origin"))
+                refusal.contains(&squash("git remote get-url --push --all origin"))
                     && refusal.contains(&squash("git remote set-url --push origin <url>")),
                 "{}",
                 stderr(&run)
@@ -1059,7 +1059,7 @@ fn fail_pushes_while(rig: &Rig, flag: &Path) {
     let git = rig.bin.join("git");
     let script = fs::read_to_string(&git).unwrap();
     let guard = format!(
-        "#!/bin/sh\nif [ \"$1\" = push ] && [ -e '{}' ]; then printf 'fatal: unable to access remote\\n' >&2; exit 1; fi\n",
+        "#!/bin/sh\ncase \" $* \" in *\" push \"*) if [ -e '{}' ]; then printf 'fatal: unable to access remote\\n' >&2; exit 1; fi ;; esac\n",
         flag.display()
     );
     fs::write(&git, script.replacen("#!/bin/sh\n", &guard, 1)).unwrap();
@@ -1193,6 +1193,42 @@ fn a_first_release_of_a_name_another_project_published_is_refused_before_any_eff
     set_registry_repository(root, "git+https://GitHub.com/Example/core-crate.git");
     let same = rig.run(root, &["release", "--dry-run"]);
     assert!(same.status.success(), "{}", stderr(&same));
+}
+
+/// A preview that cannot reach the registry still shows the plan, but says the name check did not run, in both formats.
+#[test]
+fn a_dry_run_that_cannot_reach_the_registry_says_the_name_was_not_checked() {
+    let (dir, release_commit) = on_branch();
+    let root = dir.path();
+    let rig = Rig::new(&release_commit);
+    set_registry_unreachable(root, true);
+    let note = "could not check whether another project already published `cargo/core-crate` 0.2.0";
+
+    for args in [
+        &["release", "--dry-run"][..],
+        &["--format", "json", "release", "--dry-run"][..],
+    ] {
+        let preview = rig.run(root, args);
+        assert!(preview.status.success(), "{args:?}: {}", stderr(&preview));
+        assert_eq!(
+            stderr(&preview).matches(note).count(),
+            1,
+            "{args:?}: {}",
+            stderr(&preview)
+        );
+        assert_no_effects(&rig, root);
+    }
+    let json = rig.run(root, &["--format", "json", "release", "--dry-run"]);
+    serde_json::from_slice::<serde_json::Value>(&json.stdout).expect("stdout stays one JSON document");
+
+    set_registry_unreachable(root, false);
+    let reachable = rig.run(root, &["release", "--dry-run"]);
+    assert!(reachable.status.success(), "{}", stderr(&reachable));
+    assert!(
+        !stderr(&reachable).contains("could not check whether"),
+        "{}",
+        stderr(&reachable)
+    );
 }
 
 /// The preview of an interrupted release shows the remaining work, and a selected package whose

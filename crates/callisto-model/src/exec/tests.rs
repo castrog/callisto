@@ -73,16 +73,64 @@ fn redacted_stderr_strips_authenticated_remote_url_userinfo() {
     assert!(redacted.contains("[REDACTED]"), "got: {redacted}");
 }
 
-/// Every site that builds `CommandError::Failed` from raw stderr is covered by its message, not by each caller.
+fn failed(exit_code: Option<i32>, stdout: &str, stderr: &str) -> CommandOutput {
+    CommandOutput {
+        exit_code,
+        stdout: stdout.to_owned(),
+        stderr: stderr.to_owned(),
+    }
+}
+
+/// Every site that builds `CommandError::Failed` is covered by its message, not by each caller.
 #[test]
-fn a_failed_command_error_message_hides_credentials_in_its_stderr() {
+fn a_failed_command_error_message_hides_credentials_in_both_streams() {
     let error = CommandError::Failed {
         program: "git".to_string(),
-        exit_code: Some(128),
-        stderr: "fatal: could not read from https://u:ghs_leaked_secret@github.com/o/r.git, header Bearer abcdefghij0123456789xyz".to_string(),
+        output: failed(
+            Some(128),
+            "remote https://u:ghs_stdout_secret@github.com/o/r.git",
+            "fatal: could not read from https://u:ghs_leaked_secret@github.com/o/r.git, header Bearer abcdefghij0123456789xyz",
+        ),
     };
     let message = error.to_string();
     assert!(!message.contains("ghs_leaked_secret"), "got: {message}");
+    assert!(!message.contains("ghs_stdout_secret"), "got: {message}");
     assert!(!message.contains("abcdefghij0123456789xyz"), "got: {message}");
-    assert!(message.contains("exit code Some(128)"), "got: {message}");
+    assert!(
+        message.starts_with("`git` failed: exited with status 128: fatal:"),
+        "got: {message}"
+    );
+}
+
+#[test]
+fn a_failure_summary_names_the_exit_and_what_the_tool_printed_on_either_stream() {
+    assert_eq!(failed(Some(1), "", "").failure_summary(), "exited with status 1");
+    assert_eq!(failed(None, "", "").failure_summary(), "was killed by a signal");
+    assert_eq!(
+        failed(Some(1), "ERR_PNPM_X  failed\n", "").failure_summary(),
+        "exited with status 1: ERR_PNPM_X  failed"
+    );
+    assert_eq!(
+        failed(Some(2), "ERR_PNPM_X\n", "(node) DeprecationWarning\n").failure_summary(),
+        "exited with status 2: (node) DeprecationWarning\nERR_PNPM_X"
+    );
+}
+
+#[test]
+fn a_failure_summary_keeps_the_end_of_each_stream_within_the_line_and_byte_caps() {
+    let lines = (1..=50).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+    let summary = failed(Some(1), "", &lines).failure_summary();
+    assert!(
+        summary.ends_with("line 50") && summary.contains(": line 31\n"),
+        "{summary}"
+    );
+    assert!(!summary.contains("line 30\n"), "{summary}");
+
+    let wide = "é".repeat(5000);
+    let summary = failed(None, &wide, "").failure_summary();
+    let tail = summary.trim_start_matches("was killed by a signal: ");
+    assert!(
+        tail.len() <= FAILURE_TAIL_BYTES && tail.chars().all(|c| c == 'é'),
+        "{summary}"
+    );
 }

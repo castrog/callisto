@@ -560,7 +560,7 @@ pub enum GraphError {
     #[diagnostic(
         code(E164),
         help(
-            "Inspect the reported program, arguments, and stderr to diagnose why the release \
+            "Inspect the reported program, arguments, and output to diagnose why the release \
              subprocess failed or produced output that could not be parsed."
         )
     )]
@@ -857,8 +857,8 @@ pub enum GraphError {
     InitWorkflowUnsupported { reason: String },
 
     #[error(
-        "refreshing `{}` with `{refresh_command}` failed (exit {:?}): {stderr}",
-        .filename.display(), .exit_code
+        "refreshing `{}` with `{refresh_command}` failed: {}",
+        .filename.display(), .output.failure_summary()
     )]
     #[diagnostic(
         code(E208),
@@ -867,8 +867,7 @@ pub enum GraphError {
     LockfileRefreshFailed {
         filename: PathBuf,
         refresh_command: String,
-        exit_code: Option<i32>,
-        stderr: String,
+        output: callisto_model::CommandOutput,
     },
 }
 
@@ -877,15 +876,12 @@ pub enum GraphError {
 /// crate could not parse.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CommandFailure {
-    /// `stderr` is held raw so failure classification keeps matching on the
+    /// `output` is held raw so failure classification keeps matching on the
     /// client's exact words; redaction happens on the way out, because this
     /// `Display` is the only route by which it reaches a diagnostic, a JSON
     /// report, or a release receipt.
-    #[error(
-        "exited with status {exit_code:?}: {}",
-        callisto_model::redact_command_stderr(stderr)
-    )]
-    NonZeroExit { exit_code: Option<i32>, stderr: String },
+    #[error("{}", .output.failure_summary())]
+    NonZeroExit { output: callisto_model::CommandOutput },
     #[error("produced malformed output: {detail}")]
     MalformedOutput { detail: String },
 }
@@ -1012,7 +1008,7 @@ impl OriginRefusal {
         match self {
             Self::NoPushUrl => "add the repository's remote with `git remote add origin <url>`".to_owned(),
             Self::NotHosted { .. } => format!(
-                "use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push origin`, fix with `git remote set-url --push origin <url>`"
+                "use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push --all origin`, fix with `git remote set-url --push origin <url>`"
             ),
         }
     }

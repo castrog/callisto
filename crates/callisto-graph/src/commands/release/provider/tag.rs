@@ -8,10 +8,11 @@ use callisto_model::{
     ProviderObservationV1, TagName,
 };
 
+use crate::commands::release::binding::PreparedGitRemote;
 use crate::error::{CommandFailure, RemoteConflict};
 use crate::GraphError;
 
-use super::policy::{self, programs, run_observation, timeouts, Attempt};
+use super::policy::{self, programs, timeouts, Attempt};
 use super::{
     confirmed_evidence, wrong_role, EffectAuthorization, PreparedOperation, ProviderContext, ProviderRequest,
     ReleaseProvider, TagOperation,
@@ -73,8 +74,8 @@ impl ReleaseProvider for TagProvider {
                 effect.permit,
             )?;
         }
-        let remote_endpoint = context.checked_git_remote()?.endpoint.clone();
-        push_tag(context.runner(), context.root(), &remote_endpoint, operation)?;
+        context.checked_git_remote()?;
+        push_tag(context.runner(), context.root(), operation)?;
         confirmed_evidence(
             tag_observation(context, operation)?,
             request.id,
@@ -87,15 +88,11 @@ impl ReleaseProvider for TagProvider {
 /// differ from every branch tip.
 const WORKFLOW_GUARD_REFUSAL: &str = "refusing to allow a GitHub App to create or update workflow";
 
-fn push_tag(
-    runner: &dyn CommandRunner,
-    root: &Path,
-    endpoint: &str,
-    operation: &TagOperation,
-) -> Result<(), GraphError> {
+/// Pushes the tag by remote name, so it reaches every destination `git push origin` would, rewritten once by Git.
+fn push_tag(runner: &dyn CommandRunner, root: &Path, operation: &TagOperation) -> Result<(), GraphError> {
     // A bare name is ambiguous when a branch shares it.
     let refspec = format!("refs/tags/{0}:refs/tags/{0}", operation.name.as_str());
-    let push_args = ["push", endpoint, refspec.as_str()];
+    let push_args = PreparedGitRemote::push_args(&refspec);
     let pushed = runner.run_with_timeout(programs::GIT, &push_args, root, timeouts::GIT_PUSH)?;
     if pushed.exit_code == Some(0) {
         return Ok(());
@@ -109,10 +106,7 @@ fn push_tag(
     Err(GraphError::ReleaseCommand {
         program: programs::GIT.to_string(),
         args: push_args.iter().map(ToString::to_string).collect(),
-        failure: CommandFailure::NonZeroExit {
-            exit_code: pushed.exit_code,
-            stderr: pushed.stderr,
-        },
+        failure: CommandFailure::NonZeroExit { output: pushed },
     })
 }
 
@@ -139,8 +133,12 @@ fn tag_observation(
             })
         }
     }
-    let remote = policy::retry_observation(context.sleeper(), || observed_remote_tag(context, &operation.name))?;
-    Ok(match remote {
+    policy::retry_observation(context.sleeper(), || observed_remote_tag(context, operation))
+}
+
+/// What one destination's tag means for `operation`.
+fn destination_observation(remote: RemoteTagObservation, operation: &TagOperation) -> ProviderObservationV1 {
+    match remote {
         RemoteTagObservation::Absent => ProviderObservationV1::Absent,
         RemoteTagObservation::Annotated { target: observed } if observed == operation.target => {
             ProviderObservationV1::Exact {
@@ -158,46 +156,53 @@ fn tag_observation(
         RemoteTagObservation::Indeterminate => ProviderObservationV1::Indeterminate {
             cause: ProviderIndeterminateCause::CommandFailed,
         },
-    })
+    }
 }
 
-/// Observes `refs/tags/<name>` on the prepared remote. A git failure leaves
-/// the remote unknown; absence must be proved by a successful query. The
-/// failure is transient: `ls-remote` is a read, so retrying it cannot have an
-/// effect.
+/// Observes `refs/tags/<name>` on every push destination. A conflict anywhere is a conflict; otherwise one unread
+/// destination leaves the tag unknown, never absent; the tag is exact only when every destination holds it. A failed
+/// read is transient: `ls-remote` is a read, so retrying it cannot have an effect.
 fn observed_remote_tag(
     context: &ProviderContext<'_>,
-    name: &TagName,
-) -> Result<Attempt<RemoteTagObservation>, GraphError> {
-    let endpoint = context.checked_git_remote()?.endpoint.clone();
-    let reference = format!("refs/tags/{name}");
+    operation: &TagOperation,
+) -> Result<Attempt<ProviderObservationV1>, GraphError> {
+    let remote = context.checked_git_remote()?;
+    let reference = format!("refs/tags/{}", operation.name);
     // The peeled ref resolves an annotated tag to its commit; a lightweight
     // tag has no peeled line at all.
     let peeled = format!("{reference}^{{}}");
-    let args = ["ls-remote", endpoint.as_str(), reference.as_str(), peeled.as_str()];
-    let observed = match run_observation(
-        context.runner(),
-        programs::GIT,
-        &args,
-        context.root(),
-        timeouts::GIT_LS_REMOTE,
-        true,
-    )? {
-        Ok(observed) => observed,
-        Err(_unavailable) => {
-            return Ok(Attempt::Transient {
-                value: RemoteTagObservation::Indeterminate,
-                retry_after: None,
-            })
-        }
-    };
-    if observed.exit_code != Some(0) {
-        return Ok(Attempt::Transient {
-            value: RemoteTagObservation::Indeterminate,
-            retry_after: None,
-        });
+    let args = ["ls-remote", programs::GIT_REMOTE, reference.as_str(), peeled.as_str()];
+    let mut observations = Vec::new();
+    for read in remote.read_each(context.root(), context.runner(), &[&reference, &peeled])? {
+        let observed = match read {
+            Some(stdout) => classify_ls_remote(&stdout, &reference, &peeled, &args)?,
+            None => RemoteTagObservation::Indeterminate,
+        };
+        observations.push(destination_observation(observed, operation));
     }
-    classify_ls_remote(&observed.stdout, &reference, &peeled, &args).map(Attempt::Settled)
+    let conflict = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Conflict { .. }));
+    let unknown = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Indeterminate { .. }));
+    let absent = observations
+        .iter()
+        .find(|observation| matches!(observation, ProviderObservationV1::Absent));
+    Ok(match (conflict, unknown, absent) {
+        (Some(conflict), _, _) => Attempt::Settled(conflict.clone()),
+        (None, Some(unknown), _) => Attempt::Transient {
+            value: unknown.clone(),
+            retry_after: None,
+        },
+        (None, None, Some(absent)) => Attempt::Settled(absent.clone()),
+        (None, None, None) => Attempt::Settled(
+            observations
+                .into_iter()
+                .next()
+                .expect("a prepared remote has at least one push destination"),
+        ),
+    })
 }
 
 /// Reads `ls-remote` output for `reference` and its peeled `^{}` form.
@@ -250,10 +255,7 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
         return Err(GraphError::ReleaseCommand {
             program: programs::GIT.to_string(),
             args: rev_parse_args.iter().map(ToString::to_string).collect(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: observed.exit_code,
-                stderr: observed.stderr,
-            },
+            failure: CommandFailure::NonZeroExit { output: observed },
         });
     }
     let target = CommitSha::parse(observed.stdout.trim()).map_err(|error| GraphError::ReleaseCommand {
@@ -273,10 +275,7 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
         return Err(GraphError::ReleaseCommand {
             program: programs::GIT.to_string(),
             args: for_each_ref_args.iter().map(ToString::to_string).collect(),
-            failure: CommandFailure::NonZeroExit {
-                exit_code: details.exit_code,
-                stderr: details.stderr,
-            },
+            failure: CommandFailure::NonZeroExit { output: details },
         });
     }
     // Only the object type is read: annotation text, however many paragraphs or a signature, is never part of tag
@@ -288,7 +287,7 @@ fn observed_local_tag(context: &ProviderContext<'_>, name: &TagName) -> Result<L
 }
 
 #[cfg(test)]
-mod native_remote_tests;
+pub(crate) mod native_remote_tests;
 
 #[cfg(test)]
 mod tests;

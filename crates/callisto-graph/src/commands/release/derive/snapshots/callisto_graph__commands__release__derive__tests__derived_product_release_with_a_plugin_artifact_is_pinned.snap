@@ -10,7 +10,7 @@ packages:
             name: "core",
         },
         fingerprint: SemanticInputDigest(
-            "68a8b2356a0c27374b982720d6ad12bf2e1a060bff1103848bb259b6a85aebf9",
+            "d16724af445ba68983ac700c8448727c454b4c98a19c11f7c5792fd8ef60fbb2",
         ),
     },
     ReleasePackageInputV1 {
@@ -19,7 +19,7 @@ packages:
             name: "plugin",
         },
         fingerprint: SemanticInputDigest(
-            "9c327f98450ab6675c3855ef7208573c63e7667ca6ad9252b9055f51918d6ed6",
+            "daa5b8b73a1729f8f80673bb9f1b0b76c82a935e7293da37a34725aafd5586bb",
         ),
     },
 ]

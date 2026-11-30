@@ -164,6 +164,42 @@ impl CommandOutput {
     pub fn redacted_stderr(&self) -> String {
         crate::registry::redact_command_stderr(&self.stderr)
     }
+
+    /// How a failed run reads to a user: its exit, then the redacted end of stderr and of stdout. Both, because some
+    /// tools (pnpm, twine) print their error on stdout while stderr holds only warnings.
+    pub fn failure_summary(&self) -> String {
+        let status = match self.exit_code {
+            Some(code) => format!("exited with status {code}"),
+            None => "was killed by a signal".to_owned(),
+        };
+        let printed: Vec<String> = [&self.stderr, &self.stdout]
+            .into_iter()
+            .map(|stream| output_tail(&crate::registry::redact_command_stderr(stream)).to_owned())
+            .filter(|tail| !tail.is_empty())
+            .collect();
+        if printed.is_empty() {
+            status
+        } else {
+            format!("{status}: {}", printed.join("\n"))
+        }
+    }
+}
+
+const FAILURE_TAIL_LINES: usize = 20;
+const FAILURE_TAIL_BYTES: usize = 2048;
+
+/// The trimmed end of `text`: at most [`FAILURE_TAIL_LINES`] lines and [`FAILURE_TAIL_BYTES`] bytes.
+fn output_tail(text: &str) -> &str {
+    let text = text.trim();
+    let start = text
+        .rmatch_indices('\n')
+        .nth(FAILURE_TAIL_LINES - 1)
+        .map_or(0, |(index, _)| index + 1);
+    let mut start = start.max(text.len().saturating_sub(FAILURE_TAIL_BYTES));
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    text[start..].trim_start()
 }
 
 /// Errors occurring during command execution.
@@ -186,13 +222,9 @@ pub enum CommandError {
     #[diagnostic(code(E022), help("Run this command on a surface where `{program}` can be executed."))]
     Unsupported { program: String, reason: String },
 
-    #[error("`{program}` failed with exit code {exit_code:?}: {}", crate::registry::redact_command_stderr(.stderr))]
-    #[diagnostic(code(E023), help("Inspect the reported stderr to diagnose why `{program}` failed."))]
-    Failed {
-        program: String,
-        exit_code: Option<i32>,
-        stderr: String,
-    },
+    #[error("`{program}` failed: {}", .output.failure_summary())]
+    #[diagnostic(code(E023), help("Inspect the reported output to diagnose why `{program}` failed."))]
+    Failed { program: String, output: CommandOutput },
 
     #[error("failed to run `{program}`: {message}")]
     #[diagnostic(code(E024), help("Check that `{program}` is installed and executable, then retry."))]

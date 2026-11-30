@@ -1,37 +1,6 @@
 use super::*;
 
 #[test]
-fn a_failed_command_summary_keeps_the_end_of_stderr_within_the_line_and_byte_caps() {
-    let stderr = (1..=50).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-    let summary = failed_command_summary("npm", Some(1), &stderr);
-    assert!(summary.starts_with("`npm` exited with 1\n"), "{summary}");
-    assert!(summary.contains("line 50") && summary.contains("line 31"), "{summary}");
-    assert!(
-        !summary.contains("line 30\n") && !summary.ends_with("line 30"),
-        "{summary}"
-    );
-
-    let wide = "é".repeat(5000);
-    let capped = failed_command_summary("cargo", None, &wide);
-    assert!(capped.starts_with("`cargo` was terminated\n"), "{capped}");
-    assert!(
-        capped.len() <= "`cargo` was terminated\n".len() + FAILED_COMMAND_TAIL_BYTES,
-        "{}",
-        capped.len()
-    );
-}
-
-#[test]
-fn a_failed_command_summary_redacts_a_token_shape_in_stderr() {
-    let summary = failed_command_summary(
-        "npm",
-        Some(1),
-        "request failed: Bearer npm_abcdefghijklmnopqrstuvwxyz0123456789",
-    );
-    assert!(!summary.contains("npm_abcdefghij"), "{summary}");
-}
-
-#[test]
 fn run_with_timeout_kills_slow_process_and_returns_timed_out() {
     let runner = CliCommandRunner;
     // sleep for 1 second with a 100ms timeout — process must be killed.
@@ -325,9 +294,8 @@ fn the_runner_gives_the_real_gh_its_token() {
         .expect("gh runs");
     assert!(
         output.success(),
-        "the verification must see the token (exit {:?}): {}",
-        output.exit_code,
-        output.stderr
+        "the verification must see the token: {}",
+        output.failure_summary()
     );
 }
 

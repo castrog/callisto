@@ -2,6 +2,6 @@
 callisto-cli: patch
 ---
 
-**A release is no longer refused for a dependency in a manifest it does not publish.** Releasing a package whose npm manifest depends on a package you have not released, while the release publishes only the crate, now proceeds.
+**A release is no longer refused over a dependency in a manifest it does not publish.** Releasing only a crate proceeds even when the same package's npm manifest depends on something you have not released.
 
 - A dependency is required only when the dependent's own manifest declares it and the dependency publishes to that registry.

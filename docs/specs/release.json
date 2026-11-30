@@ -192,7 +192,7 @@
     },
     {
       "id": "REL-AUTH-07",
-      "criterion": "Before each operation, the executor re-checks HEAD, worktree cleanliness and the `origin` push URL. A change stops the run before that operation's effect, with E124 for a moved HEAD or a changed `origin` push URL, E132 when `origin` has lost its push URL, and E267 for a dirty worktree.",
+      "criterion": "Before each operation, the executor re-checks HEAD, worktree cleanliness and the `origin` push URLs (its `url` and `pushurl` values and every URL rewrite). A change stops the run before that operation's effect, with E124 for a moved HEAD or a changed `origin` push URL, E132 when `origin` has lost its push URL, and E267 for a dirty worktree.",
       "is_error_case": true
     },
     {
@@ -245,7 +245,7 @@
     },
     {
       "id": "REL-PUB-05",
-      "criterion": "A `publishConfig.registry` in package.json that does not match the `url` of an npm-kind `[registries]` entry fails with E120. A registry URL that is not `https`, or has userinfo, a query or a fragment, fails with E126. An `origin` push URL that is not HTTPS or `git@` SSH, that carries credentials, or that contains a line break, fails with E132, which never names the value. All three fail before any effect.",
+      "criterion": "A `publishConfig.registry` in package.json that does not match the `url` of an npm-kind `[registries]` entry fails with E120. A registry URL that is not `https`, or has userinfo, a query or a fragment, fails with E126. An `origin` push URL that is not HTTPS or `git@` SSH, that carries credentials, that contains a line break, whitespace or a control character, or push URLs that name different GitHub repositories, fail with E132, which never names the value. All three fail before any effect.",
       "is_error_case": true
     },
     {
@@ -272,7 +272,7 @@
     },
     {
       "id": "REL-PUB-11",
-      "criterion": "A publish command that fails fails the run with E163. For an auth failure the error carries the command's standard error; for a rate limit it carries the wait the tool asked for and no command output; for any other failure it carries the last 8 lines of standard output followed by standard error. A publish run echoes its standard error to the live log, and npm and PyPI publishes also echo standard output; `cargo publish` standard output is not echoed. A failing git or gh effect command fails with E164. No effect command is re-issued automatically. Tool output shown in these errors, in the live stderr echo and in JSON errors has credentials masked as `[REDACTED]`: the values of the known credential variables, of `CARGO_REGISTRIES_*_TOKEN`, and of any variable named `*_TOKEN`, `*_SECRET` or `*_PASSWORD` whose value is at least 8 characters, URL userinfo, `npm_`, `ghp_`-family, `github_pat_` and `pypi-` tokens of at least 20 characters after the prefix, `Bearer` values of at least 16 characters, and `.npmrc` `_authToken`, `_auth` and `_password` values.",
+      "criterion": "A publish command that fails fails the run with E163. For a rate limit the error carries the wait the tool asked for and no command output; for an auth or any other failure it carries the exit status as a number (or that a signal killed the command) and the end of standard error, then of standard output, each cut to 20 lines and 2 KiB. A publish run echoes its standard error to the live log, and npm and PyPI publishes also echo standard output; `cargo publish` standard output is not echoed. A failing git or gh effect command fails with E164, carrying the same exit status and output ends. No effect command is re-issued automatically. Tool output shown in these errors, in the live stderr echo and in JSON errors has credentials masked as `[REDACTED]`: the values of the known credential variables, of `CARGO_REGISTRIES_*_TOKEN`, and of any variable named `*_TOKEN`, `*_SECRET` or `*_PASSWORD` whose value is at least 8 characters, URL userinfo, `npm_`, `ghp_`-family, `github_pat_` and `pypi-` tokens of at least 20 characters after the prefix, `Bearer` values of at least 16 characters, and `.npmrc` `_authToken`, `_auth` and `_password` values.",
       "is_error_case": true
     },
     {
@@ -286,7 +286,7 @@
     },
     {
       "id": "REL-PUB-14",
-      "criterion": "When a Cargo or npm registry publish is adopted because the exact version is already published, and the registry entry names a repository whose host, owner and name differ from the `origin` remote's (compared case-insensitively, ignoring `.git`, `git+` and URL form), Callisto prints a warning on stderr naming both repositories. The run still adopts the version. No warning is printed when the registry names no repository, when either value cannot be read as a repository, or when they match. PyPI is not checked. When the package has no tag in this repository (a first release) and the registry holds the version under a differing repository, `release` and `release --dry-run` fail with E322 before anything else, because the version is another project's; tagging the commit that set the version by hand makes the package no longer a first release."
+      "criterion": "When a Cargo or npm registry publish is adopted because the exact version is already published, and the registry entry names a repository whose host, owner and name differ from those of every `origin` push URL (compared case-insensitively, ignoring `.git`, `git+` and URL form), Callisto prints a warning on stderr naming both repositories. The run still adopts the version. No warning is printed when the registry names no repository, when either value cannot be read as a repository, or when they match. PyPI is not checked. When the package has no tag in this repository (a first release) and the registry holds the version under a differing repository, `release` and `release --dry-run` fail with E322 before anything else, because the version is another project's; tagging the commit that set the version by hand makes the package no longer a first release. When `release --dry-run` cannot observe the registry for a first release, it still shows the plan and exits 0, with one stderr note (in text and JSON modes) naming each unchecked package and version."
     },
     {
       "id": "REL-PUB-15",
@@ -326,7 +326,7 @@
     },
     {
       "id": "REL-RERUN-05",
-      "criterion": "`workflow_dispatch` with `release_source_sha` releases that commit using the current workflow run's commit as the orchestration revision. The SHA must be 40 lowercase hex characters, resolve to that same commit, lie on the triggering `main` commit's history, and equal the exact merge commit of one GitHub-verified PR merged into `main` from `callisto/version-packages` or `callisto/version-packages--<40-hex>` in the same repository. An invalid explicit source fails the candidate job without planning or updating the release PR. A valid recovery run skips `verify`, uses `recovery-checks`, and does not update the release PR before execution."
+      "criterion": "`workflow_dispatch` with `release_source_sha` releases that commit using the current workflow run's commit as the orchestration revision. The SHA must be 40 lowercase hex characters, resolve to that same commit, lie on the triggering `main` commit's history, and equal the exact merge commit of one GitHub-verified PR merged into `main` from `callisto/version-packages` or `callisto/version-packages--<40-hex>` in the same repository. An invalid explicit source fails the candidate job without planning or updating the release PR. A recovery run, like a push run, waits for a successful push or merge-queue CI run on the triggering commit and on the source before it publishes, and does not update the release PR before execution."
     },
     {
       "id": "REL-RERUN-06",
@@ -340,7 +340,7 @@
     },
     {
       "id": "REL-RERUN-08",
-      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on `origin` (one `git ls-remote` for all of them), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
+      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on every `origin` push URL (one `git ls-remote` per push URL for all of them), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
     },
     {
       "id": "REL-RERUN-09",
@@ -356,7 +356,7 @@
     },
     {
       "id": "REL-GH-01",
-      "criterion": "Every package with a publish target gets an annotated, unsigned tag named by its tag template, with message `Release <tag>`, on the source commit, pushed to the `origin` push URL."
+      "criterion": "Every package with a publish target gets an annotated, unsigned tag named by its tag template, with message `Release <tag>`, on the source commit, pushed with `git push origin` to every `origin` push URL exactly as Git rewrites it. The push carries only that tag: no followed tags, mirror or submodule push. The tag is satisfied only when every push URL holds it; a push URL that cannot be read leaves it unknown, and one holding the tag on another commit is a conflict."
     },
     {
       "id": "REL-GH-02",

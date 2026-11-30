@@ -75,7 +75,7 @@ use super::release_artifacts;
 pub(crate) use binding::Origin;
 pub(crate) use capability::canonical_root;
 pub use capability::{
-    build_release_intent, validate_local_release_intent, validate_release_intent, ValidatedReleaseIntent,
+    build_release_intent, validate_local_release_intent, validate_release_intent, UncheckedName, ValidatedReleaseIntent,
 };
 #[cfg(test)]
 pub(crate) use derive::canonical_operation_order;

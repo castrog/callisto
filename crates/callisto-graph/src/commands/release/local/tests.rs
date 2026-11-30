@@ -65,9 +65,17 @@ impl callisto_model::CommandRunner for UnreachableRemote {
 // An unreadable remote reports nothing, and git's own error never reaches the terminal.
 #[test]
 fn the_origin_tag_probe_is_quiet_when_the_remote_cannot_be_read() {
+    use crate::commands::release::provider::tag::native_remote_tests::{Fixture, HOST};
+    let fixture = Fixture::new();
+    fixture.origin(&format!("{HOST}missing.git"));
+    let remote = crate::commands::release::provider::tag::native_remote_tests::prepared_git_remote(
+        &fixture.work(),
+        &fixture.runner(),
+    )
+    .unwrap();
     let probe = OriginTagProbe {
-        endpoint: "https://example.invalid/r.git".to_owned(),
-        cwd: std::path::PathBuf::from("."),
+        remote,
+        cwd: fixture.work(),
         tags: std::collections::BTreeSet::from(["a@1.0.0".to_owned()]),
     };
     let runner = UnreachableRemote {
@@ -78,6 +86,27 @@ fn the_origin_tag_probe_is_quiet_when_the_remote_cannot_be_read() {
         !runner.used_live_echo.load(std::sync::atomic::Ordering::SeqCst),
         "the probe must use run_quiet, not the live-echoing run_with_timeout"
     );
+}
+
+/// A tag one push destination lacks has not reached `origin`, even when another destination holds it.
+#[test]
+fn the_origin_tag_probe_reads_every_push_destination() {
+    use crate::commands::release::provider::tag::native_remote_tests::{Fixture, HOST};
+    let fixture = Fixture::new();
+    fixture.origin(&format!("{HOST}fetch.git"));
+    fixture.add_config("remote.origin.pushurl", &format!("{HOST}push.git"));
+    fixture.add_config("remote.origin.pushurl", &format!("{HOST}wrong.git"));
+    fixture.land("push.git", "HEAD");
+    let runner = fixture.runner();
+    let remote =
+        crate::commands::release::provider::tag::native_remote_tests::prepared_git_remote(&fixture.work(), &runner)
+            .unwrap();
+    let probe = OriginTagProbe {
+        remote,
+        cwd: fixture.work(),
+        tags: std::collections::BTreeSet::from(["v1".to_owned()]),
+    };
+    assert_eq!(probe.missing(&runner), ["v1"]);
 }
 
 fn git(root: &Path, args: &[&str]) {
@@ -314,7 +343,7 @@ impl callisto_model::CommandRunner for OfflineRunner {
                 program: program.to_owned(),
             });
         }
-        if args.first() == Some(&"ls-remote") {
+        if callisto_fixtures::git::subcommand(args) == Some("ls-remote") && !args.contains(&"--get-url") {
             return Ok(callisto_model::CommandOutput {
                 exit_code: Some(0),
                 stdout: String::new(),

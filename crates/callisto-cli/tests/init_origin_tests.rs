@@ -82,7 +82,7 @@ fn a_workflow_or_artifact_target_without_a_hosted_origin_is_e299_with_the_push_h
                 assert_eq!(output.status.code(), Some(1), "{context}");
                 assert!(text.contains("E299"), "{context}");
                 assert!(
-                    origin.is_none() || squashed.contains("gitremoteget-url--pushorigin"),
+                    origin.is_none() || squashed.contains("gitremoteget-url--push--allorigin"),
                     "{context}"
                 );
                 assert!(

@@ -335,7 +335,7 @@ fn fixture_workspace<'a>(
         graph,
         tags: std::cell::OnceCell::new(),
         git: std::cell::OnceCell::new(),
-        origin_url: std::cell::OnceCell::new(),
+        origin_cache: Default::default(),
         runner,
         manifest_cache: Default::default(),
         identity: crate::IdentityIndex::default(),
