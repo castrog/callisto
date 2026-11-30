@@ -270,7 +270,10 @@ fn the_changed_package_is_marked_so_enter_through_the_wizard_records_it() {
     let screen = add.screen();
     assert!(screen.contains("1 * b\r\n  2   a\r\n"), "{screen}");
     assert!(screen.contains("patch  b"), "the review lists the bump:\n{screen}");
+    // Before `callisto version`, `release --dry-run` still shows the old versions.
     assert!(screen.contains("Next:"), "{screen}");
+    assert!(screen.contains("`callisto version --dry-run`"), "{screen}");
+    assert!(!screen.contains("release --dry-run"), "{screen}");
     assert_eq!(changesets(dir.path()), ["---\nb: patch\n---\n\nFix b\n"]);
 }
 
