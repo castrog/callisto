@@ -298,6 +298,42 @@ fn yes_alone_versions_independently_and_writes_the_workflow() {
     assert!(dir.path().join(".github/workflows/callisto-release.yml").exists());
     assert!(run.out.contains("Next steps:"), "{}", run.out);
     assert!(run.out.contains("callisto add"), "{}", run.out);
+    assert!(run.out.contains(ACTIONS_PR_SETTING), "{}", run.out);
+}
+
+/// The repository setting the generated workflow needs to open its release PR.
+const ACTIONS_PR_SETTING: &str = "Allow GitHub Actions to create and approve pull requests";
+
+// Without a workflow `init` still says what to do next, and leaves out the steps only a workflow needs.
+#[test]
+fn next_steps_follow_every_write_and_name_workflow_settings_only_with_a_workflow() {
+    let offline = workspace(0);
+    let skipped = InitArgs {
+        yes: true,
+        ..Default::default()
+    };
+    let unbuilt = run_init_with_runner(
+        offline.path(),
+        skipped,
+        false,
+        vec![],
+        false,
+        &FakeLsRemote { stdout: "" },
+    );
+    let declined = workspace(0);
+    let no_workflow = InitArgs {
+        yes: true,
+        no_workflow: true,
+        ..Default::default()
+    };
+    let declined = run_init(declined.path(), no_workflow, false, vec![], false);
+    for run in [unbuilt, declined] {
+        assert_eq!(run.result.unwrap(), ExitCode::SUCCESS);
+        assert!(run.out.contains("Next steps:"), "{}", run.out);
+        assert!(run.out.contains("callisto version --dry-run"), "{}", run.out);
+        assert!(!run.out.contains(ACTIONS_PR_SETTING), "{}", run.out);
+        assert!(!run.out.contains("repository secrets"), "{}", run.out);
+    }
 }
 
 // The unrequested workflow never fails `init`: with the release tag unresolvable it is skipped with a warning.
@@ -351,6 +387,7 @@ fn the_advertised_workflow_retry_writes_only_the_workflow() {
         config
     );
     assert!(run.out.contains("Next steps:"), "{}", run.out);
+    assert!(run.out.contains(ACTIONS_PR_SETTING), "{}", run.out);
     assert!(!run.out.contains("Initialized callisto configuration"), "{}", run.out);
     assert!(run.out.contains("Wrote "), "{}", run.out);
 }
