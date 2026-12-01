@@ -1,0 +1,159 @@
+{
+  "cli_version": "0.13.5-nightly.202611160626.76f1b5129",
+  "checkpoint_id": "01M8QWC1FM5NBWPKQV9ZNWPX13",
+  "session_id": "f73edecc-bba7-47cf-99e0-2239c54c667f",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-01T04:04:08.385189Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    ".changeset/lively-ravens-bound.md",
+    ".changeset/tough-pandas-leap.md",
+    "README.md",
+    "crates/callisto-cli/src/commands/init.rs",
+    "crates/callisto-cli/src/commands/init/tests.rs",
+    "crates/callisto-cli/src/commands/release.rs",
+    "crates/callisto-cli/src/error.rs",
+    "crates/callisto-cli/src/render/mod.rs",
+    "crates/callisto-cli/tests/closed_stream_tests.rs",
+    "crates/callisto-cli/tests/durable_release_e2e_tests.rs",
+    "crates/callisto-cli/tests/git_process_count_tests.rs",
+    "crates/callisto-cli/tests/init_origin_tests.rs",
+    "crates/callisto-cli/tests/init_recovery_tests.rs",
+    "crates/callisto-cli/tests/partial_run_tests.rs",
+    "crates/callisto-cli/tests/release_command_e2e_tests.rs",
+    "crates/callisto-cli/tests/shallow_clone_e2e_tests.rs",
+    "crates/callisto-cli/tests/snapshots/schema_guard_test__diagnostic_code_wire_names_are_stable.snap",
+    "crates/callisto-cli/tests/version_resume_tests.rs",
+    "crates/callisto-fixtures/src/lib.rs",
+    "crates/callisto-fixtures/src/locked.rs",
+    "crates/callisto-graph/src/aggregate.rs",
+    "crates/callisto-graph/src/aggregate/tests.rs",
+    "crates/callisto-graph/src/apply/preflight/tests.rs",
+    "crates/callisto-graph/src/apply/tests.rs",
+    "crates/callisto-graph/src/cascade/tests.rs",
+    "crates/callisto-graph/src/commands/init.rs",
+    "crates/callisto-graph/src/commands/init/changesets.rs",
+    "crates/callisto-graph/src/commands/init/tests.rs",
+    "crates/callisto-graph/src/commands/mod.rs",
+    "crates/callisto-graph/src/commands/registry_argv.rs",
+    "crates/callisto-graph/src/commands/release/derive.rs",
+    "crates/callisto-graph/src/commands/release/local.rs",
+    "crates/callisto-graph/src/commands/release/mod.rs",
+    "crates/callisto-graph/src/commands/release/pending.rs",
+    "crates/callisto-graph/src/commands/release/provider/tag.rs",
+    "crates/callisto-graph/src/commands/release_decision.rs",
+    "crates/callisto-graph/src/commands/release_execution.rs",
+    "crates/callisto-graph/src/commands/version.rs",
+    "crates/callisto-graph/src/config/resolve.rs",
+    "crates/callisto-graph/src/error.rs",
+    "crates/callisto-graph/src/infer.rs",
+    "crates/callisto-graph/src/lib.rs",
+    "crates/callisto-graph/src/release_preview.rs",
+    "crates/callisto-graph/src/tags.rs",
+    "crates/callisto-graph/src/walk/tests.rs",
+    "crates/callisto-graph/tests/graph_tests.rs",
+    "crates/callisto-graph/tests/matrix_tests.rs",
+    "crates/callisto-graph/tests/snapshot_tests.rs",
+    "crates/callisto-graph/tests/tag_glob_cache_count_test.rs",
+    "crates/callisto-model/src/atomic.rs",
+    "crates/callisto-model/src/diagnostic.rs",
+    "crates/callisto-model/src/report.rs",
+    "crates/callisto-model/src/strict_fs.rs",
+    "docs/errors.md",
+    "docs/releasing.md",
+    "docs/specs/cli.json",
+    "docs/specs/release.json"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "f737d3a3cc0c",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 5618,
+    "cache_read_tokens": 2597722,
+    "output_tokens": 2455,
+    "api_call_count": 6
+  },
+  "session_token_usage": {
+    "input_tokens": 396,
+    "cache_creation_tokens": 745751,
+    "cache_read_tokens": 54662127,
+    "output_tokens": 158718,
+    "api_call_count": 191
+  },
+  "redaction": {
+    "replacements": 28,
+    "layers": {
+      "betterleaks": 28,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 12,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 9
+  },
+  "summary": {
+    "intent": "Make release tags reach exactly the destinations `git push origin` would, fixing four confirmed defects (double-rewritten push URL, only first push URL handled, canonicalization altering repo path, push.followTags publishing unrelated tags) across all remote consumers, then push and link to trail 494.",
+    "outcome": "Implemented by-name push/ls-remote with command-scoped overrides and aggregated per-destination observation, migrated all consumers, merged main's Origin rewrite, passed the full gate through two Codex rounds, and opened draft PR #654 linked to trail 494 with one low deferred.",
+    "learnings": {
+      "repo": [
+        "Release remote handling is centralized around an `Origin` enum (Missing/Hosted/NotHosted) from main's #648; workspace caches it once via `OriginCache` (replacing public `Workspace.origin_url`), so plan, tag probe and checks share one read.",
+        "Pinned derivation snapshots include remote identity digests; changing what the remote identity binds (exact push URLs) moves only digests, and plans from older Callisto versions won't match.",
+        "E2E CLI tests use a fake `git` in the harness with an argv allowlist; new by-name argv with `-c` pairs required teaching the fake to skip `-c` pairs, route `origin` to the bare remote, and allow new local reads.",
+        "git_process_count tests must count only network `ls-remote` calls, since the route check is local.",
+        "Sandbox sets `GIT_SSH_COMMAND`, which overrides `core.sshCommand`; fixtures must set it explicitly to be hermetic.",
+        "Reading by remote name is unsafe: fetch-only settings like `remote.origin.uploadpack` can redirect the read; reads must go through a Callisto-only scratch remote (`callisto-read:`), and a config remote with that exact name must be refused.",
+        "Git treats dash-leading values passed to `git config` as values, so no `--` guard is needed.",
+        "Without `--all`, `git remote get-url --push` shows only the first push URL; E132/E299 help and docs/errors.md now say `--all`."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-graph/src/commands/release/binding.rs",
+          "finding": "Rewritten to read every push URL via Git, aggregate Exact/Missing/Conflict/Indeterminate, and keep main's Origin API on top of destination reads."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/provider/tag.rs",
+          "finding": "Tag push now goes by remote name with mirror=false, --no-follow-tags and --recurse-submodules=no; confirms every destination after push."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/local.rs",
+          "finding": "OriginTagProbe migrated to the same destination reads, with a sibling failing test added."
+        },
+        {
+          "path": "crates/callisto-graph/src/lib.rs",
+          "finding": "Workspace origin cache replaced with OriginCache so origin is read once per workspace."
+        }
+      ],
+      "workflow": [
+        "Writing failing tests first against an SSH-routed real-git fixture (not argv-matching fakes) cleanly demonstrated all four defects before the fix.",
+        "Background gate runs sometimes lost exit codes; rerunning with logged exit codes was needed to judge by exit code.",
+        "Codex rounds found real high-severity issues in the primitive itself that the spike did not catch; each fix got a regression test shown failing first.",
+        "Peer-session push authorization was conditioned on a clean full gate and Codex round, which was followed.",
+        "Merge conflicts with a concurrent rewrite of the same boundary were resolved by keeping main's API and replacing internals."
+      ]
+    },
+    "friction": [
+      "Merge with main conflicted heavily because #648 rewrote the same origin boundary, requiring a rework of binding.rs, lib.rs and tests.",
+      "Initial pre-push failed on formatting and lint caught an unused `origin` parameter in `Release::new` callers, needing multiple gate reruns.",
+      "A tag-test migration script failed on a debug print and count mismatches before succeeding.",
+      "Many E2E suites broke because the fake git did not understand the new argv, requiring harness changes.",
+      "Help-text change broke an init test expectation, needing an extra full test rerun.",
+      "Background gate output didn't capture exit codes the first time."
+    ],
+    "open_items": [
+      "Deferred low: a `remote.origin.receivepack` command naming a different repository sends the push there while Callisto still reads the URL; the release fails loudly after the push and no wrong tag is adopted (Codex rated medium, downgraded).",
+      "`just fuzz-check` not run because no public callisto-model/manifests signatures changed.",
+      "Bench was not compared against main, so the exact per-run git process delta is inferred from the process listing.",
+      "Draft PR #654 is awaiting CI and review."
+    ]
+  }
+}
