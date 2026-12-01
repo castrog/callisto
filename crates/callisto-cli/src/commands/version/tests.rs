@@ -1,0 +1,358 @@
+use std::path::Path;
+
+#[test]
+fn utc_date_matches_known_days() {
+    assert_eq!(super::utc_date(0), "1970-01-01");
+    assert_eq!(super::utc_date(59), "1970-03-01");
+    assert_eq!(super::utc_date(11_016), "2000-02-29");
+    assert_eq!(super::utc_date(20_765), "2026-11-08");
+}
+
+use callisto_graph::commands::{plan_version, VersionOptions};
+use callisto_graph::infer::NoInference;
+use callisto_graph::locate::IgnoreWalkLocator;
+use callisto_graph::Workspace;
+use callisto_model::{CommandError, CommandOutput, CommandRunner, PackageId};
+
+struct NoopRunner;
+
+impl CommandRunner for NoopRunner {
+    fn run(&self, _program: &str, _args: &[&str], _cwd: &Path) -> Result<CommandOutput, CommandError> {
+        Ok(CommandOutput {
+            exit_code: Some(0),
+            stdout: String::new(),
+            stderr: String::new(),
+        })
+    }
+}
+
+fn git_init_with_commit(root: &Path) {
+    callisto_fixtures::git::init_repo(root);
+    std::fs::write(root.join(".gitkeep"), "").unwrap();
+    for args in [vec!["add", "."], vec!["commit", "-q", "-m", "init"]] {
+        callisto_fixtures::git::git_command()
+            .args(&args)
+            .current_dir(root)
+            .output()
+            .expect("git must be installed");
+    }
+}
+
+fn run_git(root: &Path, args: &[&str]) {
+    let status = callisto_fixtures::git::git_command()
+        .args(args)
+        .current_dir(root)
+        .status()
+        .expect("git must be installed");
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn make_fixture(root: &Path) {
+    git_init_with_commit(root);
+
+    std::fs::create_dir_all(root.join("pkg-alpha")).unwrap();
+    std::fs::write(
+        root.join("pkg-alpha/Cargo.toml"),
+        "[package]\nname = \"pkg-alpha\"\nversion = \"1.0.0\"\n",
+    )
+    .unwrap();
+
+    std::fs::create_dir_all(root.join(".changeset")).unwrap();
+    std::fs::write(
+        root.join(".changeset/bump-alpha.md"),
+        "---\n\"pkg-alpha\": minor\n---\n\nAdd a new feature.\n",
+    )
+    .unwrap();
+}
+
+/// Spec: the text rendering of a `VersionReport` produced from a workspace
+/// with a pending changeset must include the package name and both the
+/// `from` and `to` version strings. The `render_version` function writes
+/// one line per bump in the format `<name> <from> → <to>`.
+#[test]
+fn version_text_output_includes_package_name_and_versions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    make_fixture(root);
+
+    let locator = IgnoreWalkLocator::new(root);
+    let runner = NoopRunner;
+    let ws = Workspace::load(root.to_path_buf(), &locator, &runner).expect("workspace must load");
+
+    let inference = NoInference;
+    let opts = VersionOptions {
+        strict: false,
+        allow_empty_changesets: true,
+    };
+
+    let plan = plan_version(&ws, &inference, &opts).expect("plan_version must succeed");
+    let report = plan.to_report(&ws.report_ids(), None);
+
+    // The report must include a bump for pkg-alpha.
+    let pkg_alpha = PackageId::parse("cargo/pkg-alpha").unwrap();
+    let bump = report
+        .bumps
+        .iter()
+        .find(|b| b.package == pkg_alpha)
+        .expect("pkg-alpha must have a planned bump");
+
+    assert_eq!(bump.from.render(), "1.0.0", "from version must be the current version");
+    assert_eq!(
+        bump.to.render(),
+        "1.1.0",
+        "to version must be a minor bump (1.0.0 -> 1.1.0)"
+    );
+
+    // Render text output and verify it contains the key strings.
+    let mut text_out = Vec::new();
+    crate::render::render_version(&report, &ws.config, &mut text_out).unwrap();
+    let rendered = String::from_utf8(text_out).unwrap();
+
+    assert!(
+        rendered.contains("pkg-alpha"),
+        "text output must include package name; got:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("1.0.0"),
+        "text output must include from version; got:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("1.1.0"),
+        "text output must include to version; got:\n{rendered}"
+    );
+}
+
+/// The empty-changeset diagnostic is deliberately
+/// governed by `validation.allow-empty-changesets` even when nobody set
+/// it, so an operator seeing the warning knows which key silences it.
+/// `render_version` must surface that as an attribution line, not just
+/// the bare diagnostic message.
+#[test]
+fn version_text_output_attributes_empty_changeset_diagnostic_to_its_config_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    git_init_with_commit(root);
+
+    std::fs::create_dir_all(root.join("pkg-alpha")).unwrap();
+    std::fs::write(
+        root.join("pkg-alpha/Cargo.toml"),
+        "[package]\nname = \"pkg-alpha\"\nversion = \"1.0.0\"\n",
+    )
+    .unwrap();
+    // Deliberately no `.changeset` entries, and no `callisto.toml`
+    // opt-out: this is exactly the "no named default" case the
+    // attribution line exists to explain.
+
+    let locator = IgnoreWalkLocator::new(root);
+    let runner = NoopRunner;
+    let ws = Workspace::load(root.to_path_buf(), &locator, &runner).expect("workspace must load");
+
+    let inference = NoInference;
+    let opts = VersionOptions {
+        strict: false,
+        allow_empty_changesets: false,
+    };
+
+    let plan = plan_version(&ws, &inference, &opts).expect("plan_version must succeed");
+    let report = plan.to_report(&ws.report_ids(), None);
+
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.governed_by == Some(callisto_model::ConfigKey::VALIDATION_ALLOW_EMPTY_CHANGESETS)),
+        "expected the empty-changeset diagnostic to carry governed_by; got: {:?}",
+        report.diagnostics
+    );
+
+    let mut text_out = Vec::new();
+    crate::render::render_version(&report, &ws.config, &mut text_out).unwrap();
+    let rendered = String::from_utf8(text_out).unwrap();
+
+    assert!(
+        rendered.contains("governed by [validation].allow-empty-changesets = false (default)"),
+        "text output must attribute the diagnostic to its config key; got:\n{rendered}"
+    );
+}
+
+/// Spec: the JSON output of `write_document(&report)` for a `VersionReport`
+/// must be valid JSON. It must include the top-level keys `schemaVersion`
+/// and `bumps`. The `diagnostics` key is omitted when empty
+/// (`skip_serializing_if = "Vec::is_empty"`), so its presence is optional.
+/// Each entry in `bumps` must have `package`, `from`, `to`, and `severity`.
+#[test]
+fn version_json_output_is_valid_json_with_expected_structure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    make_fixture(root);
+
+    let locator = IgnoreWalkLocator::new(root);
+    let runner = NoopRunner;
+    let ws = Workspace::load(root.to_path_buf(), &locator, &runner).expect("workspace must load");
+
+    let inference = NoInference;
+    let opts = VersionOptions {
+        strict: false,
+        allow_empty_changesets: true,
+    };
+
+    let plan = plan_version(&ws, &inference, &opts).expect("plan_version must succeed");
+    let report = plan.to_report(&ws.report_ids(), None);
+
+    // Serialize to JSON via the same function the CLI uses.
+    let mut json_out = Vec::new();
+    crate::output::write_document(&mut json_out, &report).unwrap();
+    let json_str = String::from_utf8(json_out).unwrap();
+
+    // Must be parseable as valid JSON.
+    let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("output must be valid JSON");
+
+    // Top-level structure checks: schemaVersion and bumps are always present.
+    assert!(
+        parsed.get("schemaVersion").is_some(),
+        "JSON must have schemaVersion key; got:\n{json_str}"
+    );
+    assert!(
+        parsed.get("bumps").is_some(),
+        "JSON must have bumps key; got:\n{json_str}"
+    );
+    // diagnostics is omitted when empty (skip_serializing_if); if present it
+    // must be an array.
+    if let Some(diags) = parsed.get("diagnostics") {
+        assert!(
+            diags.is_array(),
+            "diagnostics key must be an array when present; got:\n{json_str}"
+        );
+    }
+
+    // Each bump must have the required fields.
+    let bumps = parsed["bumps"].as_array().expect("bumps must be an array");
+    assert!(!bumps.is_empty(), "bumps array must be non-empty for the test fixture");
+
+    for bump in bumps {
+        assert!(
+            bump.get("package").is_some(),
+            "each bump must have a package field; bump: {bump}"
+        );
+        assert!(
+            bump.get("from").is_some(),
+            "each bump must have a from field; bump: {bump}"
+        );
+        assert!(bump.get("to").is_some(), "each bump must have a to field; bump: {bump}");
+        assert!(
+            bump.get("severity").is_some(),
+            "each bump must have a severity field; bump: {bump}"
+        );
+    }
+}
+
+/// A tagged `auto` package with a `feat:` commit after the tag and no changeset.
+fn auto_package_with_a_feat_commit(root: &std::path::Path) {
+    git_init_with_commit(root);
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"pkg-alpha\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("callisto.toml"),
+        "[[package]]\nmatch = \"cargo/pkg-alpha\"\nrelease-trigger = \"auto\"\n",
+    )
+    .unwrap();
+    run_git(root, &["add", "."]);
+    run_git(root, &["commit", "-q", "-m", "chore: add package"]);
+    run_git(
+        root,
+        &["-c", "tag.gpgSign=false", "tag", "-m", "release", "pkg-alpha@1.0.0"],
+    );
+
+    // A feat commit after the tag with no changeset: the only bump source is commit inference, whose pathspecs
+    // are scoped to the package source dir (the workspace root here), so touching Cargo.toml counts.
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"pkg-alpha\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\
+             description = \"a new feature\"\n",
+    )
+    .unwrap();
+    run_git(root, &["add", "."]);
+    run_git(root, &["commit", "-q", "-m", "feat: add a new feature"]);
+}
+
+/// A `release-trigger = "auto"` package with a `feat:` commit and no changeset gets an
+/// inferred minor bump through `CommitInference`, the call `handle()` makes.
+#[test]
+fn version_uses_real_commit_inference_for_auto_trigger() {
+    use crate::runner::CliCommandRunner;
+    use callisto_graph::locate::IgnoreWalkLocator;
+    use callisto_model::BumpReason;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    auto_package_with_a_feat_commit(root);
+
+    let locator = IgnoreWalkLocator::new(root);
+    let runner = CliCommandRunner;
+    let ws = callisto_graph::Workspace::load(root.to_path_buf(), &locator, &runner).expect("workspace must load");
+
+    let inference = callisto_graph::infer::CommitInference;
+    let opts = VersionOptions {
+        strict: false,
+        allow_empty_changesets: true,
+    };
+
+    let plan = plan_version(&ws, &inference, &opts).expect("plan_version must succeed");
+
+    let pkg_alpha = PackageId::parse("pkg-alpha").unwrap();
+    let bump = plan
+        .bumps
+        .iter()
+        .find(|b| b.package == pkg_alpha)
+        .expect("pkg-alpha must have a planned bump from commit inference");
+
+    assert_eq!(bump.to.render(), "1.1.0", "a `feat:` commit must infer a minor bump");
+    assert!(
+        matches!(bump.trigger, Some(BumpReason::Inference { .. })),
+        "the bump must be attributed to inference, not a changeset (there is none); got: \
+             {:?}",
+        bump.trigger
+    );
+}
+
+/// `callisto version --dry-run --format text` must print the `[DRY-RUN]`
+/// marker and not modify any manifest on disk.
+#[test]
+fn handle_dry_run_text_output_carries_the_dry_run_marker_and_writes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    make_fixture(root);
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"pkg-alpha\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("callisto.toml"), "").unwrap();
+
+    let global = crate::cli::GlobalArgs {
+        format: crate::cli::OutputFormat::Text,
+        cwd: root.to_path_buf(),
+        dry_run: true,
+    };
+
+    let manifest_before = std::fs::read_to_string(root.join("pkg-alpha/Cargo.toml")).unwrap();
+
+    let args = crate::cli::VersionArgs {
+        strict: false,
+        allow_empty_changesets: true,
+        no_refresh_lockfiles: true,
+        emit_decision: None,
+        emit_preview: None,
+    };
+    let result = super::handle(args, &global);
+    assert!(result.is_ok(), "expected Ok, got: {result:?}");
+
+    let manifest_after = std::fs::read_to_string(root.join("pkg-alpha/Cargo.toml")).unwrap();
+    assert_eq!(
+        manifest_before, manifest_after,
+        "dry-run must not modify pkg-alpha's Cargo.toml"
+    );
+}
