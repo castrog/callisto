@@ -1,0 +1,14 @@
+{
+  "tool_use_id": "01a218cb-fe25-7fa1-a766-83074cf5c9f7",
+  "agent_id": "01a218cb-fe25-7fa1-a766-83074cf5c9f7",
+  "subagent_type": "bug-hunter",
+  "token_usage": {
+    "input_tokens": 59533,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 6422912,
+    "output_tokens": 17854,
+    "api_call_count": 22
+  },
+  "started_at": "2026-11-26T08:59:14.27649-08:00",
+  "completed_at": "2026-11-26T09:30:32.317928-08:00"
+}
