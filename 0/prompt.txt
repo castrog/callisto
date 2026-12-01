@@ -1,0 +1,38 @@
+PR on trail 487: release --dry-run warns when a package name is already taken on its registry, like the real release does. Branch wp-dry-run-name-check. Evidence: the timed walkthrough report is the last assistant message of session aa9c2531 (read ~/.claude/projects/*/aa9c2531-*.jsonl) and its fixtures are under /tmp/claude-501/wt487. The walkthrough's Cargo crate name existed on crates.io under another project; the dry run still said 'publish to crates.io' and the name check (E322, foreign_repository_warning in crates/callisto-graph/src/commands/release/provider/registry.rs ~52) runs only during the real release. Fix: the preview runs the same check through the same code path the provider uses (no copy), as a warning in the preview (text and JSON diagnostics), best effort when the registry is unreachable (a note, never a failure). Watch git/network process budgets: one registry lookup per package is already what release does; do not add more than the real run. Setup: /usr/bin/git fetch origin && /usr/bin/git worktree add -b <branch> .claude/worktrees/<branch> origin/main (not EnterWorktree); run everything from there. Read AGENTS.md first. Rules: reproduce with a FAILING test first (show it fails before the fix); fix at the boundary; sweep siblings of the same class; changeset per AGENTS.md for user-visible changes (callisto add --package cargo/callisto-cli:<bump> --summary ..., short and user-facing). Full gate by exit code (just pre-push && just lint && just doc-check && just test, network/pty unsandboxed; just fuzz-check if callisto-model public signatures change). Then ONE targeted Codex review: codex exec --sandbox workspace-write -o <file> reviewing git diff origin/main...HEAD for this topic, siblings, throwaway failing tests in a scratch copy only, confirmed failures with severity. MERGE RULE: fix high/medium/regressions; a low needing unusual input gets one batch then goes in your report; at most two Codex rounds. Then commit signed, git push origin HEAD:refs/heads/<branch>, verify ls-remote and gh api .../commits/<sha> --jq .commit.verification.reason == valid, link with entire trail link <trail> --branch <branch> --base main, then entire trail ci-pr <trail> --branch <branch> to open the PR (never gh pr create). You are authorized to push and link once green. Report: branch, sha, PR number, gate exit codes, Codex result, deferred lows. Rules (from the lead session close-gap-for-alpha). Be thorough before a push: a push costs a paid review, so find problems locally first.
+- Read AGENTS.md. Prefer a type or private constructor over a check; delete checks a type makes redundant; fix sibling call sites in the same PR.
+- A check, preview, dry run or test must run on exactly the structure the real path executes (one shared graph or derivation, the real tool), never a projection, copy or re-implementation. When fixing a failing or flaky test, assert the measured behaviour still happens.
+- No new traits, async or frameworks. No new error codes, JSON keys or flags without asking the lead.
+- Work in a named worktree off fresh origin/main. Write the failing test first for behaviour changes.
+- Before reporting a change as ready to push, run the AGENTS.md gate in full and judge each by exit code: `just pre-push && just lint && just doc-check && just test` (workspace-wide, not just the touched crate; tests elsewhere read scripts, specs and error registries). Run network/pty tests unsandboxed. Iterate with scoped `cargo test -p` while working.
+- If you change a public signature in callisto-manifests or callisto-model, also run `just fuzz-check` (the fuzz crate is outside the workspace, so crate tests miss it).
+- Run `cargo mutants --in-place --in-diff` only for new decision logic, not for merges, renames, docs, CI or tests; never commit mutants.out*.
+- Merges and conflict resolutions: resolve, run the touched crate's tests, push. Nothing else.
+- Changeset (`cargo run -p callisto-cli -- add ...`) only for user-visible changes, written for users.
+- Every push triggers a paid review. Before reporting, run the checklist in /Users/gabe/.claude/jobs/d58474bb/tmp/review-checklist.md against your full diff. Push once, only after the lead has read your diff and says push; for an existing PR, commit locally and report the worktree and sha first.
+- Signed commits, no session trailer. Merge the latest origin/main right before pushing (no rebase, no force-push). Push with git push origin HEAD:refs/heads/<branch>, confirm with git ls-remote, link the given trail, open with entire trail ci-pr.
+- Trails are semantic outcomes shared by many PRs. Never change a trail's title or description (no `entire trail update` on it, no `entire trail create` to rename it). Put PR-specific text in the PR body with `gh pr edit <n> --body-file`. Link your branch to the trail the lead named; if your work does not fit that trail's outcome, ask the lead instead of linking it anyway.
+- If CI fails, fix that failure only. If Entire raises findings, fix only wrong results, broken recovery, security issues or checks that cannot fail; report the rest to the lead.
+- Report to the lead (close-gap-for-alpha) in under 5 lines: PR, sha, what you ran.
+- CARGO_BUILD_JOBS is cores/5; never run two cargo builds in one worktree.
+- Findings: the lead writes a row in /Users/gabe/Projects/callisto/.claude/plans/FINDINGS-LEDGER.md (class, owning boundary, codebase-wide sweep, fix level) before any fix is briefed. If you find a finding without a row, stop and ask the lead.
+- Prompt UI is final: line-based lists (plain text + inquire single-line Text). Findings about the prompt library's own behaviour are dismissed with a documented limit; fix only behaviour Callisto owns. Never redesign the prompt UI in response to a finding.
+
+---
+
+<task-notification>
+<task-id>bgul8k6qm</task-id>
+<tool-use-id>toolu_01LY1mT14osExzaeh91LGApz</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/9ac48c72-9565-4eca-89e9-8caa9ca03e45/tasks/bgul8k6qm.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full workspace test suite" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bmsqmt8px</task-id>
+<tool-use-id>toolu_01JxTuPZVpVHc3JFiYGC2FYq</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/9ac48c72-9565-4eca-89e9-8caa9ca03e45/tasks/bmsqmt8px.output</output-file>
+<status>completed</status>
+<summary>Background command "Run Codex targeted review round 1" completed (exit code 0)</summary>
+</task-notification>
