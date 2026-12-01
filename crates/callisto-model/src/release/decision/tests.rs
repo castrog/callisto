@@ -200,6 +200,16 @@ fn a_decision_schema_other_than_the_written_one_is_unsupported() {
     );
     for schema in [1, 2, ReleaseDecisionV1::SCHEMA_VERSION + 1] {
         wire["schemaVersion"] = serde_json::json!(schema);
+        // An older build wrote no `consumedChangesets`; the refusal still names the version, not the missing field.
+        let mut older = wire.clone();
+        older.as_object_mut().unwrap().remove("consumedChangesets");
+        let error = serde_json::from_value::<ReleaseDecisionV1>(older)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!("unsupported release decision schema version {schema}")),
+            "{error}"
+        );
         let error = serde_json::from_value::<ReleaseDecisionV1>(wire.clone())
             .unwrap_err()
             .to_string();

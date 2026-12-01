@@ -85,7 +85,9 @@ pub struct ReleaseDecisionV1 {
 struct ReleaseDecisionV1Wire {
     schema_version: u8,
     entries: Vec<ReleaseDecisionEntry>,
-    consumed_changesets: Vec<String>,
+    /// Optional here only so a decision from an older build, which has none, is refused by its version.
+    #[serde(default)]
+    consumed_changesets: Option<Vec<String>>,
     digest: DecisionDigest,
 }
 
@@ -96,10 +98,13 @@ impl<'de> Deserialize<'de> for ReleaseDecisionV1 {
     {
         let wire = ReleaseDecisionV1Wire::deserialize(deserializer)?;
         super::check_schema_version::<D::Error>(wire.schema_version, Self::SCHEMA_VERSION, "release decision")?;
+        let consumed = wire
+            .consumed_changesets
+            .ok_or_else(|| serde::de::Error::missing_field("consumedChangesets"))?;
         let decision = Self::new(wire.entries)
             .map_err(serde::de::Error::custom)?
-            .consuming(wire.consumed_changesets.iter().cloned());
-        if decision.consumed_changesets != wire.consumed_changesets {
+            .consuming(consumed.iter().cloned());
+        if decision.consumed_changesets != consumed {
             return Err(serde::de::Error::custom(
                 "release decision `consumedChangesets` must be sorted and free of duplicates",
             ));

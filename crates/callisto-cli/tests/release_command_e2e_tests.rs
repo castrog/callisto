@@ -367,7 +367,11 @@ fn a_committed_decision_from_an_older_build_is_refused() {
         let err = stderr(&out);
         assert!(!out.status.success(), "{case}: an older decision was accepted");
         assert!(err.contains("E166"), "{case}: {err}");
-        assert!(err.contains("callisto version"), "{case}: {err}");
+        assert!(err.contains("release-PR workflow"), "{case}: {err}");
+        assert!(
+            err.contains(&format!("schema version {}", decision["schemaVersion"])),
+            "{case}: {err}"
+        );
         assert!(!intent.exists(), "{case}");
     }
 }

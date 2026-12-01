@@ -8,7 +8,10 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use callisto_model::{CommandRunner, CommitSha, PublishTarget, ReleaseDecisionV1, ReleasePackageId, TagName, Version};
+use callisto_model::{
+    CommandRunner, CommitSha, PublishTarget, ReleaseDecisionEntry, ReleaseDecisionV1, ReleasePackageId, TagName,
+    Version,
+};
 
 use super::github::{github_release_for_tag, GitHubReleaseLookup};
 use super::provider::ProviderContext;
@@ -69,15 +72,17 @@ pub fn pending_releases<R: CommandRunner, D: DependencyResolver>(
         let Some(text) = git.read_at(&commit, decision_path)? else {
             continue;
         };
-        let decision: ReleaseDecisionV1 =
-            serde_json::from_str(&text).map_err(|error| GraphError::ReleaseDecisionDecode {
-                path: decision_path.to_path_buf(),
-                message: error.to_string(),
-            })?;
-        let missing = release_gaps(workspace, &context, tags, forge.as_deref(), &decision);
+        let decode_error = |error: serde_json::Error| GraphError::ReleaseDecisionDecode {
+            path: decision_path.to_path_buf(),
+            message: error.to_string(),
+        };
+        let released: ReleasedEntries = serde_json::from_str(&text).map_err(decode_error)?;
+        let missing = release_gaps(workspace, &context, tags, forge.as_deref(), &released.entries);
         if missing.is_empty() {
             break;
         }
+        // Only an unfinished release is released again, so only its decision must be one this build writes.
+        let decision: ReleaseDecisionV1 = serde_json::from_str(&text).map_err(decode_error)?;
         pending.push(PendingRelease {
             source,
             packages: decision
@@ -92,18 +97,24 @@ pub fn pending_releases<R: CommandRunner, D: DependencyResolver>(
     Ok(pending)
 }
 
-/// What `decision`'s release should have produced and has not.
+/// The packages any build's committed decision released, enough to tell whether that release finished.
+#[derive(serde::Deserialize)]
+struct ReleasedEntries {
+    entries: Vec<ReleaseDecisionEntry>,
+}
+
+/// What the release of `entries` should have produced and has not.
 fn release_gaps<R: CommandRunner, D: DependencyResolver>(
     workspace: &Workspace<'_, R, D>,
     context: &ProviderContext<'_>,
     tags: &TagIndex,
     forge: Option<&str>,
-    decision: &ReleaseDecisionV1,
+    entries: &[ReleaseDecisionEntry],
 ) -> Vec<String> {
     let mut gaps = Vec::new();
     let mut seen = BTreeSet::new();
     let owners = ReleaseOwners::of(workspace);
-    for entry in &decision.entries {
+    for entry in entries {
         // A package that is gone, or published nowhere, cannot be released now.
         let Some(package) = owners.get(&entry.package) else {
             continue;

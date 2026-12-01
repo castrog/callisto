@@ -424,7 +424,7 @@ pub enum GraphError {
     #[error("artifact manifest is not authorized by this release intent: {source}")]
     #[diagnostic(
         code(E136),
-        help("Regenerate the artifact manifest for this exact release intent; no artifact was uploaded.")
+        help("Re-run `callisto release artifact-manifest` for this exact release intent; no artifact was uploaded.")
     )]
     ArtifactManifest {
         #[source]
@@ -591,7 +591,7 @@ pub enum GraphError {
     #[error("cannot decode committed release decision at `{}`: {message}", .path.display())]
     #[diagnostic(
         code(E166),
-        help("Re-run `callisto version` with this build to write the release decision again; a build reads only the decision it writes, and this one was not treated as authorizing a release.")
+        help("Re-run the release-PR workflow with this build so it writes the release PR's decision again; a build reads only the decision it writes, and this one was not treated as authorizing a release. Release a commit an older build merged with that build.")
     )]
     ReleaseDecisionDecode { path: PathBuf, message: String },
 

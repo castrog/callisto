@@ -51,13 +51,6 @@ impl ReleaseIntentV1 {
                 expected: Self::SCHEMA_VERSION,
             });
         }
-        if wire.decision.schema_version != ReleaseDecisionV1::SCHEMA_VERSION {
-            return Err(ReleaseIntentError::UnsupportedSchemaVersion {
-                type_name: "release intent decision",
-                found: wire.decision.schema_version,
-                expected: ReleaseDecisionV1::SCHEMA_VERSION,
-            });
-        }
         if wire.snapshot.schema_version != ReleaseInputSnapshotV1::SCHEMA_VERSION {
             return Err(ReleaseIntentError::UnsupportedSchemaVersion {
                 type_name: "release intent snapshot",
