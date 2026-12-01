@@ -1,0 +1,182 @@
+{
+  "cli_version": "0.13.6-nightly.202612010623.ed6f8d34f",
+  "checkpoint_id": "01M8SKKX1K79HR688CH1B4A92S",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-01T20:09:47.029631Z",
+  "branch": "wp-read-current-schemas",
+  "checkpoints_count": 19,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "27f89c4611ae",
+  "checkpoint_transcript_start": 26676,
+  "transcript_lines_at_start": 26676,
+  "compact_transcript_start": 2429,
+  "token_usage": {
+    "input_tokens": 150,
+    "cache_creation_tokens": 1254049,
+    "cache_read_tokens": 42487468,
+    "output_tokens": 42347,
+    "api_call_count": 71,
+    "subagent_tokens": {
+      "input_tokens": 177,
+      "cache_creation_tokens": 287379,
+      "cache_read_tokens": 8443778,
+      "output_tokens": 42705,
+      "api_call_count": 92
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4528,
+    "cache_creation_tokens": 12151836,
+    "cache_read_tokens": 960952125,
+    "output_tokens": 1227902,
+    "api_call_count": 2011,
+    "subagent_tokens": {
+      "input_tokens": 2145,
+      "cache_creation_tokens": 3600330,
+      "cache_read_tokens": 104984493,
+      "output_tokens": 716962,
+      "api_call_count": 1073
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 86,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 14,
+      "entropy": 58,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 466
+  },
+  "summary": {
+    "intent": "Land the open CI cleanup PRs (#657, #659, #660, #661), then evaluate two external architecture reviews (Inkling and Codex) of the callisto model and turn the verified findings into a simple, non-over-engineered set of narrow trails and changes.",
+    "outcome": "CI PRs #659, #660 and #661 were updated and ready to merge, and #657 was pushed as e99d58f61 after the hung moon gate was bypassed. Five review claims were verified with throwaway probes, a three-trail plan was made (#509, #510, #511), and a workflow was launched to build C1 (read current schemas only) on trail #509.",
+    "learnings": {
+      "repo": [
+        "`just pre-push` calls `moon query projects --affected`, which can hang for hours. Run `cargo fmt --check`, `just lint`, doc-check and test directly as a workaround.",
+        "CI's linter install via hand-rolled curl failed with HTTP 618. It was replaced with `taiki-e/install-action` for zizmor and actionlint.",
+        "`zizmor --strict-collection .` (what CI runs) fails with exit 14 on tag-pinned actions, so hash pins are enforced by default. An invalid finding on #659 was dismissed with that reproduction.",
+        "Release execution is protected in the CLI. `release execute` re-derives the intent from the checkout and refuses unless it matches exactly, so the public-field and digest issues are library-API risks only.",
+        "`ReleaseDecisionV1` and `ReleaseIntentV1` have public fields. Fixing this means following the private-field, validating-constructor, accessor pattern already used by `ReleaseOperationObservationV1` and the run envelope.",
+        "Generic `Deserialize` for `Version` tries SemVer then PEP 440, and for `VersionReq` tries Cargo, npm, then PyPI. Probes showed PyPI 1.2.3 round-trips as SemVer and npm exact 1.2.3 becomes a caret range that matches 1.2.4.",
+        "The decision decoder checks the schema number and `consumedChangesets` but not which reasons a schema allows, so a correctly digested schema-1 decision with `unreleasedVersion` decodes.",
+        "The docs say intent schema 5 (`wire-compat.md:11`, `docs/specs/release.json`) while the code writes 6 (`intent.rs:99`).",
+        "`AbsentProof` can be minted from a public `ProviderObservationV1::Absent` with no provider query, so the comment at `release_observation.rs:161` overstates the guarantee.",
+        "`just bench` times status, version --dry-run and release --dry-run at 50-500 packages and counts git processes. It is the required before/after check for performance claims.",
+        "Changes to `callisto-model`'s public API need `fuzz-check` and a `**Breaking:**` changeset when behavior changes."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-graph/src/commands/release/capability.rs",
+          "line": 397,
+          "end_line": 406,
+          "finding": "`release execute` re-derives the intent from the checkout and refuses unless it matches exactly, which is what protects users from mutated library values."
+        },
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "line": 142,
+          "finding": "A comment implies schema-specific reason validation, but the decoder does not enforce it, so a schema-1 decision with `unreleasedVersion` decodes."
+        },
+        {
+          "path": "crates/callisto-model/src/release/intent.rs",
+          "line": 99,
+          "finding": "The intent schema version constant is 6, while some docs still say 5."
+        },
+        {
+          "path": "crates/callisto-model/src/release_observation.rs",
+          "line": 161,
+          "finding": "The comment claiming no code path can mark an operation Attempting without observing absence overstates the type guarantee, because the observation enum is public."
+        }
+      ],
+      "workflow": null
+    },
+    "friction": [
+      "The `moon query` hang blocked #657's push for 5h40m before it was noticed.",
+      "The user had to point out that #657 was not pushed and that the 'analysis' ran far too fast to be real.",
+      "An earlier probe attempt could not forge a correctly digested schema-1 document from outside, and the user interrupted a rush toward changes.",
+      "The schema-5 vs 6 doc drift was not found by the first grep and was only confirmed later.",
+      "Claude Project threads cannot be driven from the CLI, so the plan could not be run there."
+    ],
+    "open_items": [
+      "Wait for the C1 workflow (#509): the failing test, old-schema removal, the wire-compat rewrite, the Breaking changeset, the gate, `fuzz-check`, bench, review and push.",
+      "A1 (#510): make digest-carrying release value fields private, with accessors, and fix the proof-token comment, after C1 merges.",
+      "B (#511): remove the generic `Version`/`VersionReq` `Deserialize` and migrate to contextual decoding. Size it by the `cargo check` measurement and split into B1 and B2 if large.",
+      "Decide whether to run the `just bench` measurement on `release --dry-run` to settle performance concerns.",
+      "Merge #657 once `CI passed` is green, then #659 and #661, and #660 last because it touches 111 modules.",
+      "#495 (stale docs draft with AGENTS.md conflicts) is waiting on a rebase-or-close decision.",
+      "The user was to be given a ruleset command making `CI passed` required and routing merges through the queue.",
+      "Consider an explicit `unpinned-uses: hash-pin` policy in `zizmor.yml` for #659. The offer is pending.",
+      "Moon is still in the dev setup, and the 'PR E' removal is still to land.",
+      "Inkling's other claims, as disputed by Codex, were never verified against the code."
+    ]
+  }
+}
