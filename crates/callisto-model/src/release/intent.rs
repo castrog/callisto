@@ -51,11 +51,11 @@ impl ReleaseIntentV1 {
                 expected: Self::SCHEMA_VERSION,
             });
         }
-        if !ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS.contains(&wire.decision.schema_version) {
+        if wire.decision.schema_version != ReleaseDecisionV1::SCHEMA_VERSION {
             return Err(ReleaseIntentError::UnsupportedSchemaVersion {
                 type_name: "release intent decision",
                 found: wire.decision.schema_version,
-                expected: *ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS.last().expect("nonempty"),
+                expected: ReleaseDecisionV1::SCHEMA_VERSION,
             });
         }
         if wire.snapshot.schema_version != ReleaseInputSnapshotV1::SCHEMA_VERSION {
@@ -389,7 +389,7 @@ pub enum ReleaseIntentError {
     #[diagnostic(
         code(E295),
         help(
-            "re-derive this file with the current build; a release-intent wire shape is never reused across versions"
+            "re-run `callisto release plan` with this build to write the intent again; a build reads only the release files it writes"
         )
     )]
     UnsupportedSchemaVersion {

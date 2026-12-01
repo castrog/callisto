@@ -591,7 +591,7 @@ pub enum GraphError {
     #[error("cannot decode committed release decision at `{}`: {message}", .path.display())]
     #[diagnostic(
         code(E166),
-        help("Restore the committed release-decision file from a known-good commit; it was not treated as authorizing a release.")
+        help("Re-run `callisto version` with this build to write the release decision again; a build reads only the decision it writes, and this one was not treated as authorizing a release.")
     )]
     ReleaseDecisionDecode { path: PathBuf, message: String },
 

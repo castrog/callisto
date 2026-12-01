@@ -56,7 +56,7 @@ Retired codes, no longer emitted and never reused: E008, E050, E187, E195, E199,
 | E152 | Commit plan is <bytes> bytes, exceeding the <limit> byte limit | Split the release into smaller changesets, or reduce large generated files (for example a monolithic CHANGELOG) before retrying. |
 | E153 | Path `<path>` may not appear in a forge commit plan | The executor never writes `.github/workflows/*`, `.git/*`, or unsafe paths through the forge commit API; those are inherited unchanged from the base commit. |
 | E154 | Pull request #<number> targets the internal staging branch | The `<release-branch>--staging` branch is reserved for the executor's own commit staging; close or rename a pull request opened against it before retrying. |
-| E155 | Unsupported release-PR wire schema version | re-derive this file with the current build; a release-PR wire shape is never reused across versions |
+| E155 | Unsupported release-PR wire schema version | re-run the `callisto release-pr` command that wrote this file, with this build; a build reads only the release files it writes |
 | E259 | Tag template contains no `{version}` placeholder | Add a `{version}` placeholder to the tag template. |
 | E260 | Tag template contains `{version}` more than once | Use exactly one `{version}` placeholder in the tag template. |
 | E261 | Tag template contains an unknown placeholder | Remove the unknown placeholder; `{version}` is the only placeholder supported. |
@@ -74,7 +74,7 @@ Retired codes, no longer emitted and never reused: E008, E050, E187, E195, E199,
 | E292 | Release intent operation requires an unknown prerequisite | only reference prerequisites that are also in the intent's operation list |
 | E293 | Release intent operation requires itself as a prerequisite | remove the operation from its own prerequisite list |
 | E294 | Release intent operation DAG contains a cycle | break the prerequisite cycle among release operations |
-| E295 | Unsupported release intent (or nested decision/snapshot) wire schema version | re-derive this file with the current build; a release-intent wire shape is never reused across versions |
+| E295 | Unsupported release intent (or nested decision/snapshot) wire schema version | re-run `callisto release plan` with this build to write the intent again; a build reads only the release files it writes |
 | E296 | Release intent's input snapshot packages are not canonical | re-derive the intent instead of hand-editing package order |
 | E297 | Release intent digest does not match its canonical content | re-derive the intent instead of hand-editing its fields |
 
@@ -212,7 +212,7 @@ Retired codes, no longer emitted and never reused: E008, E050, E187, E195, E199,
 | E163 | Registry operation for a package failed | The registry itself rejected or could not complete the operation (authentication, rate limiting, or a network failure). Resolve the underlying registry condition and retry; this is not a stale or unauthorized release intent. |
 | E164 | A release subprocess command failed | Inspect the reported program, arguments, and output to diagnose why the release subprocess failed or produced output that could not be parsed. |
 | E165 | Release commit verification failed | The committed release decision, changelog, or manifest diff does not match what this commit claims to release. Reconcile the commit's contents with its release decision instead of regenerating the intent. If a stale release PR merged without deleting the changesets it recorded, revert its release payload; see 'A stale release PR' in docs/releasing.md. |
-| E166 | Cannot decode the committed release decision file | Restore the committed release-decision file from a known-good commit; it was not treated as authorizing a release. |
+| E166 | Cannot decode the committed release decision file | Re-run `callisto version` with this build to write the release decision again; a build reads only the decision it writes, and this one was not treated as authorizing a release. |
 | E167 | Remote release state (tag, forge release, registry, or artifact) conflicts with this release intent | Either remote state differs from this release intent, or an effect this run made was not visible within a minute. Re-run to adopt a completed effect; if the conflict remains, reconcile the remote state by hand -- this intent's authorization is not in question. |
 | E168 | Release feature/combination is not implemented, including a registry set only in a yarn workspace's `.yarnrc.yml` or a bun workspace's `bunfig.toml`, which `npm publish <tarball>` does not read | This combination is not implemented for release; adjust the release configuration to use a supported combination. A registry set in `.yarnrc.yml` or `bunfig.toml` is not read by `npm publish <tarball>`: move it to `publishConfig.registry` in package.json or to `.npmrc`. |
 | E169 | Release `--package` selection is invalid. A version `callisto snapshot` wrote is never selectable. | Select each package at most once, only packages with a pending release and a publish target, and every unreleased platform package a selected npm package depends on. |

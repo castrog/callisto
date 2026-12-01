@@ -44,7 +44,7 @@ fn inclusion_reason_variant_fields_serialize_as_camel_case() {
 }
 
 #[test]
-fn durable_decisions_decode_native_versions_in_both_readable_schemas() {
+fn durable_decisions_decode_native_versions() {
     for (ecosystem, raw) in native_versions() {
         let decision = ReleaseDecisionV1::new(vec![ReleaseDecisionEntry {
             package: ReleasePackageId::new(ecosystem, "example").unwrap(),
@@ -57,16 +57,9 @@ fn durable_decisions_decode_native_versions_in_both_readable_schemas() {
         .unwrap();
         let serialized = serde_json::to_value(&decision).unwrap();
         assert_eq!(serialized["entries"][0]["targetVersion"], raw);
-        for schema in ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS {
-            let wire = if schema < 3 {
-                serde_json::to_value(decision.clone().older_schema(schema)).unwrap()
-            } else {
-                serialized.clone()
-            };
-            let decoded: ReleaseDecisionV1 = serde_json::from_value(wire.clone()).unwrap();
-            assert_eq!(decoded.entries, decision.entries);
-            assert_eq!(serde_json::to_value(decoded).unwrap(), wire);
-        }
+        let decoded: ReleaseDecisionV1 = serde_json::from_value(serialized.clone()).unwrap();
+        assert_eq!(decoded.entries, decision.entries);
+        assert_eq!(serde_json::to_value(decoded).unwrap(), serialized);
     }
 }
 
@@ -174,7 +167,7 @@ fn decision_deserialization_rejects_divergent_group_targets_even_with_a_self_con
     // Hand-compute a digest matching this exact (invalid) entry set, so
     // the failure below is provably the group-divergence check and not
     // just the pre-existing digest-mismatch guard.
-    let digest = decision_digest(&entries, Some(&[]));
+    let digest = decision_digest(&entries, &[]);
     let wire = serde_json::json!({
         "schemaVersion": ReleaseDecisionV1::SCHEMA_VERSION,
         "entries": entries,
@@ -189,7 +182,7 @@ fn decision_deserialization_rejects_divergent_group_targets_even_with_a_self_con
 }
 
 #[test]
-fn decision_schema_four_is_unsupported() {
+fn a_decision_schema_other_than_the_written_one_is_unsupported() {
     assert_eq!(
         serde_json::to_value(ReleaseInclusionReason::UnreleasedVersion).unwrap(),
         serde_json::json!({ "kind": "unreleasedVersion" })
@@ -205,14 +198,16 @@ fn decision_schema_four_is_unsupported() {
         serde_json::from_value::<ReleaseDecisionV1>(wire.clone()).unwrap(),
         decision
     );
-    wire["schemaVersion"] = serde_json::json!(4);
-    let error = serde_json::from_value::<ReleaseDecisionV1>(wire)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("unsupported release decision schema version 4"),
-        "{error}"
-    );
+    for schema in [1, 2, ReleaseDecisionV1::SCHEMA_VERSION + 1] {
+        wire["schemaVersion"] = serde_json::json!(schema);
+        let error = serde_json::from_value::<ReleaseDecisionV1>(wire.clone())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!("unsupported release decision schema version {schema}")),
+            "{error}"
+        );
+    }
 }
 
 #[test]
@@ -227,8 +222,8 @@ fn consumed_changesets_are_sorted_and_part_of_the_digest() {
         .clone()
         .consuming([".changeset/b.md".to_string(), ".changeset/a.md".to_string()]);
     assert_eq!(
-        consumed.consumed_changesets.as_deref(),
-        Some(&[".changeset/a.md".to_string(), ".changeset/b.md".to_string()][..])
+        consumed.consumed_changesets,
+        [".changeset/a.md".to_string(), ".changeset/b.md".to_string()]
     );
     assert_ne!(consumed.digest, decision.digest);
     let wire = serde_json::to_value(&consumed).unwrap();
@@ -244,28 +239,5 @@ fn consumed_changesets_are_sorted_and_part_of_the_digest() {
     assert!(serde_json::from_value::<ReleaseDecisionV1>(unsorted).is_err());
     let mut missing = wire.clone();
     missing.as_object_mut().unwrap().remove("consumedChangesets");
-    assert!(serde_json::from_value::<ReleaseDecisionV1>(missing.clone()).is_err());
-    // A schema 3 decision with no consumed changesets cannot pass as an older one under the same digest.
-    let none_consumed = serde_json::to_value(&decision).unwrap();
-    let mut downgraded = none_consumed.clone();
-    downgraded["schemaVersion"] = serde_json::json!(2);
-    downgraded.as_object_mut().unwrap().remove("consumedChangesets");
-    assert!(serde_json::from_value::<ReleaseDecisionV1>(downgraded).is_err());
-    let older = decision.older_schema(2);
-    assert_eq!(
-        serde_json::from_value::<ReleaseDecisionV1>(serde_json::to_value(&older).unwrap()).unwrap(),
-        older
-    );
-}
-
-#[test]
-fn committed_v1_decision_file_still_reads_and_writes_as_v1() {
-    let raw = include_str!("../../../tests/fixtures/release-decision-v1-0.8.0.json");
-    let value: serde_json::Value = serde_json::from_str(raw).unwrap();
-    assert_eq!(value["schemaVersion"], 1);
-    let decision: ReleaseDecisionV1 = serde_json::from_value(value.clone()).unwrap();
-    assert_eq!(decision.entries.len(), value["entries"].as_array().unwrap().len());
-    assert_eq!(decision.digest.to_string(), value["digest"].as_str().unwrap());
-    assert_eq!(serde_json::to_value(&decision).unwrap(), value);
-    assert_eq!(decision.consumed_changesets, None);
+    assert!(serde_json::from_value::<ReleaseDecisionV1>(missing).is_err());
 }
