@@ -1,0 +1,185 @@
+{
+  "cli_version": "0.13.6-nightly.202612010623.ed6f8d34f",
+  "checkpoint_id": "01M8SPFWH6HSFYWZZMAXMGY7W7",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-01T20:59:56.399172Z",
+  "branch": "wp-versions-decode-with-ecosystem",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "4ea3f915017a",
+  "checkpoint_transcript_start": 27956,
+  "transcript_lines_at_start": 27956,
+  "compact_transcript_start": 2522,
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 14436,
+    "cache_read_tokens": 4071194,
+    "output_tokens": 6189,
+    "api_call_count": 6,
+    "subagent_tokens": {
+      "input_tokens": 208,
+      "cache_creation_tokens": 254876,
+      "cache_read_tokens": 11553467,
+      "output_tokens": 52930,
+      "api_call_count": 109
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4542,
+    "cache_creation_tokens": 12166272,
+    "cache_read_tokens": 965023319,
+    "output_tokens": 1234091,
+    "api_call_count": 2017,
+    "subagent_tokens": {
+      "input_tokens": 2502,
+      "cache_creation_tokens": 4233251,
+      "cache_read_tokens": 124042947,
+      "output_tokens": 809274,
+      "api_call_count": 1260
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 126,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 14,
+      "entropy": 98,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 468
+  },
+  "summary": {
+    "intent": "Land a series of changes to the Callisto release tooling: C1 (read only current release file schemas), B (stop version types from decoding by guessing grammar), A1 (private fields on release records), plus a performance check of release dry-runs.",
+    "outcome": "C1 was built, reviewed, fixed and pushed as PR #662, awaiting merge. Measurements showed B is a small local cleanup in callisto-model and that foreign-tags `release --dry-run` has an unexplained ~1.3s fixed cost. B (#511) and a read-only profile of that dry run were launched in a new workflow, while A1 waits on #662.",
+    "learnings": {
+      "repo": [
+        "Persisted observations and receipts decode through ProviderEvidenceV1Wire with an ecosystem-aware Version::parse_for_ecosystem, so the generic grammar-guessing Deserialize impls on Version/VersionReq have no production readers.",
+        "Nothing outside callisto-model depends on the generic Version/VersionReq Deserialize impls; all 35 affected sites (13 lib, 10 in version/tests.rs, rest derives and a warning) are in that crate.",
+        "The Report trait bound `Serialize + DeserializeOwned` (report.rs:16) is only needed by tests and can be relaxed to Serialize.",
+        "`callisto release pending` scans decisions committed in past release commits, so tightening the decision reader to current schema only broke reading history from older builds; it must read only packages and versions for history.",
+        "Two readers deliberately accept any build and are recorded in wire-compat.md: `release pending` (packages only) and `release inspect`.",
+        "New error codes are permanent API, so existing codes (E166, E295, E155, E136, E238) get help-text updates instead, with docs/errors.md kept in sync.",
+        "consumed_changesets on ReleaseDecisionV1 became a required Vec<String> without changing its digest transcript, so digests of current-version decisions stay the same.",
+        "`just bench` reports median wall ms and git process counts; git process counts stay flat across 50/200/500 packages (8/17/12 for cargo and pnpm).",
+        "Foreign-tags `release --dry-run` takes ~1.7s at every workspace size while git time is only ~41-50ms; the sandbox blocked 18 connections to registry.npmjs.org, suggesting a registry lookup in a dry run (unconfirmed)."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "finding": "READABLE_SCHEMA_VERSIONS, into_schema, older_schema and check_decision_schema_version were removed. Decisions now decode only at SCHEMA_VERSION via the shared release::check_schema_version."
+        },
+        {
+          "path": "crates/callisto-model/src/report.rs",
+          "line": 16,
+          "finding": "The `Report: Serialize + DeserializeOwned` bound is the only thing needing Deserialize on report types; nothing in production calls through it."
+        },
+        {
+          "path": "crates/callisto-model/src/dependency.rs",
+          "line": 23,
+          "end_line": 28,
+          "finding": "DepSpec Exact/Range/CargoBare hold Version/VersionReq. Its Deserialize is only reached by the dependency/tests.rs:41 round-trip test."
+        },
+        {
+          "path": "crates/callisto-model/src/release_observation.rs",
+          "line": 21,
+          "end_line": 31,
+          "finding": "The derived Deserialize on ProviderEvidenceV1 and RegistryVersion is only reached by the release_observation/tests.rs:43 generic decode test; production uses ProviderEvidenceV1Wire."
+        },
+        {
+          "path": "crates/callisto-cli/tests/release_command_e2e_tests.rs",
+          "finding": "a_committed_decision_from_an_older_build_is_refused runs the real binary's `release plan --from-release-commit` and was the failing-first test for C1."
+        }
+      ],
+      "workflow": [
+        "Independent review of C1 caught a real regression (history scan failing on older-build decisions) that the author missed; each suspicion was proven with a failing test first.",
+        "Measuring first with `cargo check --keep-going` and temporary deserialize_with shims was effective for sizing a refactor across crates.",
+        "Use detached worktrees for measurements so nothing is committed or pushed.",
+        "Sequence dependent changes by file overlap: B can run in parallel with A1, but A1 must wait for #662 because both touch the decision file."
+      ]
+    },
+    "friction": [
+      "Cargo stopped after callisto-model errors in pass 1, so other crates could not be checked without temporary shims and --keep-going.",
+      "The sandbox blocked outbound connections to registry.npmjs.org during benchmarking, making the performance anomaly hard to attribute.",
+      "The C1 bench run did not reproduce the ~1.7s foreign-tags cost (about 0.6s), so the anomaly may depend on network conditions.",
+      "E166's help originally pointed to re-running `callisto version`, which fails on a release PR branch.",
+      "A1 is blocked on #662 merging."
+    ],
+    "open_items": [
+      "Merge #662 (C1), then start A1 (#510, private fields on release records).",
+      "B (#511) and the foreign-tags dry-run profile are running in a workflow; their results are pending.",
+      "Decide whether a `release --dry-run` should reach the network at all.",
+      "Version preview still uses E238's generic help because a new error code would be permanent API.",
+      "A hypothetical future old decision with an unknown reason would fail on the reason rather than the schema version.",
+      "Only `cargo check` was run for measurement B; tests and clippy are still to be run as part of the B change."
+    ]
+  }
+}
