@@ -1,5 +1,5 @@
 use super::*;
-use crate::{RegistryBindingDigest, RegistryBindingId, ReleasePackageId, VersionGrammar};
+use crate::{RegistryBindingDigest, RegistryBindingId, ReleasePackageId};
 
 fn registry_operation(ecosystem: Ecosystem, raw: &str) -> ReleaseOperationId {
     ReleaseOperationId::registry_publish(
@@ -40,11 +40,6 @@ fn bound_registry_observations_restore_native_versions_and_optional_evidence() {
             assert_eq!(serde_json::to_vec(&decoded).unwrap(), serialized);
         }
     }
-    let generic: ProviderEvidenceV1 = serde_json::from_str(r#"{"kind":"registryVersion","version":"1.2.3"}"#).unwrap();
-    let ProviderEvidenceV1::RegistryVersion { version, .. } = generic else {
-        panic!("expected registry evidence");
-    };
-    assert_eq!(version.grammar(), VersionGrammar::SemVer);
 }
 
 #[test]

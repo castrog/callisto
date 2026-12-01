@@ -83,7 +83,7 @@ pub struct PackageRelease {
     pub to: String,
     pub severity: Severity,
     /// The bump's trigger.
-    pub reason: Option<BumpReason>,
+    pub reason: Option<BumpReason<String>>,
 }
 
 /// One underlying change, merged across every package it bumps.
@@ -127,7 +127,7 @@ pub enum ChangeKind {
     },
     /// A package with no renderable changelog entries, described by why it bumps. Never merged across packages.
     Fallback {
-        reason: Option<BumpReason>,
+        reason: Option<BumpReason<String>>,
     },
 }
 
@@ -186,7 +186,7 @@ pub fn build_release_preview(plan: &VersionPlan) -> ReleasePreview {
             from: bump.from.render().to_string(),
             to: bump.to.render().to_string(),
             severity: bump.severity,
-            reason: bump.trigger.clone(),
+            reason: bump.trigger.clone().map(BumpReason::with_rendered_versions),
         })
         .collect();
 
@@ -484,7 +484,7 @@ fn collect_changes(plan: &VersionPlan) -> (Vec<Change>, Vec<String>) {
                 ChangeKey::Fallback(fallbacks),
                 Change {
                     kind: ChangeKind::Fallback {
-                        reason: bump.trigger.clone(),
+                        reason: bump.trigger.clone().map(BumpReason::with_rendered_versions),
                     },
                     members: vec![ChangeMember {
                         package: bump.package.display_name().to_string(),

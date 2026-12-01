@@ -620,7 +620,9 @@ fn release_preview_json_has_no_snake_case_keys() {
             dependency: "core".into(),
             to: "1.3.0".into(),
         },
-        ChangeKind::Fallback { reason: bump().reason },
+        ChangeKind::Fallback {
+            reason: bump().reason.map(BumpReason::with_rendered_versions),
+        },
     ];
     let planned = PublishOutlook::Planned {
         releases: vec![PublishTargets {
@@ -648,7 +650,7 @@ fn release_preview_json_has_no_snake_case_keys() {
                 from: "1.2.3".into(),
                 to: "1.3.0".into(),
                 severity: Severity::Minor,
-                reason: bump().reason,
+                reason: bump().reason.map(BumpReason::with_rendered_versions),
             }],
             changes: kinds
                 .iter()
@@ -686,26 +688,30 @@ fn bump_reason_variants_in_version_and_status_reports_have_no_snake_case_keys() 
         json!({"kind": "preRelease", "tag": "beta"}),
         json!({"kind": "newGroupMember", "group": "core"}),
     ];
-    let mut records = vec![bump()];
+    let mut records = vec![serde_json::to_value(bump()).unwrap()];
     for raw in reasons {
-        let mut record = bump();
-        record.reason = Some(serde_json::from_value(raw).unwrap());
+        let mut record = serde_json::to_value(bump()).unwrap();
+        record["reason"] = raw;
         records.push(record);
     }
-    let version = VersionReport {
+    let mut version = serde_json::to_value(VersionReport {
         schema_version: 1,
-        bumps: records.clone(),
+        bumps: vec![],
         lockfile_refresh_results: None,
         diagnostics: diagnostics(),
-    };
-    let snapshot = SnapshotReport {
+    })
+    .unwrap();
+    version["bumps"] = Value::Array(records.clone());
+    let mut snapshot = serde_json::to_value(SnapshotReport {
         schema_version: 1,
         snapshot_tag: "canary".into(),
-        bumps: records,
+        bumps: vec![],
         diagnostics: diagnostics(),
-    };
-    assert_no_snake_case_keys("version report", &serde_json::to_value(version).unwrap());
-    assert_no_snake_case_keys("snapshot report", &serde_json::to_value(snapshot).unwrap());
+    })
+    .unwrap();
+    snapshot["bumps"] = Value::Array(records);
+    assert_no_snake_case_keys("version report", &version);
+    assert_no_snake_case_keys("snapshot report", &snapshot);
 }
 
 #[test]

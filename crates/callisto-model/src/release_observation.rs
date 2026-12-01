@@ -18,7 +18,7 @@ use crate::{ArtifactDigest, CommitSha, Ecosystem, Version, VersionParseError};
 /// Closed and per-role: an adapter may only report what its provider can
 /// demonstrate today. Fields that a provider cannot yet report are `None`
 /// rather than invented.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -144,7 +144,7 @@ impl std::fmt::Display for ProviderIndeterminateCause {
 ///
 /// No arbitrary provider response is persisted: every variant carries only
 /// closed, credential-free, action-relevant data.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", tag = "kind", deny_unknown_fields)]
 pub enum ProviderObservationV1 {
     Absent,
