@@ -690,8 +690,9 @@ fn bump_reason_variants_in_version_and_status_reports_have_no_snake_case_keys() 
     ];
     let mut records = vec![serde_json::to_value(bump()).unwrap()];
     for raw in reasons {
+        let reason: BumpReason<String> = serde_json::from_value(raw).unwrap();
         let mut record = serde_json::to_value(bump()).unwrap();
-        record["reason"] = raw;
+        record["reason"] = serde_json::to_value(reason).unwrap();
         records.push(record);
     }
     let mut version = serde_json::to_value(VersionReport {

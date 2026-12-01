@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use callisto_model::{BumpReason, ManifestFormat, PackageId, Severity};
+use callisto_model::{BumpReason, ManifestFormat, PackageId, Severity, Version, VersionGrammar};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
@@ -164,6 +164,27 @@ impl ReleasePreview {
     /// Reads a preview written by [`ReleasePreview`]'s `Serialize`, refusing one from another schema version.
     pub fn from_json(text: &str) -> Result<Self, String> {
         let preview: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        let reasons = preview
+            .packages
+            .iter()
+            .map(|package| &package.reason)
+            .chain(preview.changes.iter().filter_map(|change| match &change.kind {
+                ChangeKind::Fallback { reason } => Some(reason),
+                ChangeKind::Changeset { .. }
+                | ChangeKind::Commit { .. }
+                | ChangeKind::PeerEscalation { .. }
+                | ChangeKind::DependencyUpdate { .. } => None,
+            }));
+        for reason in reasons {
+            if let Some(BumpReason::Cascade { via, dependency_to, .. }) = reason
+                && !is_version_of(dependency_to, via)
+            {
+                return Err(format!(
+                    "cascade target {dependency_to:?} of {} is not a version",
+                    via.display_name()
+                ));
+            }
+        }
         if preview.schema_version != RELEASE_PREVIEW_SCHEMA_VERSION {
             return Err(format!(
                 "schemaVersion {} is not the supported {RELEASE_PREVIEW_SCHEMA_VERSION}",
@@ -171,6 +192,16 @@ impl ReleasePreview {
             ));
         }
         Ok(preview)
+    }
+}
+
+/// Whether `text` is a version of `via`: in its ecosystem's grammar, or any implemented one for a bare id.
+fn is_version_of(text: &str, via: &PackageId) -> bool {
+    match via.ecosystem() {
+        Some(ecosystem) => Version::parse_for_ecosystem(text, ecosystem).is_ok(),
+        None => [VersionGrammar::SemVer, VersionGrammar::Pep440]
+            .into_iter()
+            .any(|grammar| Version::parse(text, grammar).is_ok()),
     }
 }
 
