@@ -1,0 +1,180 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8TVNTF8SMTHDVD4HJJHM32J",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T07:49:46.26947Z",
+  "branch": "wp-release-records-private",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "bfe1478b8ac4",
+  "checkpoint_transcript_start": 29709,
+  "transcript_lines_at_start": 29709,
+  "compact_transcript_start": 2614,
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 12765,
+    "cache_read_tokens": 3838812,
+    "output_tokens": 6636,
+    "api_call_count": 5,
+    "subagent_tokens": {
+      "input_tokens": 242,
+      "cache_creation_tokens": 279253,
+      "cache_read_tokens": 13470498,
+      "output_tokens": 68507,
+      "api_call_count": 126
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4694,
+    "cache_creation_tokens": 13691193,
+    "cache_read_tokens": 1014727715,
+    "output_tokens": 1283342,
+    "api_call_count": 2087,
+    "subagent_tokens": {
+      "input_tokens": 3591,
+      "cache_creation_tokens": 5660771,
+      "cache_read_tokens": 175388835,
+      "output_tokens": 1105709,
+      "api_call_count": 1827
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 258,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 12,
+      "credentialed_uri": 14,
+      "entropy": 224,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 487
+  },
+  "summary": {
+    "intent": "Finish two interrupted Callisto PRs for #504 (bounded Git argument lists and prerelease history) and build a CI follow-up for #490, each going through a gate, independent review and one push.",
+    "outcome": "#665 (bounded Git argument lists) and #666 (prerelease history) were reported ready to merge once `CI passed` is green, with review findings on #665 fixed via failing tests first and 2 lows fixed on #666. The CI follow-up #664 remains closed and unmerged, and the separate A1 and D workflow is still running.",
+    "learnings": {
+      "repo": [
+        "The shared helper `command_line_chunks` in callisto-model/src/exec.rs splits path lists into runs of at most 128 KiB of arguments. It is used for `git add`, `git rm --cached`, `git check-ignore` and path-list `git log` reads.",
+        "When a `git log` read is split into chunks, a `git rev-list` call restores single-run ordering. `first_parent_commits_touching` and `files_containing_at` now take a single path so their argv cannot grow.",
+        "User git config can silently change what Callisto reads from history: `log.follow`, `log.diffMerges=off` (hides merge file changes), `log.showRoot=false` (hides files added in the root commit) and `diff.renames` (dropped a renamed changeset's PR). History reads need explicit flags.",
+        "`git rev-list` needs a trailing `--` after revisions, or a workspace-root file named `HEAD` causes an ambiguous-argument failure.",
+        "Git log follow logic applies only to an exact single file path, so directory pathspecs (as passed to `commits_since`) never follow renames. A changeset claiming a bump bug from this was false per review.",
+        "`OriginTagProbe::missing` swallows spawn errors, so an oversized `git ls-remote` argv silently reported no missing tags before the list was split.",
+        "`just fuzz-check` was run because callisto-model public signatures changed. Workflow checks (zizmor, workflow-contracts, release policy) were skipped since no workflow files changed."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-model/src/vcs/access.rs",
+          "finding": "`in_walk_order` ran `git rev-list <walk>` without `--`, breaking split `commits_since` and `first_parent_commits_by_path` when a file named HEAD exists. Reported fixed in #665."
+        },
+        {
+          "path": "crates/callisto-model/src/vcs/access.rs",
+          "finding": "`first_parent_commits_by_path` relied on `-m`, which inherits `log.diffMerges`; with it off, the release version-commit lookup misses merges. An explicit `--diff-merges` was the suggested fix."
+        },
+        {
+          "path": "crates/callisto-model/src/vcs/access.rs",
+          "finding": "`commit_adding` lacked `--root`, so with `log.showRoot=false` a file added in the initial commit returned None."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/binding.rs",
+          "finding": "`PreparedGitRemote::read_each` passed every package's last-release tag ref to one `git ls-remote`, exceeding ARG_MAX in large workspaces. The suggested fix was splitting with `command_line_chunks`."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/registry_argv.rs",
+          "finding": "`cargo_package_argv` puts `-p <name>` for every crate into one `cargo package` invocation, which can exceed ARG_MAX. Deferred."
+        }
+      ],
+      "workflow": [
+        "Pipeline per PR: build (starting from a failing test where applicable), verified gate by exit code plus `bench` before and after, independent review plus Codex with each suspicion proven by a failing test, fixes under the merge rule, one push, trail link.",
+        "Gate results were written to files and read back to verify exit codes; `just test` ran unsandboxed.",
+        "Comparing git process counts in `just bench` against an origin/main baseline worktree showed no extra processes; first-run wall times after a cold build are inflated and need a re-run.",
+        "Reverting the fix to confirm the new test fails with E2BIG validated the regression test.",
+        "After the workflow, #664 was checked to confirm it stayed closed and unmerged even though its branch had moved."
+      ]
+    },
+    "friction": [
+      "Earlier session died mid-work, leaving interrupted PRs and a second Codex review that never reported back and was not re-run during the build.",
+      "Merging origin/main into the bounded-argv branch produced conflicts in five files.",
+      "The sandbox blocked registry.npmjs.org during bench runs, affecting wall time of the `release --dry-run` rows.",
+      "The first branch bench run had inflated wall times because it followed a cold build.",
+      "The workflow result was truncated in the task notification, with the full output only in a file."
+    ],
+    "open_items": [
+      "Merge #665 and #666 once `CI passed` is green (left to the user).",
+      "`cargo package` still puts `-p <name>` for every crate on one command line and can overflow ARG_MAX in large workspaces.",
+      "In #666, one non-UTF-8 object makes a whole batch fall back to per-file reads (slowdown only).",
+      "Verify and fix in a small separate PR on #490: (medium) the Release workflow's `verify` job checks CI for a different source commit than `release pending` releases; (low) `check-api` misses release branches with a suffix.",
+      "Leave #664 closed and unmerged.",
+      "A1 and D were still running in their own workflow; E (move moon out of dev setup) and the Rust toolchain pin are queued after D merges.",
+      "Before cutting release #628 (0.23.0), refresh it from main and check its notes and `**Breaking:**`/`**Action:**` paragraphs."
+    ]
+  }
+}
