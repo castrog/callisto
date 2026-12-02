@@ -234,8 +234,8 @@ jobs:
       # Seconds long, so it runs on a push to main too: that saves the dependency cache it shares with security.
       - run: just machete
       - run: just features-boundary
-      # A version only moves on the release PR, so that is where the public API is compared with the published one.
-      - if: github.head_ref == 'callisto/version-packages'
+      # A version only moves on a release PR (plain or SHA-suffixed branch), so that is where the public API is checked.
+      - if: startsWith(github.head_ref, 'callisto/version-packages')
         run: just check-api
 
   test-real-tools:

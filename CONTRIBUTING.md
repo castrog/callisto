@@ -100,7 +100,7 @@ CI (`.github/workflows/callisto-ci.yml`) ends in one check to require, **`CI pas
 - **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (merge groups only; skipped when no release exists)
 - **`workflow-contracts`** — actionlint, zizmor, action pin verification (every external action pinned to a full commit, and one commit per action across `.github` and the generated-workflow templates), and the release-workflow contract/policy tests
 
-A push to main does not re-run the checks: the merge queue already tested the exact commit that lands. It only warms the Rust and registry-download caches, which runs in the merge queue cannot share, by building what `clippy`, `test`, `coverage`, `hygiene` and `test-real-tools` build without running the tests. The release workflow accepts a successful merge-queue or push run of CI for the release commit.
+A push to main does not re-run the checks: the merge queue already tested the exact commit that lands. It only warms the Rust and registry-download caches, which runs in the merge queue cannot share, by building what `clippy`, `test`, `coverage`, `hygiene` and `test-real-tools` build without running the tests. The release workflow therefore accepts only a successful merge-queue run of CI for the triggering commit and the release source.
 
 The release artifact preflight (`.github/workflows/callisto-release-preflight.yml`) is separate from PR CI. It runs on pushes to main and by `workflow_dispatch`, and builds the release binary for each configured target (macOS arm64 and x64 in one job, Linux x64 gnu, arm64 gnu and x64 musl). A newer push to main cancels an older preflight.
 

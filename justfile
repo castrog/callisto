@@ -252,6 +252,7 @@ release-workflow-checks:
 # under a minimal PATH, and the installer verification-mode tests.
 workflow-contracts: release-workflow-checks
     bash .github/tests/test_release_candidate_recovery.sh
+    bash .github/tests/test-release-ci-gate.sh
     bash .github/tests/verify-action-pins.sh
     bash .github/tests/test-release-artifact-build-script.sh
     bash .github/tests/test-move-floating-tag.sh

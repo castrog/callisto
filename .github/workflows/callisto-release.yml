@@ -22,7 +22,8 @@ concurrency:
 jobs:
   verify:
     name: CI passed for the release commits
-    # Pull request runs do not count: they execute the PR's own copy of the CI workflow.
+    # Only merge-queue runs count: a push to main only warms caches, and pull request runs execute the PR's own copy.
+    needs: release-candidate
     timeout-minutes: 50
     runs-on: ubuntu-latest
     permissions:
@@ -32,25 +33,19 @@ jobs:
       - name: Wait for CI on the release commits
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE_SHA_INPUT: ${{ inputs.release_source_sha }}
+          RELEASE_SOURCE_SHA: ${{ needs.release-candidate.outputs.release_source_sha }}
         run: |
           set -euo pipefail
           shas=("$GITHUB_SHA")
-          if [[ -n "$RELEASE_SOURCE_SHA_INPUT" ]]; then
-            if [[ ! "$RELEASE_SOURCE_SHA_INPUT" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "::error::release_source_sha must be exactly 40 lowercase hex characters"
-              exit 1
-            fi
-            if [[ "$RELEASE_SOURCE_SHA_INPUT" != "$GITHUB_SHA" ]]; then
-              shas+=("$RELEASE_SOURCE_SHA_INPUT")
-            fi
+          if [[ -n "$RELEASE_SOURCE_SHA" && "$RELEASE_SOURCE_SHA" != "$GITHUB_SHA" ]]; then
+            shas+=("$RELEASE_SOURCE_SHA")
           fi
           deadline=$((SECONDS + 45 * 60))
           for sha in "${shas[@]}"; do
             while true; do
               state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/callisto-ci.yml/runs?head_sha=$sha&per_page=100" \
-                --jq '[.workflow_runs[] | select((.event == "push" and .head_branch == "main") or
-                  (.event == "merge_group" and (.head_branch // "" | startswith("gh-readonly-queue/main/"))))]
+                --jq '[.workflow_runs[] | select(.event == "merge_group" and
+                  (.head_branch // "" | startswith("gh-readonly-queue/main/")))]
                   | if any(.conclusion == "success") then "success"
                     elif any(.status != "completed") then "pending"
                     elif length == 0 then "missing"
@@ -64,12 +59,12 @@ jobs:
                   echo "::error::CI failed for $sha; re-run it, then re-run this workflow"
                   exit 1
                   ;;
+                missing)
+                  # The merge queue runs CI before a commit lands, so a landed commit without a run skipped the queue.
+                  echo "::error::no merge-queue CI run exists for $sha"
+                  exit 1
+                  ;;
               esac
-              # CI starts alongside this run, so a run still missing after 5 minutes never will.
-              if [[ "$state" == missing && $SECONDS -ge 300 ]]; then
-                echo "::error::no push or merge-queue CI run exists for $sha"
-                exit 1
-              fi
               if [[ $SECONDS -ge $deadline ]]; then
                 echo "::error::CI for $sha did not finish within 45 minutes"
                 exit 1
