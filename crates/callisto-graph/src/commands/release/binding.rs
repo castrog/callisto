@@ -7,8 +7,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use callisto_model::{
-    CanonicalTranscript, CommandError, CommandRunner, Ecosystem, GitHubRepository, GitHubRepositoryParseError,
-    PackageId, PublishTarget, RegistryBindingDigest, RegistryKey, SemanticInputDigest,
+    command_line_chunks, CanonicalTranscript, CommandError, CommandRunner, Ecosystem, GitHubRepository,
+    GitHubRepositoryParseError, PackageId, PublishTarget, RegistryBindingDigest, RegistryKey, SemanticInputDigest,
 };
 
 use crate::error::{OriginRefusal, ShownRegistry};
@@ -126,16 +126,7 @@ impl PreparedGitRemote {
                 read.push(None);
                 continue;
             };
-            let mut args = vec!["-c", include.as_str(), "ls-remote", READ_TOKEN];
-            args.extend_from_slice(references);
-            let observed = run_observation(runner, programs::GIT, &args, root, timeouts::GIT_LS_REMOTE, true)?;
-            // A timed-out, unavailable or failed read leaves that destination unknown.
-            read.push(
-                observed
-                    .ok()
-                    .filter(|output| output.exit_code == Some(0))
-                    .map(|output| output.stdout),
-            );
+            read.push(read_one(root, runner, include, references)?);
         }
         Ok(read)
     }
@@ -201,6 +192,28 @@ impl PreparedGitRemote {
             includes,
         })
     }
+}
+
+/// One destination's `git ls-remote <references>`, split across as many runs as the command line needs. `None` when
+/// any run times out, cannot start or fails, which leaves that destination unknown.
+fn read_one(
+    root: &Path,
+    runner: &dyn CommandRunner,
+    include: &str,
+    references: &[&str],
+) -> Result<Option<String>, GraphError> {
+    let head = ["-c", include, "ls-remote", READ_TOKEN];
+    let mut stdout = String::new();
+    for chunk in command_line_chunks(&head, references, |reference| reference) {
+        let mut args = head.to_vec();
+        args.extend_from_slice(chunk);
+        let observed = run_observation(runner, programs::GIT, &args, root, timeouts::GIT_LS_REMOTE, true)?;
+        match observed.ok().filter(|output| output.exit_code == Some(0)) {
+            Some(output) => stdout.push_str(&output.stdout),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(stdout))
 }
 
 /// The single registry-trust validator: resolves `target`'s own registry key, rejects a

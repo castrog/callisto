@@ -95,7 +95,7 @@ Planning looks at many packages at once, so its reads are built to scale with th
 - Observations that the plan makes before any effect (the published-version check, the name check, the resumable-release check) are independent reads and run side by side, up to eight at a time, in package order.
 - The name check is advisory, so it waits at most one second between its own tries and says nothing when a registry does not answer; the checks a release depends on keep the full retry schedule. An unreachable network therefore costs a preview seconds, not a minute.
 - Git history for all packages is read in batches (one `cat-file --batch` for manifests, one for each package's candidate version commit and its parent, one `cat-file --batch-check` that compares package directories by tree id), plus one `git log` per package.
-- A git command that names many paths (`git add`, `git rm --cached`, `git check-ignore`, `git log`) runs once per 128 KiB of arguments, so no workspace exceeds the system's argument limit; one that fits runs once, and split `git log` results are merged back into one run's order with one `git rev-list`.
+- A git command that names many paths (`git add`, `git rm --cached`, `git check-ignore`, `git log`, `git ls-remote`) runs once per 128 KiB of arguments, so no workspace exceeds the system's argument limit; one that fits runs once, and split `git log` results are merged back into one run's order with one `git rev-list`.
 - The workspace is loaded once per command, and the `git ls-remote` that finds tags missing from `origin` (one per push URL) runs beside planning.
 - `just bench` reports wall time and git process counts per command; a change that adds a git process per package fails review.
 

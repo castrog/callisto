@@ -109,6 +109,26 @@ fn the_origin_tag_probe_reads_every_push_destination() {
     assert_eq!(probe.missing(&runner), ["v1"]);
 }
 
+/// Tags whose `ls-remote` references overflow one command line are all asked about, not silently skipped.
+#[test]
+fn the_origin_tag_probe_reads_more_tags_than_one_command_line_holds() {
+    use crate::commands::release::provider::tag::native_remote_tests::{Fixture, HOST};
+    let fixture = Fixture::new();
+    fixture.origin(&format!("{HOST}push.git"));
+    fixture.land("push.git", "HEAD");
+    let runner = fixture.runner();
+    let remote =
+        crate::commands::release::provider::tag::native_remote_tests::prepared_git_remote(&fixture.work(), &runner)
+            .unwrap();
+    let tags: std::collections::BTreeSet<String> = (0..6000).map(|i| format!("{}@{i}.0.0", "p".repeat(190))).collect();
+    let probe = OriginTagProbe {
+        remote,
+        cwd: fixture.work(),
+        tags: tags.clone(),
+    };
+    assert_eq!(probe.missing(&runner).len(), tags.len());
+}
+
 fn git(root: &Path, args: &[&str]) {
     assert!(callisto_fixtures::git::git_command()
         .args(args)

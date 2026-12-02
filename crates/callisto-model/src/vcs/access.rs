@@ -481,6 +481,7 @@ impl GitAccess<'_> {
             "log",
             "--no-show-signature",
             "--no-follow",
+            "--root",
             "--diff-filter=A",
             "--format=%H",
             "-1",
@@ -521,7 +522,8 @@ impl GitAccess<'_> {
             return Ok(touches);
         }
         // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL; `--no-renames` makes a path's
-        // commits the same whichever other paths are asked about with it.
+        // commits the same whichever other paths are asked about with it; an explicit `--diff-merges` ignores
+        // `log.diffMerges`.
         let format = LogEntry::format("%H");
         let head = [
             "log",
@@ -529,7 +531,7 @@ impl GitAccess<'_> {
             "--no-follow",
             "--no-renames",
             "--first-parent",
-            "-m",
+            "--diff-merges=first-parent",
             "--root",
             "-z",
             "--name-only",
@@ -583,6 +585,8 @@ impl GitAccess<'_> {
     ) -> Result<Vec<T>, VcsError> {
         let mut args = vec!["rev-list"];
         args.extend(walk);
+        // Without `--`, a file named like a revision (`HEAD`) makes the walk ambiguous.
+        args.push("--");
         let output = GitStdout::of(self.runner.run("git", &args, &self.root)?)
             .map_err(|output| probe_failed(&args, &self.root, &output))?;
         let position: std::collections::HashMap<&str, usize> =

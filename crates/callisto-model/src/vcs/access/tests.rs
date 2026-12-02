@@ -1117,3 +1117,56 @@ fn path_histories_ignore_log_follow_and_rename_pairing() {
         [change.as_str(), rename.as_str()]
     );
 }
+
+/// A file named `HEAD` in the workspace does not make a split path list's revision walk ambiguous.
+#[test]
+fn split_path_lists_read_history_beside_a_file_named_head() {
+    let (_dir, root) = interleaved_history();
+    std::fs::write(root.join("HEAD"), "not a revision").unwrap();
+    let git = GitAccess::new(root, &RealGit);
+    let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
+    let mut long = vec![real[0].clone()];
+    long.extend(paths_over_arg_max());
+    long.push(real[1].clone());
+
+    assert_eq!(
+        git.commits_since(None, &long).unwrap(),
+        git.commits_since(None, &real).unwrap()
+    );
+    let expected = git.first_parent_commits_by_path(&real).unwrap();
+    assert_eq!(
+        git.first_parent_commits_by_path(&long).unwrap().touching(&real),
+        expected.touching(&real)
+    );
+}
+
+/// A configured `log.diffMerges` does not hide the files a first-parent merge changed.
+#[test]
+fn first_parent_history_ignores_diff_merges_config() {
+    let (_dir, root) = interleaved_history();
+    let git = GitAccess::new(root.clone(), &RealGit);
+    let b = [PathBuf::from("b.txt")];
+    let expected: Vec<String> = git
+        .first_parent_commits_by_path(&b)
+        .unwrap()
+        .touching(&b)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(expected.len(), 2, "{expected:?}");
+
+    real_git(&root, &["config", "log.diffMerges", "off"]);
+    assert_eq!(git.first_parent_commits_by_path(&b).unwrap().touching(&b), expected);
+}
+
+/// A configured `log.showRoot=false` does not hide a file the initial commit added.
+#[test]
+fn commit_adding_ignores_show_root_config() {
+    let (_dir, root) = interleaved_history();
+    let git = GitAccess::new(root.clone(), &RealGit);
+    let expected = git.commit_adding(Path::new("a.txt")).unwrap();
+    assert!(expected.is_some());
+
+    real_git(&root, &["config", "log.showRoot", "false"]);
+    assert_eq!(git.commit_adding(Path::new("a.txt")).unwrap(), expected);
+}

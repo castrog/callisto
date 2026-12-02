@@ -21,7 +21,9 @@ pub fn changeset_pull_requests(
         "log",
         "--no-show-signature",
         "--first-parent",
-        "-m",
+        // Explicit, so `log.diffMerges` and `diff.renames` cannot hide a merge's files or turn an addition into a rename.
+        "--diff-merges=first-parent",
+        "--no-renames",
         "--diff-filter=A",
         "-z",
         "--name-only",
