@@ -326,7 +326,7 @@
     },
     {
       "id": "REL-RERUN-05",
-      "criterion": "`workflow_dispatch` with `release_source_sha` releases that commit using the current workflow run's commit as the orchestration revision. The SHA must be 40 lowercase hex characters, resolve to that same commit, lie on the triggering `main` commit's history, and equal the exact merge commit of one GitHub-verified PR merged into `main` from `callisto/version-packages` or `callisto/version-packages--<40-hex>` in the same repository. An invalid explicit source fails the candidate job without planning or updating the release PR. A recovery run, like a push run, waits for a successful push or merge-queue CI run on the triggering commit and on the source before it publishes, and does not update the release PR before execution."
+      "criterion": "`workflow_dispatch` with `release_source_sha` releases that commit using the current workflow run's commit as the orchestration revision. The SHA must be 40 lowercase hex characters, resolve to that same commit, lie on the triggering `main` commit's history, and equal the exact merge commit of one GitHub-verified PR merged into `main` from `callisto/version-packages` or `callisto/version-packages--<40-hex>` in the same repository. An invalid explicit source fails the candidate job without planning or updating the release PR. A recovery run does not update the release PR before execution."
     },
     {
       "id": "REL-RERUN-06",
@@ -344,7 +344,7 @@
     },
     {
       "id": "REL-RERUN-09",
-      "criterion": "On a main push or manual dispatch without an explicit source, the repository's release workflow builds Callisto and takes the first release from `callisto release pending` as the source; with none pending, it examines the triggering commit. It rejects a selected source that is not an ancestor of the triggering main commit or is not the exact merge commit of exactly one GitHub-verified managed PR, rather than moving on to a newer release PR. Nothing is recorded on the PR; the committed decision and provider observations remain authoritative."
+      "criterion": "On a main push or manual dispatch without an explicit source, the repository's release workflow builds Callisto and takes the first release from `callisto release pending` as the source; with none pending, it examines the triggering commit. It rejects a selected source that is not an ancestor of the triggering main commit or is not the exact merge commit of exactly one GitHub-verified managed PR, rather than moving on to a newer release PR. Every run, push or recovery, publishes and refreshes the release PR only after a successful push run on `main` or merge-queue run on `gh-readonly-queue/main/*` of `callisto-ci.yml` exists for the triggering commit and for the selected source; it waits up to 45 minutes for one still running, and fails when one fails or none starts within 5 minutes. Nothing is recorded on the PR; the committed decision and provider observations remain authoritative."
     },
     {
       "id": "REL-RERUN-10",

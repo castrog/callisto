@@ -98,6 +98,14 @@ def check(path):
         needs = jobs.get(name, {}).get("needs", [])
         if "gate" not in ([needs] if isinstance(needs, str) else needs):
             errs.append(f"{name} must need the gate job")
+    # The gate checks CI on the release source release-candidate selected, not only on the triggering commit.
+    verify = jobs.get("verify", {})
+    verify_needs = verify.get("needs", [])
+    if "release-candidate" not in ([verify_needs] if isinstance(verify_needs, str) else verify_needs) or not any(
+        "wait-for-ci.sh" in str(s.get("run", "")) and (s.get("env") or {}).get("RELEASE_SOURCE_SHA") == RELEASE_SOURCE_REF
+        for s in verify.get("steps", [])
+    ):
+        errs.append("verify must need release-candidate and wait for CI on its release_source_sha")
     # Every matrix target's build is attested and assembled, so a new target cannot be left out.
     for name in ("attest", "build"):
         if not any(

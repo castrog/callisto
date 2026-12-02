@@ -255,6 +255,7 @@ workflow-contracts: release-workflow-checks
     bash .github/tests/test-release-artifact-build-script.sh
     bash .github/tests/test-move-floating-tag.sh
     bash .github/tests/test-hold-release-pr.sh
+    bash .github/tests/test-wait-for-ci.sh
     env PATH=/usr/bin:/bin bash .github/actions/callisto-action/tests/test_release_pr_contract.sh
     env PATH=/usr/bin:/bin bash .github/actions/callisto-action/tests/test_release_contract.sh
     bash .github/actions/callisto-action/tests/test_action_steps.sh
