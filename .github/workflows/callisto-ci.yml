@@ -1,6 +1,7 @@
 name: Callisto CI & Validation
 
 on:
+  # The merge queue tests the exact commit that lands, so a push to main only warms the caches queue refs cannot share.
   push:
     branches:
       - main
@@ -37,7 +38,7 @@ jobs:
   workflow-contracts:
     name: Workflow Contracts
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -71,7 +72,7 @@ jobs:
   fmt:
     name: Code Formatting (Moon & Just)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -106,13 +107,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           components: clippy
       - run: just lint
-      - run: just doc-check
-      - run: just fuzz-check
+      - if: github.event_name != 'push'
+        run: just doc-check
+      - if: github.event_name != 'push'
+        run: just fuzz-check
 
   msrv:
     name: Minimum Supported Rust Version
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -136,8 +139,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are scarce: pull requests and the merge queue test on both, the push to main re-tests on Linux.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+        # macOS runners are scarce: only the merge queue tests on both, pull requests and the push to main use Linux.
+        os: ${{ github.event_name == 'merge_group' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,15 +156,24 @@ jobs:
       - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
         with:
           tool: cargo-nextest
+      # Builds what `just test` builds without running it, so main saves the cache.
+      - if: github.event_name == 'push'
+        run: cargo nextest list --workspace
       - name: Install workflow linters
+        if: github.event_name != 'push'
         uses: $/.github/actions/install-workflow-linters
       - name: Install registry test tools
+        if: github.event_name != 'push'
         uses: $/.github/actions/install-registry-test-tools
-      - run: just test
+      - if: github.event_name != 'push'
+        run: just test
       - run: just release-workflow-behavior
+        if: github.event_name != 'push'
       - name: Verify Release-PR action against the real callisto binary
+        if: github.event_name != 'push'
         run: bash .github/actions/callisto-action/tests/test_release_pr_decide_binary_contract.sh
       - name: Verify the problem matcher against the real callisto error
+        if: github.event_name != 'push'
         run: bash .github/tests/test-problem-matcher.sh
 
   coverage:
@@ -185,15 +197,21 @@ jobs:
       - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
         with:
           tool: cargo-llvm-cov
+      # Builds the instrumented tests and lists them instead of running them, so main saves the cache.
+      - if: github.event_name == 'push'
+        run: cargo llvm-cov --workspace --no-report -- --list
       - name: Install workflow linters
+        if: github.event_name != 'push'
         uses: $/.github/actions/install-workflow-linters
       # Measures lines only: the Test Suite job installs the real-registry tools and runs those tests for real.
-      - run: just coverage 90
+      - if: github.event_name != 'push'
+        run: just coverage 90
         env:
           CALLISTO_ALLOW_MISSING_TOOLS: "1"
       # The workspace total can pass while a small crate is far below threshold, because a few large crates dominate
       # the line count, so each crate is held to the same floor.
-      - run: just coverage-per-crate 90
+      - if: github.event_name != 'push'
+        run: just coverage-per-crate 90
 
   hygiene:
     name: Dependency & API Hygiene
@@ -213,6 +231,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           shared-key: light
+      # Seconds long, so it runs on a push to main too: that saves the dependency cache it shares with security.
       - run: just machete
       - run: just features-boundary
       # A version only moves on the release PR, so that is where the public API is compared with the published one.
@@ -236,13 +255,17 @@ jobs:
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # On a push to main this also warms the registry download cache the test job shares.
       - uses: $/.github/actions/install-registry-test-tools
-      - run: just --no-deps test-real-tools no
+      - if: github.event_name == 'push'
+        run: cargo test -p callisto-cli --test release_verify_real --test native_resolution_e2e_tests --no-run
+      - if: github.event_name != 'push'
+        run: just --no-deps test-real-tools no
 
   security:
     name: Security & Advisory Audit (Moon & Just)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -266,6 +289,7 @@ jobs:
 
   validate:
     name: Validate Changesets & Workspace Status
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -277,8 +301,8 @@ jobs:
 
   release-asset-attestation:
     name: Release Asset Attestation
-    # Checks the published asset, which no pull request can change: the merge queue and main run it.
-    if: github.event_name != 'pull_request'
+    # Checks the published asset, which no pull request can change: only the merge queue runs it.
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

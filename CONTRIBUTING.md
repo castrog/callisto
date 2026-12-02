@@ -92,13 +92,15 @@ CI (`.github/workflows/callisto-ci.yml`) ends in one check to require, **`CI pas
 
 - **`fmt`** — `just fmt-check`
 - **`clippy`** — `just lint` + `just doc-check`
-- **`test`** — `just test`, `just release-workflow-behavior`, the Release-PR action's binary contract test, and the problem matcher test, on Linux and macOS (pushes to main re-test on Linux only)
+- **`test`** — `just test`, `just release-workflow-behavior`, the Release-PR action's binary contract test, and the problem matcher test, on Linux, and in the merge queue on macOS too
 - **`coverage`** — `just coverage 90` (workspace line coverage must not regress below 90%) and `just coverage-per-crate 90` (each crate too)
 - **`hygiene`** — `just machete`, `just features-boundary`, and on the release PR `just check-api`
 - **`security`** — `just audit`
 - **`validate`** — changeset and workspace-status validation
-- **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (merge groups and pushes to main only; skipped when no release exists)
+- **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (merge groups only; skipped when no release exists)
 - **`workflow-contracts`** — actionlint, zizmor, action pin verification (every external action pinned to a full commit, and one commit per action across `.github` and the generated-workflow templates), and the release-workflow contract/policy tests
+
+A push to main does not re-run the checks: the merge queue already tested the exact commit that lands. It only warms the Rust and registry-download caches, which runs in the merge queue cannot share, by building what `clippy`, `test`, `coverage`, `hygiene` and `test-real-tools` build without running the tests. The release workflow accepts a successful merge-queue or push run of CI for the release commit.
 
 The release artifact preflight (`.github/workflows/callisto-release-preflight.yml`) is separate from PR CI. It runs on pushes to main and by `workflow_dispatch`, and builds the release binary for each configured target (macOS arm64 and x64 in one job, Linux x64 gnu, arm64 gnu and x64 musl). A newer push to main cancels an older preflight.
 
@@ -108,4 +110,4 @@ Before opening a PR: run `just ci` locally and make sure `just pre-push` is clea
 
 ## Merging to main
 
-The `main` ruleset requires one approving review, signed commits, squash merges and every CI job passing. Merging a release PR publishes it; there is no second approval. The owner's ruleset bypass is for emergency recovery only.
+The `main` ruleset requires one approving review, signed commits and merge commits, and every merge goes through the merge queue, which requires `CI passed`. Merging a release PR publishes it; there is no second approval. The owner may bypass the review requirement for emergency recovery; nothing bypasses the merge queue.
