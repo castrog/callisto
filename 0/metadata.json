@@ -1,0 +1,149 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8TWE90W6E8WNASWQ3FQRHGE",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T08:03:00.13571Z",
+  "branch": "wp-bounded-git-argv",
+  "checkpoints_count": 1,
+  "save_step_count": 3,
+  "files_touched": [
+    "crates/callisto-graph/src/changeset_prs.rs",
+    "crates/callisto-graph/src/commands/release/version_commit/tests.rs",
+    "crates/callisto-model/src/vcs/access.rs",
+    "crates/callisto-model/src/vcs/access/tests.rs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "e504ad3f5152",
+  "checkpoint_transcript_start": 30192,
+  "transcript_lines_at_start": 30192,
+  "compact_transcript_start": 2637,
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 6512,
+    "cache_read_tokens": 7156434,
+    "output_tokens": 3485,
+    "api_call_count": 9,
+    "subagent_tokens": {
+      "input_tokens": 77,
+      "cache_creation_tokens": 183376,
+      "cache_read_tokens": 3368318,
+      "output_tokens": 19574,
+      "api_call_count": 40
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4744,
+    "cache_creation_tokens": 13714701,
+    "cache_read_tokens": 1033651825,
+    "output_tokens": 1297412,
+    "api_call_count": 2111,
+    "subagent_tokens": {
+      "input_tokens": 3782,
+      "cache_creation_tokens": 6017970,
+      "cache_read_tokens": 184228403,
+      "output_tokens": 1153509,
+      "api_call_count": 1926
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 299,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 14,
+      "entropy": 263,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 489
+  },
+  "summary": {
+    "intent": "Fix two failing tests in the Git 2.20-compatible (Git-floor) change for #665, then pass the full gate and commit without pushing.",
+    "outcome": "Both test helpers were updated to skip leading `-c key=value` settings, and the two failing tests then passed. The full gate was rerun with commit-if-green; the transcript shows no result, and nothing had been pushed.",
+    "learnings": {
+      "repo": [
+        "Git argv now starts with a `-c key=value` setting, so test helpers must not assume the first argument is the Git subcommand.",
+        "The two failures from the first gate run were in test helpers; the assistant judged the code under test to be behaving correctly."
+      ],
+      "code": [],
+      "workflow": [
+        "Test fakes or recording runners that classify Git calls should skip leading global options such as `-c key=value` before reading the subcommand.",
+        "The gate-and-commit step was set up to commit only if every step passes and to leave pushing separate."
+      ]
+    },
+    "friction": [
+      "The first full gate run failed in two tests whose helpers took the first argument as the Git subcommand.",
+      "Docker was down, which blocked the Git 2.20/2.30 compatibility proof required before pushing."
+    ],
+    "open_items": [
+      "#665's Git-floor fix is still in progress: the rerun of the full gate and its conditional commit had no reported result.",
+      "Run the Git 2.20/2.30 compatibility probe once Docker is running (the assistant suggested `! open -a Docker`).",
+      "Push the fix, which is waiting on the Git 2.20/2.30 proof."
+    ]
+  }
+}
