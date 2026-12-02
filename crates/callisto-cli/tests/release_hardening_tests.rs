@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box release hardening tests over the real `callisto` binary.

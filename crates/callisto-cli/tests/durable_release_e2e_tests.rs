@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box durable-release acceptance tests.

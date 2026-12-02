@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! The commands that read a whole workspace start the same git processes however many packages it has.
 
 use callisto_fixtures::git::git_command;

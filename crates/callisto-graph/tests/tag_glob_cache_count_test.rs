@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Regression test for `TagIndex::build`'s per-template glob-compile
 //! caching. Isolated in its own integration-test binary because
 //! `callisto_graph::tags::glob_compile_count` is a process-global counter

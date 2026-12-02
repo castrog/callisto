@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! A Changesets v3 pre cycle (`pre.json` holds only `mode` and `tag`; applied notes live in `.changeset/pre/`)
 //! driven through the real binary.
 

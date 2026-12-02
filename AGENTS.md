@@ -12,7 +12,7 @@ Rules for AI agents working in this repo.
 | callisto-cli | FSL-1.1-MIT | model, manifests, graph |
 | callisto-fixtures | FSL-1.1-MIT | model (dev-only) |
 
-- `callisto-model` (MIT) must never depend on an FSL crate. It depends on `michi-graph` (MIT, no dependencies of its own) for dependency-graph validation and ordering. `just license-boundary` fails if anything it builds with is FSL.
+- `callisto-model` (MIT) must never depend on an FSL crate. It depends on `michi-graph` (MIT, no dependencies of its own) for dependency-graph validation and ordering. Cargo rejects a dependency on a Callisto FSL crate (each depends on `callisto-model`, so it is a cycle), and `cargo deny` allows FSL only for the four Callisto FSL crates.
 - Check with `grep -H "^license" crates/*/Cargo.toml` after adding or moving a crate.
 
 ## Commands

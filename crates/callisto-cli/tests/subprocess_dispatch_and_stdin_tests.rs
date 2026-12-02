@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Coverage for two things that only manifest through a real subprocess
 //! invocation of the compiled binary:
 //!

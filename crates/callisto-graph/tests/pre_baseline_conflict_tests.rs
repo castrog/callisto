@@ -1,5 +1,5 @@
 //! A legacy `pre.json` key and its package's canonical key must not silently disagree about the baseline.
-#![allow(clippy::result_large_err)]
+#![allow(clippy::result_large_err, clippy::unwrap_used)]
 
 use std::fs;
 use std::path::Path;

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Regression test for redundant manifest reads.
 //!
 //! A single canonical manifest (e.g. one package's `Cargo.toml`) must be

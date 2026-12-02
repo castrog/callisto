@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 /// Tests that [[package]] blocks in callisto.toml are applied to discovered packages.
 ///
 /// These are regression tests for the bug where `ResolvedConfig.packages` was always

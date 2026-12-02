@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! npm platform packages (`os`+`cpu`) named in an owner's
 //! `optionalDependencies` are `Platform` manifests of that owner, never
 //! `Package`s of their own. Fixture mirrors oxc-react-docgen: a napi addon and

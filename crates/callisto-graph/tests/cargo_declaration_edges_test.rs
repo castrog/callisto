@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! A Cargo dependency key declared in several tables is several declarations: each is its own
 //! edge and is rewritten on its own, whatever the other tables say.
 

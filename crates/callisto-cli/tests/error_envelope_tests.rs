@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! A failing command's JSON error carries the same `command` and `dryRun` as its success report,
 //! and stderr is that JSON and nothing else.
 #[path = "common/release_harness.rs"]

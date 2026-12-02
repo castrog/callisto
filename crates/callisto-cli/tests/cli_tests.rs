@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 /// Integration test verifying that `callisto add` selects the non-interactive
 /// error path when stdin is not a terminal and no `--package` flags are given.
 ///

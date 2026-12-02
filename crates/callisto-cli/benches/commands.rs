@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::print_stdout)]
+#![allow(clippy::print_stdout)]
 //! Wall time and git process counts for the commands that read a whole workspace.
 //!
 //! `just bench` runs this over generated workspaces. Set `CALLISTO_BENCH_PACKAGES=50,200` to choose the sizes and
@@ -66,7 +66,7 @@ fn measure(root: &Path, args: &[&str], trace: &Path) -> Measured {
         .args(args)
         .env("GIT_TRACE2_EVENT", trace)
         .output()
-        .unwrap();
+        .expect("the callisto binary cargo built for this bench runs");
     let wall = started.elapsed();
     let trace_text = std::fs::read_to_string(trace).unwrap_or_default();
     let mut shapes = std::collections::BTreeMap::new();
@@ -121,7 +121,7 @@ fn main() {
     ];
     let mut failed = false;
     for (packages, (kind, kind_label)) in sizes.iter().flat_map(|packages| kinds.map(|kind| (*packages, kind))) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("the system temp directory is writable");
         ScaledWorkspace {
             kind,
             packages,

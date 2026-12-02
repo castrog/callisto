@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use callisto_model::ApplyPermit;
 mod fixtures;
 use fixtures::GraphBuilder;

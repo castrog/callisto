@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 mod fixtures;
 use callisto_model::PackageId;
 use fixtures::GraphBuilder;

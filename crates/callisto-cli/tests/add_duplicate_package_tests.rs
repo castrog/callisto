@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! `callisto add --package` rejects a package named twice instead of writing a changeset Callisto cannot read back.
 
 use std::path::Path;

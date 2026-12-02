@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box tests that `release artifact-manifest` only digests the exact regular files an

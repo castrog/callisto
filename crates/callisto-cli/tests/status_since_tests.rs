@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! `status --since <ref>`: a package changed on a branch must be named by a changeset before the branch merges.
 
 use std::fs;

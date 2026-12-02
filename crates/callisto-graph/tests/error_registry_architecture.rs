@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! The `docs/errors.md` registry and the `#[diagnostic(code(E###))]` attributes in `crates/*/src` agree:
 //! codes are numeric and unique, documented and not stale, and every Diagnostic variant has one or is transparent.
 

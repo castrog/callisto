@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box tests that Python dependencies declared as published extras

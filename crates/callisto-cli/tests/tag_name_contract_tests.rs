@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! The tag a release creates is `{name}@{version}`, qualified as `ecosystem/name@{version}` once another ecosystem has a
 //! package of that name, and a `tag-template` overrides both.
 #![cfg(unix)]

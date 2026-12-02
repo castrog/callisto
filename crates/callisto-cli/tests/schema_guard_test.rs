@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Validates serialized payloads against published schemas and guards exact wire vocabulary.
 
 mod common;

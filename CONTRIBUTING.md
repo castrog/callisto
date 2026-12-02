@@ -31,17 +31,17 @@ just ci      # full local verification pipeline
 
 | Command | Runs |
 | :--- | :--- |
-| `just ci` | Everything CI runs except Docker-based actionlint and the binary-dependent release-PR/artifact-preflight jobs: `fmt-check lint test audit doc-check zizmor workflow-contracts release-workflow-behavior coverage 90` |
+| `just ci` | Everything CI runs except Docker-based actionlint and the binary-dependent release-PR/artifact-preflight jobs: `fmt-check lint fuzz-check doctest audit doc-check zizmor workflow-contracts coverage 90`, where `coverage 90` is the test run |
 | `just build` | Debug workspace binaries, via `moon run :build` |
 | `just build-release` | `cargo build --release -p callisto-cli` |
-| `just test` | `cargo nextest run --workspace` + `cargo test --doc --workspace`; this is what CI runs |
+| `just test` | `just nextest` (`cargo nextest run --workspace`) then `just doctest` (`cargo test --doc --workspace`); CI runs `nextest` on macOS with `NEXTEST_PROFILE=ci` |
 | `just test-moon` | Compatibility path via `moon run :test` for contributors without `cargo-nextest`; never used by CI |
-| `just lint` | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `just lint` | `cargo clippy --workspace --all-targets --locked -- -D warnings`; `unwrap()` is denied outside tests (`clippy.toml` allows it in tests) |
 | `just lint-affected` | Clippy scoped to crates affected since the base branch (via `moon query projects --affected`) |
 | `just fmt-check` / `just fmt` | Formatting check / apply, via `moon run :format-check` / `:format` |
-| `just audit` | `cargo deny check` (advisories, bans, licenses, sources) |
+| `just audit` | `cargo deny check` (advisories, bans, licenses, sources); FSL is allowed only for Callisto's own FSL crates |
 | `just doc-check` | `cargo doc --no-deps --workspace` with warnings as errors |
-| `just coverage [threshold]` | `cargo llvm-cov` workspace report to `lcov.info`; `just coverage 90` is what CI's `coverage` job and `just ci` both call, so a coverage failure always reproduces locally |
+| `just coverage [threshold]` | `cargo llvm-cov nextest` over the workspace, report to `lcov.info`; `just coverage 90` is what CI's Linux `test` job and `just ci` both call, so a coverage failure always reproduces locally |
 | `just coverage-per-crate [threshold]` | Same profile data, gated per crate instead of workspace-total; CI runs it blocking at 90 |
 | `just machete` | Unused dependencies (`cargo machete`); CI runs it |
 | `just features-boundary` | Fails if the dev-only `test-util` feature reaches the shipped `callisto-cli` build; CI runs it |
@@ -50,7 +50,7 @@ just ci      # full local verification pipeline
 | `just fuzz-check` | Compiles the fuzz targets so they cannot rot; CI runs it |
 | `just zizmor` | Static security audit of workflow/action YAML, including hash-pinned actions (requires `zizmor`); runs the online audits when `GH_TOKEN` is set, as CI does |
 | `just workflow-contracts` | Release-workflow policy and script tests, one commit per action, installer tests — what the CI `workflow-contracts` job runs besides actionlint |
-| `just release-workflow-behavior` | Release lifecycle exercised at the real CLI boundary with faked registry/Git/forge/attestation providers |
+| `just release-workflow-behavior` | Release lifecycle exercised at the real CLI boundary with faked registry/Git/forge/attestation providers; the same suite `just test` runs, alone |
 | `just pre-commit` | `fmt-check` only — fast, runs on every local commit via the installed hook |
 | `just pre-push` | `fmt-check` + `lint-affected` — runs on every local push via the installed hook |
 | `just hooks` | Installs the native `pre-commit`/`pre-push` git hooks above |
@@ -90,12 +90,11 @@ cargo run --bin callisto -- add
 
 CI (`.github/workflows/callisto-ci.yml`) ends in one check to require, **`CI passed`**, which fails when any job below fails or is cancelled. A pull request or merge group that changes only `.changeset/` files and Markdown (except `docs/errors.md`) skips every job but `validate` and `release-asset-attestation`. The jobs:
 
-- **`fmt`** — `just fmt-check`
-- **`clippy`** — `just lint` + `just doc-check`
-- **`test`** — `just test`, `just release-workflow-behavior`, the Release-PR action's binary contract test, and the problem matcher test, on Linux and macOS (pushes to main re-test on Linux only)
-- **`coverage`** — `just coverage 90` (workspace line coverage must not regress below 90%) and `just coverage-per-crate 90` (each crate too)
-- **`hygiene`** — `just machete`, `just features-boundary`, and on the release PR `just check-api`
-- **`security`** — `just audit`
+- **`lint`** — `just fmt-check`, `just lint`, `just doc-check`, `just fuzz-check`, `cargo deny check bans licenses sources`, `just machete`, `just features-boundary`, and on the release PR `just check-api`; advisories run weekly in `callisto-advisories.yml`
+- **`msrv`** — `cargo hack check --rust-version --workspace --all-targets --locked` against each crate's declared `rust-version`
+- **`test`** — one instrumented run, `just coverage 90` with nextest's `ci` profile (workspace line coverage must not fall below 90%, JUnit and lcov uploaded), then `just coverage-per-crate 90`, `just doctest`, the Release-PR action's binary contract test and the problem matcher test, on Linux with the local registries installed
+- **`test-macos`** — `just nextest` with the `ci` profile and the same two contract tests, on pull requests and merge groups only
+- **`test-real-tools`** — the recovery rehearsals and native install matrix against local npm, PyPI and Cargo registries (`just test-real-tools no`)
 - **`validate`** — changeset and workspace-status validation
 - **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (merge groups and pushes to main only; skipped when no release exists)
 - **`workflow-contracts`** — actionlint, zizmor (online: every external action pinned to a commit hash matching its version comment), one commit per action across `.github` and the generated-workflow templates, and the release-workflow policy and script tests
@@ -104,7 +103,7 @@ The release artifact preflight (`.github/workflows/callisto-release-preflight.ym
 
 Tests earn their place by covering a behavior, an edge case or an error state, not a line. A change that adds a diagnostic code also adds its row to [docs/errors.md](docs/errors.md); a test fails without it.
 
-Before opening a PR: run `just ci` locally and make sure `just pre-push` is clean. `just ci` covers the format, lint, test, security and workflow-contract jobs and the 90% workspace coverage; the `hygiene` recipes (`just machete`, `just features-boundary`, `just check-api`), per-crate coverage, the MSRV check, changeset validation and the artifact preflight run only in CI. Add a changeset for any user-facing change (see above). Before 1.0, a change that breaks a public Rust item in any crate needs a `minor` changeset, or `just check-api` fails on the release PR. Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
+Before opening a PR: run `just ci` locally and make sure `just pre-push` is clean. `just ci` covers the format, lint, test, dependency-policy and workflow-contract checks and the 90% workspace coverage; `just machete`, `just features-boundary`, `just check-api`, per-crate coverage, the MSRV check, the real-tool tests, changeset validation and the artifact preflight run only in CI. Add a changeset for any user-facing change (see above). Before 1.0, a change that breaks a public Rust item in any crate needs a `minor` changeset, or `just check-api` fails on the release PR. Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
 
 ## Merging to main
 

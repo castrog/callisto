@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Adding a same-named package in another ecosystem promotes the display id only; tags, changelog and pre.json keep working.
 #[path = "common/release_harness.rs"]
 mod release_harness;

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! An interrupted `version` run resumes from its checkpoint (ADR 13): resuming leaves exactly what an uninterrupted run
 //! leaves, and a run whose inputs changed is refused with steps that undo it.
 #![cfg(unix)]

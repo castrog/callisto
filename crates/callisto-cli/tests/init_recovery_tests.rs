@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! A failed `init` leaves a workspace the advice in its error recovers.

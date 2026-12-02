@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Commit-based inference reads history; in a shallow clone it would read a shorter one and plan a smaller bump.
 #[path = "common/release_harness.rs"]
 mod release_harness;

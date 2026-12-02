@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 mod common;
 
 use callisto_cli::cli::{AddArgs, ComposePrBodyArgs, GlobalArgs, InitArgs, InitVersioning, OutputFormat, VersionArgs};
