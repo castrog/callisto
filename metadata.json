@@ -3,8 +3,12 @@
   "checkpoint_id": "01M8TRZ6VV3F1ZWG1TW5FTMXH9",
   "strategy": "manual-commit",
   "branch": "wp-prerelease-history-batched",
-  "checkpoints_count": 7,
-  "files_touched": null,
+  "checkpoints_count": 12,
+  "files_touched": [
+    ".changeset/silent-eagles-roar.md",
+    "crates/callisto-cli/tests/git_process_count_tests.rs",
+    "crates/callisto-graph/src/tags.rs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -12,32 +16,38 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 66,
-    "cache_creation_tokens": 778146,
-    "cache_read_tokens": 20572624,
-    "output_tokens": 19037,
-    "api_call_count": 29,
+    "input_tokens": 98,
+    "cache_creation_tokens": 1262437,
+    "cache_read_tokens": 23749088,
+    "output_tokens": 26038,
+    "api_call_count": 43,
     "subagent_tokens": {
       "input_tokens": 46,
       "cache_creation_tokens": 151361,
       "cache_read_tokens": 1227028,
       "output_tokens": 6373,
       "api_call_count": 23
-    },
-    "subagent_tokens_complete": true
+    }
   },
   "redaction": {
-    "replacements": 153,
+    "replacements": 170,
     "layers": {
-      "betterleaks": 18,
+      "betterleaks": 23,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 10,
-      "credentialed_uri": 14,
-      "entropy": 121,
+      "credentialed_uri": 19,
+      "entropy": 133,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
