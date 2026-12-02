@@ -69,26 +69,14 @@ impl TryFrom<ReleaseDecisionEntryWire> for ReleaseDecisionEntry {
     }
 }
 
-/// Accepts every decision schema in [`ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS`].
-fn check_decision_schema_version<E: serde::de::Error>(found: u8, type_name: &str) -> Result<(), E> {
-    if ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS.contains(&found) {
-        return Ok(());
-    }
-    Err(E::custom(format!(
-        "unsupported {type_name} schema version {found}; this build reads versions {:?}",
-        ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS
-    )))
-}
-
 /// Credential-free, deterministic release authority derived by callisto-graph.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseDecisionV1 {
     pub schema_version: u8,
     pub entries: Vec<ReleaseDecisionEntry>,
-    /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted; absent before schema 3.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub consumed_changesets: Option<Vec<String>>,
+    /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted.
+    pub consumed_changesets: Vec<String>,
     pub digest: DecisionDigest,
 }
 
@@ -97,6 +85,7 @@ pub struct ReleaseDecisionV1 {
 struct ReleaseDecisionV1Wire {
     schema_version: u8,
     entries: Vec<ReleaseDecisionEntry>,
+    /// Optional here only so a decision from an older build, which has none, is refused by its version.
     #[serde(default)]
     consumed_changesets: Option<Vec<String>>,
     digest: DecisionDigest,
@@ -108,25 +97,17 @@ impl<'de> Deserialize<'de> for ReleaseDecisionV1 {
         D: Deserializer<'de>,
     {
         let wire = ReleaseDecisionV1Wire::deserialize(deserializer)?;
-        check_decision_schema_version::<D::Error>(wire.schema_version, "release decision")?;
-        let mut decision = Self::new(wire.entries).map_err(serde::de::Error::custom)?;
-        match (wire.schema_version >= 3, wire.consumed_changesets) {
-            (true, Some(consumed)) => {
-                decision = decision.consuming(consumed.iter().cloned());
-                if decision.consumed_changesets.as_ref() != Some(&consumed) {
-                    return Err(serde::de::Error::custom(
-                        "release decision `consumedChangesets` must be sorted and free of duplicates",
-                    ));
-                }
-            }
-            (false, None) => decision = decision.into_schema(wire.schema_version),
-            (true, None) => return Err(serde::de::Error::missing_field("consumedChangesets")),
-            (false, Some(_)) => {
-                return Err(serde::de::Error::custom(format!(
-                    "release decision schema version {} has no `consumedChangesets`",
-                    wire.schema_version
-                )))
-            }
+        super::check_schema_version::<D::Error>(wire.schema_version, Self::SCHEMA_VERSION, "release decision")?;
+        let consumed = wire
+            .consumed_changesets
+            .ok_or_else(|| serde::de::Error::missing_field("consumedChangesets"))?;
+        let decision = Self::new(wire.entries)
+            .map_err(serde::de::Error::custom)?
+            .consuming(consumed.iter().cloned());
+        if decision.consumed_changesets != consumed {
+            return Err(serde::de::Error::custom(
+                "release decision `consumedChangesets` must be sorted and free of duplicates",
+            ));
         }
         if decision.digest != wire.digest {
             return Err(serde::de::Error::custom(
@@ -139,35 +120,15 @@ impl<'de> Deserialize<'de> for ReleaseDecisionV1 {
 
 impl ReleaseDecisionV1 {
     pub const SCHEMA_VERSION: u8 = 3;
-    /// Version 1 lacks `unreleasedVersion` and versions 1 and 2 lack `consumedChangesets`; both still read.
-    pub const READABLE_SCHEMA_VERSIONS: [u8; 3] = [1, 2, 3];
 
     /// Records the changesets the version commit deletes, which release verification compares against the commit.
     pub fn consuming(mut self, changesets: impl IntoIterator<Item = String>) -> Self {
         let mut changesets: Vec<String> = changesets.into_iter().collect();
         changesets.sort();
         changesets.dedup();
-        self.digest = decision_digest(&self.entries, Some(&changesets));
-        self.consumed_changesets = Some(changesets);
+        self.digest = decision_digest(&self.entries, &changesets);
+        self.consumed_changesets = changesets;
         self
-    }
-
-    /// The decision as schema 1 or 2 recorded it: no consumed changesets, and their digest.
-    fn into_schema(mut self, schema_version: u8) -> Self {
-        self.schema_version = schema_version;
-        self.consumed_changesets = None;
-        self.digest = decision_digest(&self.entries, None);
-        self
-    }
-
-    /// A schema 1 or 2 decision with these entries, as an older Callisto committed it.
-    #[cfg(any(test, feature = "test-util"))]
-    pub fn older_schema(self, schema_version: u8) -> Self {
-        assert!(
-            schema_version < 3,
-            "schema {schema_version} records consumed changesets"
-        );
-        self.into_schema(schema_version)
     }
 
     /// Creates a canonical decision or rejects an ambiguous release roster.
@@ -216,24 +177,21 @@ impl ReleaseDecisionV1 {
             }
         }
 
-        let digest = decision_digest(&entries, Some(&[]));
+        let digest = decision_digest(&entries, &[]);
         Ok(Self {
             schema_version: Self::SCHEMA_VERSION,
             entries,
-            consumed_changesets: Some(Vec::new()),
+            consumed_changesets: Vec::new(),
             digest,
         })
     }
 }
 
-pub(super) fn decision_digest(entries: &[ReleaseDecisionEntry], consumed: Option<&[String]>) -> DecisionDigest {
+pub(super) fn decision_digest(entries: &[ReleaseDecisionEntry], consumed: &[String]) -> DecisionDigest {
     let mut transcript = CanonicalTranscript::decision_v1();
-    // The count marks a schema 3 decision, so rewriting it as an older schema cannot keep its digest.
-    if let Some(consumed) = consumed {
-        transcript.push_str("consumed-changesets", &consumed.len().to_string());
-        for path in consumed {
-            transcript.push_str("consumed-changeset", path);
-        }
+    transcript.push_str("consumed-changesets", &consumed.len().to_string());
+    for path in consumed {
+        transcript.push_str("consumed-changeset", path);
     }
     for entry in entries {
         transcript.push_str("package", &entry.package.to_string());

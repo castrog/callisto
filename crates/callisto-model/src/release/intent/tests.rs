@@ -60,16 +60,10 @@ fn durable_prerequisites_decode_with_their_own_package_ecosystem() {
 fn native_decision_and_intent_validation_stays_strict() {
     let intent = native_intent_with_slot(Ecosystem::Pypi, "1.2.3");
     let decision = serde_json::to_value(&intent.decision).unwrap();
-    for schema in ReleaseDecisionV1::READABLE_SCHEMA_VERSIONS {
-        let mut tampered = decision.clone();
-        tampered["schemaVersion"] = serde_json::json!(schema);
-        if schema < 3 {
-            tampered.as_object_mut().unwrap().remove("consumedChangesets");
-        }
-        tampered["entries"][0]["targetVersion"] = serde_json::json!("1.2.4");
-        let error = serde_json::from_value::<ReleaseDecisionV1>(tampered).unwrap_err();
-        assert!(error.to_string().contains("digest does not match"));
-    }
+    let mut tampered = decision.clone();
+    tampered["entries"][0]["targetVersion"] = serde_json::json!("1.2.4");
+    let error = serde_json::from_value::<ReleaseDecisionV1>(tampered).unwrap_err();
+    assert!(error.to_string().contains("digest does not match"));
     let mut unsupported = decision.clone();
     unsupported["schemaVersion"] = serde_json::json!(9);
     assert!(serde_json::from_value::<ReleaseDecisionV1>(unsupported)
