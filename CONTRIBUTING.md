@@ -88,19 +88,19 @@ cargo run --bin callisto -- add
 
 ## PR checklist
 
-CI (`.github/workflows/callisto-ci.yml`) gates on:
+CI (`.github/workflows/callisto-ci.yml`) ends in one check to require, **`CI passed`**, which fails when any job below fails or is cancelled. A pull request or merge group that changes only `.changeset/` files and Markdown (except `docs/errors.md`) skips every job but `validate` and `release-asset-attestation`. The jobs:
 
 - **`fmt`** — `just fmt-check`
 - **`clippy`** — `just lint` + `just doc-check`
-- **`test`** — `just test`, `just release-workflow-behavior`, the Release-PR action's binary contract test, and the problem matcher test, on Linux and macOS
+- **`test`** — `just test`, `just release-workflow-behavior`, the Release-PR action's binary contract test, and the problem matcher test, on Linux and macOS (pushes to main re-test on Linux only)
 - **`coverage`** — `just coverage 90` (workspace line coverage must not regress below 90%) and `just coverage-per-crate 90` (each crate too)
 - **`hygiene`** — `just machete`, `just features-boundary`, and on the release PR `just check-api`
 - **`security`** — `just audit`
 - **`validate`** — changeset and workspace-status validation
-- **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (same-repo PRs and pushes to main only; skipped when no release exists)
+- **`release-asset-attestation`** — downloads the latest release's Linux asset with CI's read-only token and verifies its attestation (merge groups and pushes to main only; skipped when no release exists)
 - **`workflow-contracts`** — actionlint, zizmor (online: every external action pinned to a commit hash matching its version comment), one commit per action across `.github` and the generated-workflow templates, and the release-workflow policy and script tests
 
-The release artifact preflight (`.github/workflows/callisto-release-preflight.yml`) is separate from PR CI. It runs on pushes to main and by `workflow_dispatch`, and builds the release binary for each configured target (macOS arm64 and x64, Linux x64 gnu, arm64 gnu and x64 musl).
+The release artifact preflight (`.github/workflows/callisto-release-preflight.yml`) is separate from PR CI. It runs on pushes to main and by `workflow_dispatch`, and builds the release binary for each configured target (macOS arm64 and x64 in one job, Linux x64 gnu, arm64 gnu and x64 musl). A newer push to main cancels an older preflight.
 
 Tests earn their place by covering a behavior, an edge case or an error state, not a line. A change that adds a diagnostic code also adds its row to [docs/errors.md](docs/errors.md); a test fails without it.
 

@@ -158,7 +158,8 @@ def check(path):
 
 def matrix_pairs(path, job):
     wf = load(path)
-    return {(e.get("target"), e.get("asset")) for e in wf["jobs"][job]["strategy"]["matrix"]["include"]}
+    entries = wf["jobs"][job]["strategy"]["matrix"]["include"]
+    return {(a.get("target"), a.get("asset")) for e in entries for a in e.get("artifacts", [])}
 
 
 def table_agreement(paths):

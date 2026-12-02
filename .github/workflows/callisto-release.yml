@@ -293,7 +293,7 @@ jobs:
           callisto release package-cargo --source-root "$GITHUB_WORKSPACE/release-source" --intent "${RUNNER_TEMP}/release-intent/release-intent.json"
 
   build-artifact:
-    name: Build ${{ matrix.target }} from the intent-bound source tree
+    name: Build ${{ matrix.id }} from the intent-bound source tree
     needs: [plan, release-candidate]
     if: always() && needs.plan.result == 'success' && needs.plan.outputs.has_artifacts == 'true'
     timeout-minutes: 45
@@ -301,31 +301,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: macos-arm64
+          # One macOS runner builds both Apple targets in one cargo invocation.
+          - id: macos
             runner: macos-latest
-            target: aarch64-apple-darwin
-            asset: callisto-aarch64-apple-darwin.tar.gz
             kind: cli
-          - id: macos-x64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            asset: callisto-x86_64-apple-darwin.tar.gz
-            kind: cli
+            artifacts:
+              - target: aarch64-apple-darwin
+                asset: callisto-aarch64-apple-darwin.tar.gz
+              - target: x86_64-apple-darwin
+                asset: callisto-x86_64-apple-darwin.tar.gz
           - id: linux-gnu
             runner: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            asset: callisto-x86_64-unknown-linux-gnu.tar.gz
             kind: cli
+            artifacts:
+              - target: x86_64-unknown-linux-gnu
+                asset: callisto-x86_64-unknown-linux-gnu.tar.gz
           - id: linux-arm64
             runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            asset: callisto-aarch64-unknown-linux-gnu.tar.gz
             kind: cli
+            artifacts:
+              - target: aarch64-unknown-linux-gnu
+                asset: callisto-aarch64-unknown-linux-gnu.tar.gz
           - id: linux-musl
             runner: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            asset: callisto-x86_64-unknown-linux-musl.tar.gz
             kind: cross
+            artifacts:
+              - target: x86_64-unknown-linux-musl
+                asset: callisto-x86_64-unknown-linux-musl.tar.gz
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -358,8 +360,7 @@ jobs:
       - name: Build declared artifact
         env:
           CALLISTO_RELEASE_ARTIFACT_KIND: ${{ matrix.kind }}
-          CALLISTO_RELEASE_ARTIFACT_TARGET: ${{ matrix.target }}
-          CALLISTO_RELEASE_ARTIFACT_ASSET: ${{ matrix.asset }}
+          CALLISTO_RELEASE_ARTIFACTS: ${{ toJSON(matrix.artifacts) }}
           CALLISTO_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/release-source
           CALLISTO_RELEASE_ARTIFACT_DIR: ${{ runner.temp }}/release-artifacts
         run: |
@@ -367,7 +368,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-build-${{ matrix.id }}
-          path: ${{ runner.temp }}/release-artifacts/${{ matrix.asset }}
+          path: ${{ runner.temp }}/release-artifacts
           if-no-files-found: error
           # A stuck run may need "execute" re-run days later; a short retention would force a full rerun.
           retention-days: 7

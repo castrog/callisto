@@ -37,52 +37,62 @@ done
 exit 1'
 
 mkdir -p "$source_root/target/aarch64-apple-darwin/release" \
+  "$source_root/target/x86_64-apple-darwin/release" \
   "$source_root/target/x86_64-unknown-linux-gnu/release"
 printf binary > "$source_root/target/aarch64-apple-darwin/release/callisto"
+printf binary > "$source_root/target/x86_64-apple-darwin/release/callisto"
 printf binary > "$source_root/target/x86_64-unknown-linux-gnu/release/callisto"
 
-run_supported() {
-  local kind="$1" target="$2" asset="$3"
-  local output="$root/$kind-$target"
+build() {
+  local kind="$1" artifacts="$2" output="$3"
   CALLISTO_TEST_LOG="$log" \
     CALLISTO_RELEASE_ARTIFACT_KIND="$kind" \
-    CALLISTO_RELEASE_ARTIFACT_TARGET="$target" \
-    CALLISTO_RELEASE_ARTIFACT_ASSET="$asset" \
+    CALLISTO_RELEASE_ARTIFACTS="$artifacts" \
     CALLISTO_RELEASE_SOURCE_ROOT="$source_root" \
     CALLISTO_RELEASE_ARTIFACT_DIR="$output" \
     PATH="$bin_dir:$PATH" \
     bash .github/scripts/build-release-artifact.sh
-  test -f "$output/$asset"
 }
 
-run_supported cli aarch64-apple-darwin callisto-aarch64-apple-darwin.tar.gz
-run_supported cli x86_64-unknown-linux-gnu callisto-x86_64-unknown-linux-gnu.tar.gz
-run_supported cross x86_64-unknown-linux-musl callisto-x86_64-unknown-linux-musl.tar.gz
+pair() {
+  printf '{"target": "%s", "asset": "%s"}' "$1" "$2"
+}
 
+rejects() {
+  local description="$1" kind="$2" artifacts="$3"
+  : > "$log"
+  if build "$kind" "$artifacts" "$root/rejected"; then
+    printf '%s unexpectedly succeeded\n' "$description" >&2
+    exit 1
+  fi
+  if [[ -s "$log" ]]; then
+    printf '%s built before it was rejected:\n' "$description" >&2
+    cat "$log" >&2
+    exit 1
+  fi
+}
+
+apple_arm=$(pair aarch64-apple-darwin callisto-aarch64-apple-darwin.tar.gz)
+apple_intel=$(pair x86_64-apple-darwin callisto-x86_64-apple-darwin.tar.gz)
+build cli "[$apple_arm, $apple_intel]" "$root/macos"
+test -f "$root/macos/callisto-aarch64-apple-darwin.tar.gz"
+test -f "$root/macos/callisto-x86_64-apple-darwin.tar.gz"
+# Both Apple targets come from one cargo invocation.
+[[ "$(rg -c '^cargo ' "$log")" == 1 ]]
+rg -Fx 'cargo build --locked --release -p callisto-cli --target aarch64-apple-darwin --target x86_64-apple-darwin' "$log" > /dev/null
+
+build cli "[$(pair x86_64-unknown-linux-gnu callisto-x86_64-unknown-linux-gnu.tar.gz)]" "$root/linux-gnu"
+test -f "$root/linux-gnu/callisto-x86_64-unknown-linux-gnu.tar.gz"
+
+build cross "[$(pair x86_64-unknown-linux-musl callisto-x86_64-unknown-linux-musl.tar.gz)]" "$root/linux-musl"
+test -f "$root/linux-musl/callisto-x86_64-unknown-linux-musl.tar.gz"
 rg -F 'cargo install cross --locked --version 0.2.5' "$log" > /dev/null
 rg -F 'cross build --locked --release -p callisto-cli --target x86_64-unknown-linux-musl' "$log" > /dev/null
 
-if CALLISTO_RELEASE_ARTIFACT_KIND=cli \
-  CALLISTO_RELEASE_ARTIFACT_TARGET=wasm32-wasip1 \
-  CALLISTO_RELEASE_ARTIFACT_ASSET=wrong.tar.gz \
-  CALLISTO_RELEASE_SOURCE_ROOT="$source_root" \
-  CALLISTO_RELEASE_ARTIFACT_DIR="$root/invalid" \
-  PATH="$bin_dir:$PATH" \
-  bash .github/scripts/build-release-artifact.sh; then
-  printf 'unsupported release artifact tuple unexpectedly succeeded\n' >&2
-  exit 1
-fi
-
+rejects 'an unsupported release artifact tuple' cli "[$(pair wasm32-wasip1 wrong.tar.gz)]"
 # The moon plugin artifact was removed; its old tuple must stay rejected.
-if CALLISTO_RELEASE_ARTIFACT_KIND=wasm \
-  CALLISTO_RELEASE_ARTIFACT_TARGET=wasm32-wasip1 \
-  CALLISTO_RELEASE_ARTIFACT_ASSET=callisto-moon.wasm \
-  CALLISTO_RELEASE_SOURCE_ROOT="$source_root" \
-  CALLISTO_RELEASE_ARTIFACT_DIR="$root/removed" \
-  PATH="$bin_dir:$PATH" \
-  bash .github/scripts/build-release-artifact.sh; then
-  printf 'removed wasm release artifact tuple unexpectedly succeeded\n' >&2
-  exit 1
-fi
+rejects 'the removed wasm release artifact tuple' wasm "[$(pair wasm32-wasip1 callisto-moon.wasm)]"
+rejects 'a list with one unsupported tuple' cli "[$apple_arm, $(pair x86_64-apple-darwin wrong.tar.gz)]"
+rejects 'an empty artifact list' cli '[]'
 
 printf 'PASS: shared release artifact build script validates all declared tuples\n'
