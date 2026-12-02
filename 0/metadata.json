@@ -1,0 +1,201 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8TWMFEDVTRRZG0X6NJBQZHN",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T08:06:39.749258Z",
+  "branch": "wp-release-gate-checks-released-source",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "279fbb1b53cd",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 1030,
+    "cache_read_tokens": 1598547,
+    "output_tokens": 440,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 107,
+      "cache_creation_tokens": 246991,
+      "cache_read_tokens": 5029875,
+      "output_tokens": 31379,
+      "api_call_count": 54
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4750,
+    "cache_creation_tokens": 13715731,
+    "cache_read_tokens": 1035250372,
+    "output_tokens": 1297852,
+    "api_call_count": 2113,
+    "subagent_tokens": {
+      "input_tokens": 3889,
+      "cache_creation_tokens": 6264961,
+      "cache_read_tokens": 189258278,
+      "output_tokens": 1184888,
+      "api_call_count": 1980
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 315,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 14,
+      "entropy": 279,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 490
+  },
+  "summary": {
+    "intent": "Act as lead session coordinating the Callisto v1 alpha work packages (launch and watch background sessions, manage merge order, and interrupt the user only for merges or credentials). It later widened to resolving review findings, cleaning up sessions and worktrees, resuming interrupted work, and fixing CI and ruleset problems.",
+    "outcome": "The session launched no duplicates, tracked the work-package PRs on semantic Entire trails, got the shared advisory blocker and review findings fixed, cleaned up finished Callisto sessions and worktrees, and opened follow-up PRs including #665 and #666; part of the transcript is truncated, so completion of every work package and `just verify-real` is not shown. At the end, the Git 2.20-compatible fix for #665 is committed locally (`49d4b0992`) with a green gate but unpushed, awaiting a proof on old Git because Docker is down.",
+    "learnings": {
+      "repo": [
+        "A new RustSec advisory (RUSTSEC-2026-0542, unmaintained `humantime` via the dev dependency `trycmd`) failed the audit on every PR until WP A handled it in `deny.toml`.",
+        "The launch rules require signed commits, no `Claude-Session:` trailer, no stacked branches, and a `cargo mutants` pass on every WP diff.",
+        "`.gitignore` covered only `mutants.out/`, so `mutants.out.old/` was committed on two branches; it was widened to `mutants.out*/`.",
+        "Callisto supports Git 2.20, so `git log --diff-merges` (Git 2.31+) cannot be used; the local fix uses `-c log.diffMerges=first-parent` with `-m`.",
+        "User Git config (`log.diffMerges`, `log.showRoot`, `diff.renames`, `log.follow`) can change Callisto's history reads, so those behaviours need pinning in the argv.",
+        "Test fakes that identify the Git subcommand as the first argument break when a `-c key=value` prefix is added.",
+        "Passing path or ref lists that grow with package count to one process can exceed ARG_MAX; `command_line_chunks` in `callisto-model/src/exec.rs` splits them (128 KiB runs) in the #665 branch.",
+        "The roughly 1.3 s dry-run cost is the spec-required first-release name check (E322), with one 1 s retry when the registry is unreachable; the foreign-tags bench row queries the live npm registry.",
+        "Decoding `Version`/`VersionReq` without an ecosystem guessed the grammar (PyPI `1.2.3` read back as SemVer); `compose-pr-body` and `pre.json` `initialVersions` relied on the guess.",
+        "The pinned `taiki-e/install-action` has a `zizmor` manifest but no `actionlint` one, so it falls back to `cargo-binstall` and fails; actionlint stays on the checksummed curl composite action.",
+        "Entire merges through GitHub's direct merge API and does not enqueue, so a required merge queue with no bypass blocks it, and Entire approvals do not create GitHub reviews. The chosen setup is a PR-only bypass for the user on `main` and 0 required approvals; CI must then keep running macOS on PRs and on push to main."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-graph/src/commands/release/local.rs",
+          "line": 270,
+          "end_line": 293,
+          "finding": "`refuse_a_name_another_project_owns` starts the first-release npm name lookup that accounts for the dry-run delay; it uses a 1 s advisory observation patience."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/capability.rs",
+          "line": 556,
+          "finding": "`names_taken_by_other_projects` is the step in the name-check chain that reaches the npm adapter's `observe_once`."
+        },
+        {
+          "path": "docs/specs/release.json",
+          "line": 289,
+          "finding": "Spec requires `release` and `release --dry-run` to fail with E322 for a first release whose version is held by another repository; an unreadable registry only yields a stderr note in dry run."
+        },
+        {
+          "path": "crates/callisto-model/src/vcs/access.rs",
+          "finding": "Split history reads need `--` after `rev-list` revisions (a file named `HEAD` made them ambiguous), plus pinned merge-diff and root-commit behaviour."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/binding.rs",
+          "finding": "`PreparedGitRemote::read_each` passed all tag refs to one `git ls-remote`; on ARG_MAX failure `OriginTagProbe::missing` swallowed the error and reported no missing tags."
+        }
+      ],
+      "workflow": [
+        "The session daemon socket is blocked by the sandbox, so `claude agents` and logs had to run outside it.",
+        "`claude --bg --resume` needs the full session id; the 8-character job id leaves the session stuck on a search screen.",
+        "Verify a peer session's push against the remote sha; a plain `git push` failed silently when the local branch name differed from its upstream (use an explicit refspec).",
+        "A watcher that wakes only on PR state or session state transitions avoids noisy notifications.",
+        "Gate scripts should record each exit code in a result file that must exist and show 0 before pushing, and execute multi-word commands via `bash -c`.",
+        "Verify tool or action support claims (such as taiki-e supporting actionlint) before switching to them, especially for CI steps the local gate never runs.",
+        "A session marked done does not mean the user is finished with it; only clean up sessions in the repo in scope and list others instead of acting.",
+        "Check minimum supported tool versions before adding newer CLI flags."
+      ]
+    },
+    "friction": [
+      "The auto-mode classifier refused a commit and push to #560 that carried a forbidden `Claude-Session:` trailer.",
+      "Session 2 stalled on a worktree permission prompt and held up its dependent work until it was stopped and resumed inside the worktree.",
+      "The first resume of Session 5 failed because the short job id was used.",
+      "The lead said all PRs would go green once #560 merged, but #563 had a bench conflict and stayed red.",
+      "Session 1 reported a push that had not reached the remote.",
+      "A removed session in another project (langchain onboarding) should not have been touched; it was restored with `--resume`.",
+      "A worktree safety check was wrong because two `--not` flags cancelled each other out.",
+      "Switching the linter install to `taiki-e/install-action` for actionlint broke three CI jobs on #657 and was reverted.",
+      "The revert was pushed with unverified gate results (exit codes lost); a second run returned 127 for every step because of a quoting bug.",
+      "A transient moon toolchain download error (HTTP 618) failed CI independently of the branch.",
+      "The new merge queue ruleset blocked Entire merges and required further ruleset changes; the CI follow-up PR #664 became obsolete and was closed.",
+      "The first Git-floor fix failed two tests because helpers assumed the subcommand was the first argument.",
+      "The Docker daemon was not running, blocking the old-Git proof."
+    ],
+    "open_items": [
+      "Prove the `-c log.diffMerges` fix on Git 2.20 and 2.30 once Docker is up, then push `49d4b0992` to #665 and resolve the finding on change #273.",
+      "Merge #665 (after the fix is pushed) and #666 when `CI passed` is green.",
+      "A1 (#510), D, and the release-gate fix on #490 were still running in workflows.",
+      "Release `verify` job checks CI for a different source commit than `release pending` releases (medium), and `check-api` misses suffixed release branches (low).",
+      "`cargo package` passes `-p <name>` for every crate on one command line and can exceed ARG_MAX.",
+      "In #666, one non-UTF-8 object makes a whole batch fall back to per-file reads.",
+      "Bare `pre.json` keys that no package owns still get a provisional version-grammar guess.",
+      "Queued: E (moon out of the dev setup) and then the Rust toolchain pin.",
+      "Ask Entire to support GitHub merge queues; with the PR-only bypass, merge only when `CI passed` is green.",
+      "Release PR #628 (0.23.0) needs refreshing from main and a notes check before cutting the release.",
+      "The bench's foreign-tags `release --dry-run` wall time depends on the live npm registry; deliberately left as is."
+    ]
+  }
+}
