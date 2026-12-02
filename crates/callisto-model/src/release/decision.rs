@@ -73,11 +73,11 @@ impl TryFrom<ReleaseDecisionEntryWire> for ReleaseDecisionEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseDecisionV1 {
-    pub schema_version: u8,
-    pub entries: Vec<ReleaseDecisionEntry>,
+    schema_version: u8,
+    entries: Vec<ReleaseDecisionEntry>,
     /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted.
-    pub consumed_changesets: Vec<String>,
-    pub digest: DecisionDigest,
+    consumed_changesets: Vec<String>,
+    digest: DecisionDigest,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +184,29 @@ impl ReleaseDecisionV1 {
             consumed_changesets: Vec::new(),
             digest,
         })
+    }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    /// The approved roster, sorted by package.
+    pub fn entries(&self) -> &[ReleaseDecisionEntry] {
+        &self.entries
+    }
+
+    /// The roster, for building another decision from it.
+    pub fn into_entries(self) -> Vec<ReleaseDecisionEntry> {
+        self.entries
+    }
+
+    /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted.
+    pub fn consumed_changesets(&self) -> &[String] {
+        &self.consumed_changesets
+    }
+
+    pub fn digest(&self) -> &DecisionDigest {
+        &self.digest
     }
 }
 

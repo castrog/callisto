@@ -244,9 +244,9 @@ fn root_package_release_commit_accepts_default_and_configured_changelog_paths() 
             );
             let intent: callisto_model::ReleaseIntentV1 =
                 serde_json::from_slice(&fs::read(intent_path).unwrap()).unwrap();
-            assert_eq!(intent.decision.entries.len(), 1);
-            assert_eq!(intent.decision.entries[0].package.to_string(), identity);
-            assert_eq!(intent.decision.entries[0].target_version.render(), "0.1.1");
+            assert_eq!(intent.decision().entries().len(), 1);
+            assert_eq!(intent.decision().entries()[0].package.to_string(), identity);
+            assert_eq!(intent.decision().entries()[0].target_version.render(), "0.1.1");
         }
     }
 }

@@ -14,13 +14,13 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleaseIntentV1Wire", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseIntentV1 {
-    pub schema_version: u8,
-    pub decision: ReleaseDecisionV1,
-    pub snapshot: ReleaseInputSnapshotV1,
-    pub trust_profile: ExecutionTrustProfileV1,
-    pub operations: Vec<ReleaseOperation>,
-    pub artifact_slots: Vec<ArtifactSlotId>,
-    pub(super) digest: IntentDigest,
+    schema_version: u8,
+    decision: ReleaseDecisionV1,
+    snapshot: ReleaseInputSnapshotV1,
+    trust_profile: ExecutionTrustProfileV1,
+    operations: Vec<ReleaseOperation>,
+    artifact_slots: Vec<ArtifactSlotId>,
+    digest: IntentDigest,
 }
 
 /// The on-the-wire shape of [`ReleaseIntentV1`], before its invariants are checked.
@@ -51,14 +51,14 @@ impl ReleaseIntentV1 {
                 expected: Self::SCHEMA_VERSION,
             });
         }
-        if wire.snapshot.schema_version != ReleaseInputSnapshotV1::SCHEMA_VERSION {
+        if wire.snapshot.schema_version() != ReleaseInputSnapshotV1::SCHEMA_VERSION {
             return Err(ReleaseIntentError::UnsupportedSchemaVersion {
                 type_name: "release intent snapshot",
-                found: wire.snapshot.schema_version,
+                found: wire.snapshot.schema_version(),
                 expected: ReleaseInputSnapshotV1::SCHEMA_VERSION,
             });
         }
-        if wire.snapshot.packages.windows(2).any(|pair| pair[0] >= pair[1]) {
+        if wire.snapshot.packages().windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err(ReleaseIntentError::PackagesNotCanonical);
         }
         let intent = Self::new(
@@ -99,7 +99,7 @@ impl ReleaseIntentV1 {
         mut artifact_slots: Vec<ArtifactSlotId>,
     ) -> Result<Self, ReleaseIntentError> {
         if !matches!(trust_profile, ExecutionTrustProfileV1::GitCommit)
-            || !matches!(snapshot.source, SourceIdentity::GitCommit { .. })
+            || !matches!(snapshot.source(), SourceIdentity::GitCommit { .. })
         {
             return Err(ReleaseIntentError::UnsupportedTrustProfile);
         }
@@ -111,7 +111,7 @@ impl ReleaseIntentV1 {
         }
         if let Some(slot) = artifact_slots.iter().find(|slot| {
             !decision
-                .entries
+                .entries()
                 .iter()
                 .any(|entry| entry.package == slot.package && entry.target_version == slot.version)
         }) {
@@ -134,6 +134,32 @@ impl ReleaseIntentV1 {
         })
     }
 
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    pub fn decision(&self) -> &ReleaseDecisionV1 {
+        &self.decision
+    }
+
+    pub fn snapshot(&self) -> &ReleaseInputSnapshotV1 {
+        &self.snapshot
+    }
+
+    pub fn trust_profile(&self) -> ExecutionTrustProfileV1 {
+        self.trust_profile
+    }
+
+    /// The operations in canonical order.
+    pub fn operations(&self) -> &[ReleaseOperation] {
+        &self.operations
+    }
+
+    /// The artifact slots, sorted.
+    pub fn artifact_slots(&self) -> &[ArtifactSlotId] {
+        &self.artifact_slots
+    }
+
     pub fn digest(&self) -> &IntentDigest {
         &self.digest
     }
@@ -148,7 +174,7 @@ fn digest_intent(
 ) -> IntentDigest {
     let mut transcript = CanonicalTranscript::intent_v1();
     transcript.push_bytes("schema", [ReleaseIntentV1::SCHEMA_VERSION]);
-    transcript.push_str("decision", decision.digest.as_str());
+    transcript.push_str("decision", decision.digest().as_str());
     transcript.push_str("snapshot", snapshot.digest().as_str());
     transcript.push_str(
         "trust-profile",
@@ -185,7 +211,7 @@ fn validate_operation_roster(
     decision: &ReleaseDecisionV1,
     operations: &[ReleaseOperation],
 ) -> Result<(), ReleaseIntentError> {
-    let roster = &decision.entries;
+    let roster = decision.entries();
     for operation in operations {
         if !roster
             .iter()

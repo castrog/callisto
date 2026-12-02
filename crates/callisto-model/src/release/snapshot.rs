@@ -48,9 +48,9 @@ pub struct ReleasePackageInputV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseInputSnapshotV1 {
-    pub schema_version: u8,
-    pub source: SourceIdentity,
-    pub packages: Vec<ReleasePackageInputV1>,
+    schema_version: u8,
+    source: SourceIdentity,
+    packages: Vec<ReleasePackageInputV1>,
 }
 
 impl ReleaseInputSnapshotV1 {
@@ -69,6 +69,19 @@ impl ReleaseInputSnapshotV1 {
             source,
             packages,
         })
+    }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    pub fn source(&self) -> &SourceIdentity {
+        &self.source
+    }
+
+    /// The package inputs, sorted, one per package.
+    pub fn packages(&self) -> &[ReleasePackageInputV1] {
+        &self.packages
     }
 
     pub fn digest(&self) -> SemanticInputDigest {

@@ -310,7 +310,7 @@ fn release_decision_names_the_dual_source_distribution_each_dependent_uses() {
         (id(Ecosystem::Npm, "peer-app"), &npm_source, "Peer"),
     ] {
         let entry = decision
-            .entries
+            .entries()
             .iter()
             .find(|entry| entry.package == dependent)
             .unwrap_or_else(|| panic!("{dependent} must be in the decision"));

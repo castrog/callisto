@@ -10,7 +10,7 @@ use crate::release::*;
 fn durable_native_artifact_manifests_preserve_slots_and_exact_digest_bytes() {
     for (ecosystem, raw) in native_versions() {
         let intent = native_intent_with_slot(ecosystem, raw);
-        let slot = intent.artifact_slots[0].clone();
+        let slot = intent.artifact_slots()[0].clone();
         let digest = ArtifactDigest::from_bytes(b"binary");
         let manifest = ArtifactManifestV1::new(
             &intent,
@@ -45,9 +45,9 @@ fn contextual_release_decoders_reject_cross_grammar_and_non_string_versions() {
         (Ecosystem::Pypi, "1.2.3-alpha.beta"),
     ] {
         let intent = native_intent_with_slot(ecosystem, "1.2.3");
-        let mut entry = serde_json::to_value(&intent.decision.entries[0]).unwrap();
-        let mut operation = serde_json::to_value(&intent.operations[0].id).unwrap();
-        let mut slot = serde_json::to_value(&intent.artifact_slots[0]).unwrap();
+        let mut entry = serde_json::to_value(&intent.decision().entries()[0]).unwrap();
+        let mut operation = serde_json::to_value(&intent.operations()[0].id).unwrap();
+        let mut slot = serde_json::to_value(&intent.artifact_slots()[0]).unwrap();
         for invalid in [serde_json::json!(raw), serde_json::json!(123), serde_json::Value::Null] {
             entry["targetVersion"] = invalid.clone();
             operation["version"] = invalid.clone();
@@ -62,9 +62,9 @@ fn contextual_release_decoders_reject_cross_grammar_and_non_string_versions() {
 #[test]
 fn contextual_release_decoders_reject_an_unimplemented_version_grammar() {
     let intent = native_intent_with_slot(Ecosystem::Pypi, "1.2.3");
-    let mut entry = serde_json::to_value(&intent.decision.entries[0]).unwrap();
-    let mut operation = serde_json::to_value(&intent.operations[0].id).unwrap();
-    let mut slot = serde_json::to_value(&intent.artifact_slots[0]).unwrap();
+    let mut entry = serde_json::to_value(&intent.decision().entries()[0]).unwrap();
+    let mut operation = serde_json::to_value(&intent.operations()[0].id).unwrap();
+    let mut slot = serde_json::to_value(&intent.artifact_slots()[0]).unwrap();
     entry["package"] = serde_json::json!("maven/example");
     operation["package"] = serde_json::json!("maven/example");
     slot["package"] = serde_json::json!("maven/example");
@@ -80,23 +80,23 @@ fn contextual_release_decoders_reject_an_unimplemented_version_grammar() {
 #[test]
 fn contextual_release_wire_keeps_unknown_and_duplicate_field_rejection() {
     let intent = native_intent_with_slot(Ecosystem::Pypi, "1.2.3");
-    let mut entry = serde_json::to_value(&intent.decision.entries[0]).unwrap();
+    let mut entry = serde_json::to_value(&intent.decision().entries()[0]).unwrap();
     entry["extra"] = serde_json::json!(true);
     assert!(serde_json::from_value::<ReleaseDecisionEntry>(entry).is_err());
-    let mut operation = serde_json::to_value(&intent.operations[0].id).unwrap();
+    let mut operation = serde_json::to_value(&intent.operations()[0].id).unwrap();
     operation["extra"] = serde_json::json!(true);
     assert!(serde_json::from_value::<ReleaseOperationId>(operation).is_err());
-    let mut slot = serde_json::to_value(&intent.artifact_slots[0]).unwrap();
+    let mut slot = serde_json::to_value(&intent.artifact_slots()[0]).unwrap();
     slot["extra"] = serde_json::json!(true);
     assert!(serde_json::from_value::<ArtifactSlotId>(slot).is_err());
     assert!(serde_json::from_str::<ReleaseDecisionEntry>(
             r#"{"package":"pypi/example","targetVersion":"1.2.3","targetVersion":"1.2.3","reasons":[{"kind":"explicitSelection"}]}"#
         )
         .is_err());
-    let operation = serde_json::to_string(&intent.operations[0].id).unwrap();
+    let operation = serde_json::to_string(&intent.operations()[0].id).unwrap();
     let duplicate = operation.replacen('{', "{\"version\":\"1.2.3\",", 1);
     assert!(serde_json::from_str::<ReleaseOperationId>(&duplicate).is_err());
-    let slot = serde_json::to_string(&intent.artifact_slots[0]).unwrap();
+    let slot = serde_json::to_string(&intent.artifact_slots()[0]).unwrap();
     let duplicate = slot.replacen('{', "{\"version\":\"1.2.3\",", 1);
     assert!(serde_json::from_str::<ArtifactSlotId>(&duplicate).is_err());
 }

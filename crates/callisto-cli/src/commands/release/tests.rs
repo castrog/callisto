@@ -93,13 +93,13 @@ fn plan_text_lists_each_package_version_and_operation() {
     let intent = sample();
     let text = render_release_plan(&intent, false);
     assert!(text.starts_with("Release plan:\n"), "{text}");
-    for entry in &intent.decision.entries {
+    for entry in intent.decision().entries() {
         assert!(
             text.contains(&format!("  {} {}\n", entry.package, entry.target_version)),
             "{text}"
         );
     }
-    assert_eq!(text.matches("    - ").count(), intent.operations.len(), "{text}");
+    assert_eq!(text.matches("    - ").count(), intent.operations().len(), "{text}");
 }
 
 /// A registry publish step names the registry's display name
@@ -119,7 +119,7 @@ fn plan_text_with_color_renders_box_drawing_table() {
     let text = render_release_plan(&intent, true);
     assert!(text.starts_with("Release plan:\n"), "{text}");
     assert!(text.contains('\u{2502}'), "expected a box-drawing char in:\n{text}");
-    for entry in &intent.decision.entries {
+    for entry in intent.decision().entries() {
         assert!(text.contains(&entry.package.to_string()), "{text}");
     }
 }

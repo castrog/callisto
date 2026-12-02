@@ -167,7 +167,7 @@ pub(crate) fn seal_distributions(
     let mut sets = Vec::new();
     for (package, rendered) in callisto_model::python_publishes(intent) {
         let version = intent
-            .operations
+            .operations()
             .iter()
             .map(|operation| operation.id())
             .find(|id| id.package == *package && id.version.render() == rendered)

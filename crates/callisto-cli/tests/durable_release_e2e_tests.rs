@@ -148,9 +148,9 @@ mod historical_version_authority {
         }
         let decision_bytes = fs::read(root.join(DECISION_PATH)).unwrap();
         let decision: ReleaseDecisionV1 = serde_json::from_slice(&decision_bytes).unwrap();
-        assert_eq!(decision.entries.len(), 2);
+        assert_eq!(decision.entries().len(), 2);
         assert!(decision
-            .entries
+            .entries()
             .iter()
             .all(|entry| entry.target_version.render() == "0.1.1"));
         let external = tempfile::tempdir().unwrap();
@@ -158,7 +158,7 @@ mod historical_version_authority {
         let out = plan(root, &commit, "./.callisto/release-decision.json", &intent_path);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let intent: callisto_model::ReleaseIntentV1 = serde_json::from_slice(&fs::read(intent_path).unwrap()).unwrap();
-        assert_eq!(intent.decision, decision);
+        assert_eq!(*intent.decision(), decision);
         assert_eq!(fs::read(root.join(DECISION_PATH)).unwrap(), decision_bytes);
     }
 
@@ -180,7 +180,7 @@ mod historical_version_authority {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         let decision: ReleaseDecisionV1 = serde_json::from_slice(&fs::read(root.join(DECISION_PATH)).unwrap()).unwrap();
         let intent: callisto_model::ReleaseIntentV1 = serde_json::from_slice(&fs::read(intent_path).unwrap()).unwrap();
-        assert_eq!(intent.decision, decision);
+        assert_eq!(*intent.decision(), decision);
     }
 
     #[test]
@@ -190,13 +190,14 @@ mod historical_version_authority {
         let decision: ReleaseDecisionV1 = serde_json::from_slice(&fs::read(root.join(DECISION_PATH)).unwrap()).unwrap();
         let reduced = ReleaseDecisionV1::new(
             decision
-                .entries
-                .into_iter()
+                .entries()
+                .iter()
                 .filter(|entry| entry.package.name() == "a")
+                .cloned()
                 .collect(),
         )
         .unwrap()
-        .consuming(decision.consumed_changesets);
+        .consuming(decision.consumed_changesets().to_vec());
         write(root, DECISION_PATH, &serde_json::to_string_pretty(&reduced).unwrap());
         git(root, &["add", DECISION_PATH]);
         git(root, &["commit", "--amend", "--no-edit"]);
@@ -1001,13 +1002,13 @@ mod static_python_release {
         assert_eq!(wire["decision"]["entries"][0]["package"], PACKAGE);
         assert_eq!(wire["decision"]["entries"][0]["targetVersion"], "0.2.0");
         let intent: ReleaseIntentV1 = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(intent.decision.entries.len(), 1);
+        assert_eq!(intent.decision().entries().len(), 1);
         assert_eq!(
-            intent.decision.entries[0].target_version.grammar(),
+            intent.decision().entries()[0].target_version.grammar(),
             VersionGrammar::Pep440
         );
-        assert_eq!(intent.operations.len(), 4);
-        for operation in &intent.operations {
+        assert_eq!(intent.operations().len(), 4);
+        for operation in intent.operations() {
             let id = operation.id();
             assert_eq!(id.package.to_string(), PACKAGE);
             assert_eq!(id.version.grammar(), VersionGrammar::Pep440);
@@ -1047,8 +1048,8 @@ mod static_python_release {
         );
         let intent = assert_python_intent(&out);
         let decision: ReleaseDecisionV1 = serde_json::from_slice(&decision_bytes).unwrap();
-        assert_eq!(decision.entries[0].target_version.grammar(), VersionGrammar::Pep440);
-        assert_eq!(intent.decision, decision);
+        assert_eq!(decision.entries()[0].target_version.grammar(), VersionGrammar::Pep440);
+        assert_eq!(*intent.decision(), decision);
         assert_eq!(serde_json::to_value(decision).unwrap(), wire);
         assert_eq!(fs::read(dir.path().join(DECISION_PATH)).unwrap(), decision_bytes);
     }
@@ -1101,7 +1102,7 @@ mod static_python_release {
         let forged = ReleaseDecisionV1::new(vec![entry]).unwrap().consuming(consumed);
         let wire = serde_json::to_value(forged).unwrap();
         let decoded: ReleaseDecisionV1 = serde_json::from_value(wire.clone()).unwrap();
-        assert_eq!(decoded.entries[0].target_version.grammar(), VersionGrammar::SemVer);
+        assert_eq!(decoded.entries()[0].target_version.grammar(), VersionGrammar::SemVer);
         let revision = replace_committed_decision(dir.path(), &wire);
         let out = external.path().join("foreign-ecosystem-intent.json");
         let result = plan(dir.path(), &revision, &out);
@@ -1149,7 +1150,7 @@ mod static_python_release {
         assert_eq!(wire["envelope"]["orchestrationRevision"], revision);
         assert_eq!(wire["intentDigest"], serde_json::to_value(intent.digest()).unwrap());
         let outcomes = wire["outcomes"].as_array().unwrap();
-        assert_eq!(outcomes.len(), intent.operations.len());
+        assert_eq!(outcomes.len(), intent.operations().len());
         for entry in outcomes {
             assert_eq!(entry["operation"]["package"], PACKAGE);
             assert_eq!(entry["operation"]["version"], "0.2.0");
