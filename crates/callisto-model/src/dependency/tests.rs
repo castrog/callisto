@@ -37,8 +37,10 @@ fn workspace_protocol_keeps_suffix_and_identity_source() {
         };
         let spec = DepSpec::WorkspaceProtocol(workspace);
         assert_eq!(spec.render(), format!("workspace:{suffix}"));
-        let wire = serde_json::to_string(&spec).unwrap();
-        assert_eq!(serde_json::from_str::<DepSpec>(&wire).unwrap(), spec);
+        assert_eq!(
+            serde_json::to_value(&spec).unwrap(),
+            serde_json::json!({ "workspaceProtocol": { "kind": "pnpm", "suffix": suffix } })
+        );
     }
     let alias = WorkspaceSpec {
         kind: WorkspaceKind::Pnpm,

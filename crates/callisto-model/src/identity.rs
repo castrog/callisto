@@ -472,6 +472,24 @@ pub(crate) fn assert_string_wire_schema<T>(value: &T, name: &str, wire: &str)
 where
     T: JsonSchema + Serialize + serde::de::DeserializeOwned,
 {
+    assert_string_wire_encoding(value, name, wire);
+    for invalid in [
+        serde_json::json!({ "raw": wire }),
+        serde_json::json!([wire]),
+        serde_json::json!(1),
+        serde_json::json!(true),
+        serde_json::Value::Null,
+    ] {
+        assert!(serde_json::from_value::<T>(invalid).is_err());
+    }
+}
+
+/// For a type that is only ever written: its meaning depends on context the string does not carry.
+#[cfg(test)]
+pub(crate) fn assert_string_wire_encoding<T>(value: &T, name: &str, wire: &str)
+where
+    T: JsonSchema + Serialize,
+{
     assert_eq!(
         serde_json::to_string(value).unwrap(),
         serde_json::to_string(wire).unwrap()
@@ -489,16 +507,6 @@ where
         generator.definitions()[name],
         <String as JsonSchema>::json_schema(&mut schemars::SchemaGenerator::default())
     );
-
-    for invalid in [
-        serde_json::json!({ "raw": wire }),
-        serde_json::json!([wire]),
-        serde_json::json!(1),
-        serde_json::json!(true),
-        serde_json::Value::Null,
-    ] {
-        assert!(serde_json::from_value::<T>(invalid).is_err());
-    }
 }
 
 #[cfg(test)]

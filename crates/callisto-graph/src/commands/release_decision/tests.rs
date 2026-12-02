@@ -417,15 +417,11 @@ fn derive_release_commit_decision_issues_exactly_two_batch_invocations_for_multi
 
 /// The same version commit with one more changed path, `extra`: verification stops at that path.
 fn verify_with_extra_path(extra: &str) -> Result<ReleaseDecisionV1, GraphError> {
-    verify_version_commit(Some(&[".changeset/a-minor.md"]), &[".changeset/a-minor.md"], extra)
+    verify_version_commit(&[".changeset/a-minor.md"], &[".changeset/a-minor.md"], extra)
 }
 
-/// A version commit of pkg-a that deletes `deleted` and records `recorded` (`None`: a schema 2 decision).
-fn verify_version_commit(
-    recorded: Option<&[&str]>,
-    deleted: &[&str],
-    extra: &str,
-) -> Result<ReleaseDecisionV1, GraphError> {
+/// A version commit of pkg-a that deletes `deleted` and records `recorded`.
+fn verify_version_commit(recorded: &[&str], deleted: &[&str], extra: &str) -> Result<ReleaseDecisionV1, GraphError> {
     let release_commit_sha = "a".repeat(40);
     let parent_sha = "b".repeat(40);
     let mut blobs = std::collections::BTreeMap::new();
@@ -442,11 +438,8 @@ fn verify_version_commit(
         target_version: Version::parse("1.1.0", Ecosystem::Cargo.version_grammar()).unwrap(),
         reasons: vec![ReleaseInclusionReason::Changeset],
     }])
-    .unwrap();
-    let decision = match recorded {
-        Some(recorded) => decision.consuming(recorded.iter().map(|path| path.to_string())),
-        None => decision.older_schema(2),
-    };
+    .unwrap()
+    .consuming(recorded.iter().map(|path| path.to_string()));
     let mut name_status = vec![
         "A\t.callisto/release-decision.json".to_string(),
         "M\tpkg-a/Cargo.toml".to_string(),
@@ -473,22 +466,20 @@ fn verify_version_commit(
     )
 }
 
-/// Recorded changesets (`None`: a schema 2 decision), deleted changesets, and whether the commit verifies.
-type ConsumedCase<'a> = (Option<&'a [&'a str]>, &'a [&'a str], bool);
+/// Recorded changesets, deleted changesets, and whether the commit verifies.
+type ConsumedCase<'a> = (&'a [&'a str], &'a [&'a str], bool);
 
-/// The commit deletes exactly the changesets its decision records; a schema 2 decision needs at least one.
+/// The commit deletes exactly the changesets its decision records.
 #[test]
 fn a_version_commit_deletes_exactly_the_changesets_its_decision_records() {
     let a = ".changeset/a-minor.md";
     let b = ".changeset/b-patch.md";
-    let cases: [ConsumedCase; 7] = [
-        (Some(&[a]), &[a], true),
-        (Some(&[]), &[], true),
-        (Some(&[a, b]), &[a, b], true),
-        (Some(&[a]), &[], false),
-        (Some(&[]), &[a], false),
-        (None, &[a], true),
-        (None, &[], false),
+    let cases: [ConsumedCase; 5] = [
+        (&[a], &[a], true),
+        (&[], &[], true),
+        (&[a, b], &[a, b], true),
+        (&[a], &[], false),
+        (&[], &[a], false),
     ];
     for (recorded, deleted, verifies) in cases {
         match verify_version_commit(recorded, deleted, "") {
@@ -501,7 +492,7 @@ fn a_version_commit_deletes_exactly_the_changesets_its_decision_records() {
         }
     }
     // Only deleted changeset files count: a deleted lockfile is not a consumed changeset.
-    let result = verify_version_commit(Some(&[a]), &[a], "D\tpackages/web/pnpm-lock.yaml");
+    let result = verify_version_commit(&[a], &[a], "D\tpackages/web/pnpm-lock.yaml");
     assert!(result.is_ok(), "{result:?}");
 }
 

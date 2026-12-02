@@ -17,7 +17,7 @@ pub enum DepKind {
 }
 
 /// Dependency specification requirement.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum DepSpec {
     Exact(Version),
