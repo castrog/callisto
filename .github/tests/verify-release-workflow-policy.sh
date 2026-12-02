@@ -102,7 +102,8 @@ def check(path):
     verify = jobs.get("verify", {})
     verify_needs = verify.get("needs", [])
     if "release-candidate" not in ([verify_needs] if isinstance(verify_needs, str) else verify_needs) or not any(
-        "wait-for-ci.sh" in str(s.get("run", "")) and (s.get("env") or {}).get("RELEASE_SOURCE_SHA") == RELEASE_SOURCE_REF
+        re.search(r'wait-for-ci\.sh[^\n]*"\$RELEASE_SOURCE_SHA"', str(s.get("run", "")))
+        and (s.get("env") or {}).get("RELEASE_SOURCE_SHA") == RELEASE_SOURCE_REF
         for s in verify.get("steps", [])
     ):
         errs.append("verify must need release-candidate and wait for CI on its release_source_sha")
