@@ -553,7 +553,7 @@ fn test_commits_since_propagates_git_log_failure_instead_of_unbounded_walk() {
     assert!(
         matches!(result, Err(VcsError::RefNotFound { .. })),
         "an unresolvable since_ref must surface as Err, not silently degrade to an \
-         unbounded walk; got {result:?}"
+             unbounded walk; got {result:?}"
     );
 }
 

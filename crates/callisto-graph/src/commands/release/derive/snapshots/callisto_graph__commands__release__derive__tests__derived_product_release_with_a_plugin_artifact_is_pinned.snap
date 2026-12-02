@@ -1,0 +1,633 @@
+---
+source: crates/callisto-graph/src/commands/release/derive.rs
+expression: "derived_text(&dir, &cargo_release(&[\"core\", \"plugin\"]), true)"
+---
+packages:
+[
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "core",
+        },
+        fingerprint: SemanticInputDigest(
+            "d16724af445ba68983ac700c8448727c454b4c98a19c11f7c5792fd8ef60fbb2",
+        ),
+    },
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "plugin",
+        },
+        fingerprint: SemanticInputDigest(
+            "daa5b8b73a1729f8f80673bb9f1b0b76c82a935e7293da37a34725aafd5586bb",
+        ),
+    },
+]
+
+operations:
+[
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "core",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "core",
+            },
+            role: ForgeRelease,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "core",
+                },
+                role: Tag,
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "plugin",
+            },
+            role: RegistryPublish {
+                registry: RegistryBindingId {
+                    registry_key: RegistryKey(
+                        "crates-io",
+                    ),
+                    binding_digest: RegistryBindingDigest(
+                        "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                    ),
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "plugin",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "plugin",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "plugin",
+            },
+            role: ArtifactUpload {
+                slot: ArtifactSlotId {
+                    package: ReleasePackageId {
+                        ecosystem: Cargo,
+                        name: "plugin",
+                    },
+                    version: Version {
+                        grammar: SemVer,
+                        raw: "1.0.0",
+                        parsed: SemVer(
+                            Version {
+                                major: 1,
+                                minor: 0,
+                                patch: 0,
+                            },
+                        ),
+                    },
+                    platform: "t",
+                    asset_name: "a.tar.gz",
+                    attestation_policy: GitHubAttestationPolicyV1 {
+                        repository: GitHubRepository {
+                            owner: "example",
+                            repo: "parity",
+                        },
+                        workflow_path: ".github/workflows/callisto-release.yml",
+                        workflow_commit: CommitSha(
+                            "<commit>",
+                        ),
+                    },
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "core",
+                },
+                role: ForgeRelease,
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "core",
+            },
+            role: ForgePublish,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "core",
+                },
+                role: ForgeRelease,
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "plugin",
+                },
+                role: Tag,
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "plugin",
+                },
+                role: ArtifactUpload {
+                    slot: ArtifactSlotId {
+                        package: ReleasePackageId {
+                            ecosystem: Cargo,
+                            name: "plugin",
+                        },
+                        version: Version {
+                            grammar: SemVer,
+                            raw: "1.0.0",
+                            parsed: SemVer(
+                                Version {
+                                    major: 1,
+                                    minor: 0,
+                                    patch: 0,
+                                },
+                            ),
+                        },
+                        platform: "t",
+                        asset_name: "a.tar.gz",
+                        attestation_policy: GitHubAttestationPolicyV1 {
+                            repository: GitHubRepository {
+                                owner: "example",
+                                repo: "parity",
+                            },
+                            workflow_path: ".github/workflows/callisto-release.yml",
+                            workflow_commit: CommitSha(
+                                "<commit>",
+                            ),
+                        },
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+]
+
+prepared:
+{
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "core",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "core@1.0.0",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release core@1.0.0",
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "core",
+        },
+        role: ForgeRelease,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: ForgeRelease(
+        ForgeReleaseOperation {
+            tag: TagName(
+                "core@1.0.0",
+            ),
+            prerelease: false,
+            notes: Generated {
+                reason: FileMissing,
+            },
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "core",
+        },
+        role: ForgePublish,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: ForgePublish(
+        ForgePublishOperation {
+            tag: TagName(
+                "core@1.0.0",
+            ),
+            prerelease: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "plugin",
+        },
+        role: RegistryPublish {
+            registry: RegistryBindingId {
+                registry_key: RegistryKey(
+                    "crates-io",
+                ),
+                binding_digest: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: RegistryPublish(
+        RegistryPublishOperation {
+            package_dir: "plugin",
+            package_name: "plugin",
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+            registry: PreparedRegistryBinding {
+                key: RegistryKey(
+                    "crates-io",
+                ),
+                endpoint: None,
+                publish_endpoint: None,
+                identity: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+                confirm_timeout: None,
+                publish_timeout: None,
+            },
+            npm_access: None,
+            npm_tag: None,
+            by_directory: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "plugin",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "plugin@1.0.0",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release plugin@1.0.0",
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "plugin",
+        },
+        role: ArtifactUpload {
+            slot: ArtifactSlotId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "plugin",
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+                platform: "t",
+                asset_name: "a.tar.gz",
+                attestation_policy: GitHubAttestationPolicyV1 {
+                    repository: GitHubRepository {
+                        owner: "example",
+                        repo: "parity",
+                    },
+                    workflow_path: ".github/workflows/callisto-release.yml",
+                    workflow_commit: CommitSha(
+                        "<commit>",
+                    ),
+                },
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: ArtifactUpload(
+        ArtifactUploadOperation {
+            slot: ArtifactSlotId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "plugin",
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+                platform: "t",
+                asset_name: "a.tar.gz",
+                attestation_policy: GitHubAttestationPolicyV1 {
+                    repository: GitHubRepository {
+                        owner: "example",
+                        repo: "parity",
+                    },
+                    workflow_path: ".github/workflows/callisto-release.yml",
+                    workflow_commit: CommitSha(
+                        "<commit>",
+                    ),
+                },
+            },
+            tag: TagName(
+                "core@1.0.0",
+            ),
+            prerelease: false,
+        },
+    ),
+}
+
+slots:
+[
+    ArtifactSlotId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "plugin",
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+        platform: "t",
+        asset_name: "a.tar.gz",
+        attestation_policy: GitHubAttestationPolicyV1 {
+            repository: GitHubRepository {
+                owner: "example",
+                repo: "parity",
+            },
+            workflow_path: ".github/workflows/callisto-release.yml",
+            workflow_commit: CommitSha(
+                "<commit>",
+            ),
+        },
+    },
+]

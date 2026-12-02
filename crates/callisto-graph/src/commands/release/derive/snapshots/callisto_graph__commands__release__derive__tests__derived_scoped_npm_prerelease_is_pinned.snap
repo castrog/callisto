@@ -1,0 +1,202 @@
+---
+source: crates/callisto-graph/src/commands/release/derive.rs
+expression: "derived_text(&dir, &release(&[(Ecosystem::Npm, \"@s/lib\", \"1.0.0-beta.1\")]),\nfalse)"
+---
+packages:
+[
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Npm,
+            name: "@s/lib",
+        },
+        fingerprint: SemanticInputDigest(
+            "609434922231a306c21212fe37f8fd63ff80b4f07bcb1ad3611bfc5a89e79dc6",
+        ),
+    },
+]
+
+operations:
+[
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Npm,
+                name: "@s/lib",
+            },
+            role: RegistryPublish {
+                registry: RegistryBindingId {
+                    registry_key: RegistryKey(
+                        "npm",
+                    ),
+                    binding_digest: RegistryBindingDigest(
+                        "9cbb1cf20c84244f3c250e782d9e2819b2160dabe0b270fcfdf2b28ab197bd2b",
+                    ),
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0-beta.1",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                        pre: Prerelease("beta.1"),
+                    },
+                ),
+            },
+        },
+        prerequisites: [],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Npm,
+                name: "@s/lib",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0-beta.1",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                        pre: Prerelease("beta.1"),
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Npm,
+                    name: "@s/lib",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "npm",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "9cbb1cf20c84244f3c250e782d9e2819b2160dabe0b270fcfdf2b28ab197bd2b",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0-beta.1",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                            pre: Prerelease("beta.1"),
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+]
+
+prepared:
+{
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Npm,
+            name: "@s/lib",
+        },
+        role: RegistryPublish {
+            registry: RegistryBindingId {
+                registry_key: RegistryKey(
+                    "npm",
+                ),
+                binding_digest: RegistryBindingDigest(
+                    "9cbb1cf20c84244f3c250e782d9e2819b2160dabe0b270fcfdf2b28ab197bd2b",
+                ),
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0-beta.1",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                    pre: Prerelease("beta.1"),
+                },
+            ),
+        },
+    }: RegistryPublish(
+        RegistryPublishOperation {
+            package_dir: "",
+            package_name: "@s/lib",
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0-beta.1",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                        pre: Prerelease("beta.1"),
+                    },
+                ),
+            },
+            registry: PreparedRegistryBinding {
+                key: RegistryKey(
+                    "npm",
+                ),
+                endpoint: None,
+                publish_endpoint: None,
+                identity: RegistryBindingDigest(
+                    "9cbb1cf20c84244f3c250e782d9e2819b2160dabe0b270fcfdf2b28ab197bd2b",
+                ),
+                confirm_timeout: None,
+                publish_timeout: None,
+            },
+            npm_access: Some(
+                Public,
+            ),
+            npm_tag: Some(
+                "beta",
+            ),
+            by_directory: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Npm,
+            name: "@s/lib",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0-beta.1",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                    pre: Prerelease("beta.1"),
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "@s/lib@1.0.0-beta.1",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release @s/lib@1.0.0-beta.1",
+        },
+    ),
+}
+
+slots:
+[]

@@ -165,10 +165,9 @@ fn any_ignored<R: CommandRunner>(runner: &R, root: &Path, paths: &[(&PathBuf, St
     match output.exit_code {
         Some(0) => Ok(!output.stdout.trim().is_empty()),
         Some(1) => Ok(false),
-        exit_code => Err(GraphError::Command(CommandError::Failed {
+        _ => Err(GraphError::Command(CommandError::Failed {
             program: "git".to_string(),
-            exit_code,
-            stderr: output.redacted_stderr(),
+            output,
         })),
     }
 }

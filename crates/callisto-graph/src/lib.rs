@@ -53,7 +53,7 @@ pub use cascade::{
     ConvergedTargets, DepWriteTarget, RewriteKey, RewriteOutcome, SpecRewrite,
 };
 pub use config::{load as load_config, resolve as resolve_config, GroupDef, GroupTable, ResolvedConfig};
-pub use error::{ConfigError, ExitKind, GraphError};
+pub use error::{ConfigError, ExitKind, GraphError, HOSTED_ORIGIN_FORMS};
 pub use groups::{fixed_group_target, pre_mutation_checks, versioned_bump, GroupCheckOutcome};
 pub use identity::IdentityIndex;
 pub use infer::{InferenceOutcome, InferenceWindowSpec, NoInference, SeverityInference};
@@ -63,6 +63,10 @@ pub use plan::{ArchivedChangeset, PlannedBump, VersionPlan, VersionWriteTarget};
 pub use resolver::{DependencyResolver, ManifestWalkResolver};
 pub use tags::TagIndex;
 pub use toposort::toposort_impl;
+
+/// `origin` as one [`Workspace`] reads it, shared by every plan, preview and check made from that workspace.
+#[derive(Default)]
+pub struct OriginCache(OnceCell<crate::commands::release::Origin>);
 
 pub struct Workspace<'a, R: CommandRunner, D: DependencyResolver = ManifestWalkResolver> {
     pub root: PathBuf,
@@ -84,6 +88,8 @@ pub struct Workspace<'a, R: CommandRunner, D: DependencyResolver = ManifestWalkR
     /// is called. `pub` so tests can hand-construct a `Workspace` with a
     /// pre-seeded value.
     pub git: OnceCell<GitAccess<'a>>,
+    /// `origin`'s push destinations, read the first time `Workspace::origin` is called. Never formatted into output.
+    pub origin_cache: OriginCache,
     pub runner: &'a R,
     /// Path-keyed cache of manifest handles opened read-only during this
     /// workspace's lifetime. Populated during graph discovery
@@ -140,6 +146,7 @@ impl<'a, R: CommandRunner> Workspace<'a, R, ManifestWalkResolver> {
             graph,
             tags: OnceCell::new(),
             git: OnceCell::new(),
+            origin_cache: OriginCache::default(),
             runner,
             manifest_cache,
             identity,
@@ -200,9 +207,27 @@ impl<'a, R: CommandRunner, D: DependencyResolver> Workspace<'a, R, D> {
         self.git.get_or_init(|| GitAccess::new(&self.root, self.runner))
     }
 
+    /// `origin`, read from git once per workspace; a plan, its preview and its checks all see the same remote.
+    pub(crate) fn origin(&self) -> Result<crate::commands::release::Origin, GraphError> {
+        if let Some(origin) = self.origin_cache.0.get() {
+            return Ok(origin.clone());
+        }
+        let origin = crate::commands::release::Origin::read(&self.root, self.runner)?;
+        Ok(self.origin_cache.0.get_or_init(|| origin).clone())
+    }
+
     /// The GitHub repository a product release publishes to: `[release] forge-repository` when set, else `origin`'s.
-    /// No remote, or one that is not on GitHub, means none; an `origin` that cannot be read safely is an error.
+    /// No remote, or one not on GitHub, means none; an `origin` that is not hosted refuses a real run and reads as
+    /// none in a preview.
     pub fn forge_repository(&self) -> Result<Option<callisto_model::GitHubRepository>, GraphError> {
+        self.forge_repository_for(crate::commands::release::GitRemoteRequirement::Required)
+    }
+
+    /// [`Workspace::forge_repository`] for a real run (`Required`) or a preview (`OptionalForPreview`).
+    pub(crate) fn forge_repository_for(
+        &self,
+        remote: crate::commands::release::GitRemoteRequirement,
+    ) -> Result<Option<callisto_model::GitHubRepository>, GraphError> {
         if let Some(configured) = self
             .config
             .product_release
@@ -211,8 +236,12 @@ impl<'a, R: CommandRunner, D: DependencyResolver> Workspace<'a, R, D> {
         {
             return Ok(Some(configured));
         }
-        Ok(crate::commands::release::optional_git_remote(&self.root, self.runner)?
-            .and_then(|remote| remote.github_repository))
+        let origin = self.origin()?;
+        let remote = match remote {
+            crate::commands::release::GitRemoteRequirement::Required => origin.optional()?,
+            crate::commands::release::GitRemoteRequirement::OptionalForPreview => origin.preview(),
+        };
+        Ok(remote.and_then(|remote| remote.github_repository))
     }
 
     pub fn base_versions(&self) -> Result<BTreeMap<PackageId, Version>, GraphError> {
@@ -441,30 +470,4 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
 }
 
 #[cfg(test)]
-mod pre_json_key_tests {
-    use super::*;
-    use callisto_model::format::PreState;
-    use callisto_model::Ecosystem;
-
-    fn prefixed(ecosystem: Ecosystem, name: &str) -> PackageId {
-        PackageId::Prefixed {
-            ecosystem,
-            name: name.to_string(),
-        }
-    }
-
-    #[test]
-    fn same_named_packages_in_two_ecosystems_keep_separate_baselines() {
-        let cargo = prefixed(Ecosystem::Cargo, "foo");
-        let npm = prefixed(Ecosystem::Npm, "foo");
-        let pre = PreState::entering(
-            "beta",
-            [
-                (pre_json_key(&cargo), Version::semver(1, 0, 0)),
-                (pre_json_key(&npm), Version::semver(2, 0, 0)),
-            ],
-        );
-        assert_eq!(pre_initial_version(&pre, &cargo), Some(&Version::semver(1, 0, 0)));
-        assert_eq!(pre_initial_version(&pre, &npm), Some(&Version::semver(2, 0, 0)));
-    }
-}
+mod tests;

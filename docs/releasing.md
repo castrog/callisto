@@ -10,7 +10,7 @@ For registry credential setup (npm, crates.io, PyPI), see [`publishing.md`](publ
 
 `callisto release` selects packages without a tag for their current version. It publishes to registries, creates tags and GitHub releases, and records HEAD as the source. It can run on any branch.
 
-- `callisto release --dry-run` prints the plan and performs no effect. It works anywhere, including on a dirty worktree or without an `origin` remote (tags are then noted as unbound).
+- `callisto release --dry-run` prints the plan and performs no effect. It works anywhere, including on a dirty worktree or without an `origin` remote (tags are then noted as unbound). An `origin` that is not an https:// or ssh://git@ URL, or git@host:owner/repo, without credentials (a local path or `file://`, say) is previewed like no `origin`, and a real release refuses it.
 - `--package <ecosystem/name>` (repeatable) restricts the run to named unreleased packages, all distributions of each (naming `npm/dual` also releases `cargo/dual`), plus every member of their fixed or linked groups. An unreleased workspace package that a selected one depends on (runtime, optional, or peer) must be selected too.
 - It refuses a dirty worktree: a tracked modification or an untracked file not covered by `.gitignore`. Ignored files never count.
 - It requires the git repository root to be the workspace root; a workspace in a subdirectory fails with `E170`.
@@ -51,6 +51,8 @@ Generated build support has these boundaries:
 - Registry-only npm and PyPI releases need no artifact slots.
 
 The default branch is the approval boundary: a merge to it publishes. Protect it with a rule that requires pull requests and reviews (GitHub -> Settings -> Rules). Init prints this reminder after writing the file.
+
+The workflow opens the release PR with `GITHUB_TOKEN`, so turn on "Allow GitHub Actions to create and approve pull requests" (GitHub -> Settings -> Actions -> General). Until then the `version-pr` job fails with `GitHub Actions is not permitted to create or approve pull requests`. Init lists this step.
 
 Pin the Callisto actions by commit with the version in a comment, such as `uses: orin-dx/callisto/.github/actions/callisto-action@<sha> # callisto@1.0.0`. The action installs the release that commit belongs to. From 1.0.0 the floating tag `v1` also works (`@v1`): each stable 1.x release moves it to its release commit, never backwards, and the action installs that release. A mutable tag is only as safe as the repository that moves it, so a pinned commit stays the stricter choice.
 

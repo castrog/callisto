@@ -1,0 +1,596 @@
+---
+source: crates/callisto-graph/src/commands/release/derive.rs
+expression: "derived_text(&dir, &cargo_release(&[\"a\", \"b\", \"c\"]), false)"
+---
+packages:
+[
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "a",
+        },
+        fingerprint: SemanticInputDigest(
+            "9e855db629b1faabb95d2a4960c37a457ed16f450ac9b4dd22da9c0ab4e9a201",
+        ),
+    },
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "b",
+        },
+        fingerprint: SemanticInputDigest(
+            "7cf94bac7baba2026db95c0aa6026b85e4502977e71a72d95c10afe35e5078fe",
+        ),
+    },
+    ReleasePackageInputV1 {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "c",
+        },
+        fingerprint: SemanticInputDigest(
+            "3f73fe86510aa55eb4240c177da89978f1a89cef6d64882d2f5c3f6e075bfd24",
+        ),
+    },
+]
+
+operations:
+[
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "b",
+            },
+            role: RegistryPublish {
+                registry: RegistryBindingId {
+                    registry_key: RegistryKey(
+                        "crates-io",
+                    ),
+                    binding_digest: RegistryBindingDigest(
+                        "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                    ),
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "a",
+            },
+            role: RegistryPublish {
+                registry: RegistryBindingId {
+                    registry_key: RegistryKey(
+                        "crates-io",
+                    ),
+                    binding_digest: RegistryBindingDigest(
+                        "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                    ),
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "b",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "a",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "a",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "b",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "b",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "c",
+            },
+            role: RegistryPublish {
+                registry: RegistryBindingId {
+                    registry_key: RegistryKey(
+                        "crates-io",
+                    ),
+                    binding_digest: RegistryBindingDigest(
+                        "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                    ),
+                },
+            },
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "a",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+    ReleaseOperation {
+        id: ReleaseOperationId {
+            package: ReleasePackageId {
+                ecosystem: Cargo,
+                name: "c",
+            },
+            role: Tag,
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+        },
+        prerequisites: [
+            ReleaseOperationId {
+                package: ReleasePackageId {
+                    ecosystem: Cargo,
+                    name: "c",
+                },
+                role: RegistryPublish {
+                    registry: RegistryBindingId {
+                        registry_key: RegistryKey(
+                            "crates-io",
+                        ),
+                        binding_digest: RegistryBindingDigest(
+                            "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                        ),
+                    },
+                },
+                version: Version {
+                    grammar: SemVer,
+                    raw: "1.0.0",
+                    parsed: SemVer(
+                        Version {
+                            major: 1,
+                            minor: 0,
+                            patch: 0,
+                        },
+                    ),
+                },
+            },
+        ],
+    },
+]
+
+prepared:
+{
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "a",
+        },
+        role: RegistryPublish {
+            registry: RegistryBindingId {
+                registry_key: RegistryKey(
+                    "crates-io",
+                ),
+                binding_digest: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: RegistryPublish(
+        RegistryPublishOperation {
+            package_dir: "a",
+            package_name: "a",
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+            registry: PreparedRegistryBinding {
+                key: RegistryKey(
+                    "crates-io",
+                ),
+                endpoint: None,
+                publish_endpoint: None,
+                identity: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+                confirm_timeout: None,
+                publish_timeout: None,
+            },
+            npm_access: None,
+            npm_tag: None,
+            by_directory: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "a",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "a@1.0.0",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release a@1.0.0",
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "b",
+        },
+        role: RegistryPublish {
+            registry: RegistryBindingId {
+                registry_key: RegistryKey(
+                    "crates-io",
+                ),
+                binding_digest: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: RegistryPublish(
+        RegistryPublishOperation {
+            package_dir: "b",
+            package_name: "b",
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+            registry: PreparedRegistryBinding {
+                key: RegistryKey(
+                    "crates-io",
+                ),
+                endpoint: None,
+                publish_endpoint: None,
+                identity: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+                confirm_timeout: None,
+                publish_timeout: None,
+            },
+            npm_access: None,
+            npm_tag: None,
+            by_directory: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "b",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "b@1.0.0",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release b@1.0.0",
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "c",
+        },
+        role: RegistryPublish {
+            registry: RegistryBindingId {
+                registry_key: RegistryKey(
+                    "crates-io",
+                ),
+                binding_digest: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+            },
+        },
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: RegistryPublish(
+        RegistryPublishOperation {
+            package_dir: "c",
+            package_name: "c",
+            version: Version {
+                grammar: SemVer,
+                raw: "1.0.0",
+                parsed: SemVer(
+                    Version {
+                        major: 1,
+                        minor: 0,
+                        patch: 0,
+                    },
+                ),
+            },
+            registry: PreparedRegistryBinding {
+                key: RegistryKey(
+                    "crates-io",
+                ),
+                endpoint: None,
+                publish_endpoint: None,
+                identity: RegistryBindingDigest(
+                    "27c38e3a0425a6fdde2ad9f007cb0a0174e3c98a5ddb672b939a51b9a5adc3ff",
+                ),
+                confirm_timeout: None,
+                publish_timeout: None,
+            },
+            npm_access: None,
+            npm_tag: None,
+            by_directory: false,
+        },
+    ),
+    ReleaseOperationId {
+        package: ReleasePackageId {
+            ecosystem: Cargo,
+            name: "c",
+        },
+        role: Tag,
+        version: Version {
+            grammar: SemVer,
+            raw: "1.0.0",
+            parsed: SemVer(
+                Version {
+                    major: 1,
+                    minor: 0,
+                    patch: 0,
+                },
+            ),
+        },
+    }: Tag(
+        TagOperation {
+            name: TagName(
+                "c@1.0.0",
+            ),
+            target: CommitSha(
+                "<commit>",
+            ),
+            annotation: "Release c@1.0.0",
+        },
+    ),
+}
+
+slots:
+[]

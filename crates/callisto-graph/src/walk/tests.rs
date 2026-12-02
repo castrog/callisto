@@ -1632,22 +1632,19 @@ fn a_relative_workspace_path_names_the_package_there_or_nothing() {
 #[cfg(unix)]
 #[test]
 fn a_relative_workspace_path_that_cannot_be_inspected_is_an_error() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::create_dir_all(root.join("packages/a")).unwrap();
     std::fs::create_dir_all(root.join("locked/inner")).unwrap();
-    std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    let Some(locked) = callisto_fixtures::locked::Locked::unreadable(&root.join("locked")) else {
+        return;
+    };
     let packages = [npm_package_at("packages/a")];
     let result = LazyNpmDirIndex::new(root).lookup(
         packages.iter(),
         Path::new("packages/a/package.json"),
         "../../locked/inner",
     );
-    std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    if std::fs::read_dir(root.join("locked")).is_ok() && result.is_ok() {
-        // Privileges that ignore directory modes (root): nothing to observe.
-        return;
-    }
+    drop(locked);
     assert!(result.is_err(), "{result:?}");
 }

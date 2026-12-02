@@ -335,8 +335,6 @@ fn test_version_twice_without_commit_is_refused_as_partial_run() {
 #[cfg(unix)]
 #[test]
 fn decision_write_failure_is_finished_by_a_retry_without_a_second_bump() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = setup_polyglot_git_repo();
     let root = dir.path();
     let global = GlobalArgs {
@@ -346,7 +344,9 @@ fn decision_write_failure_is_finished_by_a_retry_without_a_second_bump() {
     };
     callisto_fixtures::scaffold_callisto(root);
     std::fs::create_dir(root.join("decision-parent")).unwrap();
-    std::fs::set_permissions(root.join("decision-parent"), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&root.join("decision-parent")) else {
+        return;
+    };
     assert_eq!(
         commands::add::handle(
             AddArgs {
@@ -387,7 +387,7 @@ fn decision_write_failure_is_finished_by_a_retry_without_a_second_bump() {
     // ADR 13: the retry resumes from the checkpoint and finishes the run without stacking a second bump.
     let manifest = || std::fs::read_to_string(root.join("crates/core/Cargo.toml")).unwrap();
     let after_first = manifest();
-    std::fs::set_permissions(root.join("decision-parent"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    drop(locked);
     let retry = commands::version::handle(
         VersionArgs {
             no_refresh_lockfiles: true,

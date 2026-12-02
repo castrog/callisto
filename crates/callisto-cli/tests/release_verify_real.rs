@@ -44,13 +44,7 @@ struct Release {
 
 impl Release {
     /// `fixture` is the sealed release commit; `tls` was generated before it so its ports could be written into it.
-    fn new(
-        fixture: (tempfile::TempDir, String),
-        external: tempfile::TempDir,
-        tls: Tls,
-        origin: &str,
-        tag: &str,
-    ) -> Self {
+    fn new(fixture: (tempfile::TempDir, String), external: tempfile::TempDir, tls: Tls, tag: &str) -> Self {
         let (dir, release_commit) = fixture;
         let intent = external.path().join("release-intent.json");
         let plan = callisto(
@@ -70,7 +64,7 @@ impl Release {
 
         let bare = bare_remote(external.path());
         let mut rig = Rig::new(external.path(), &release_commit);
-        rig.real_git_push(&bare, origin);
+        rig.real_git_push(&bare);
         for (key, value) in tls.trust_env() {
             rig.set(key, &value);
         }
@@ -232,7 +226,7 @@ impl NpmRelease {
             format!("//127.0.0.1:{port}/:_authToken=callisto-verify-token\n"),
         )
         .unwrap();
-        let release = Release::new(fixture, external, tls, NPM_ORIGIN, &format!("{DEPENDENT}@0.2.0"));
+        let release = Release::new(fixture, external, tls, &format!("{DEPENDENT}@0.2.0"));
         Self { release, port }
     }
 
@@ -363,7 +357,7 @@ impl PypiRelease {
             "\n[registries.pypi]\nurl = \"https://127.0.0.1:{index_port}/simple/\"\n\
              publish-url = \"https://127.0.0.1:{upload_port}/\"\nconfirm-timeout = \"{confirm_timeout}\"\n"
         ));
-        let mut release = Release::new(fixture, external, tls, PYPI_ORIGIN, &format!("{PYPI_PACKAGE}@0.2.0"));
+        let mut release = Release::new(fixture, external, tls, &format!("{PYPI_PACKAGE}@0.2.0"));
         let wheels = std::env::var("REAL_TOOLS_WHEELS").expect("`just test-real-tools` provides REAL_TOOLS_WHEELS");
         release
             .rig
@@ -629,13 +623,7 @@ impl CargoRelease {
         )
         .unwrap();
         let registry_dir = external.path().join("cargo-registry");
-        let mut release = Release::new(
-            fixture,
-            external,
-            tls,
-            CARGO_ORIGIN,
-            &format!("{}@0.2.0", CARGO_CRATES[0]),
-        );
+        let mut release = Release::new(fixture, external, tls, &format!("{}@0.2.0", CARGO_CRATES[0]));
         release
             .rig
             .set("CARGO_HOME", cargo_home.to_str().unwrap())

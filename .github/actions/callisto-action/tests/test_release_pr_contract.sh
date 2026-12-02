@@ -8,7 +8,8 @@ script="$action_dir/scripts/create-or-update-release-pr.sh"
 
 run_case() {
   local prs="$1" decision="$2" label_exists="${3:-true}"
-  local calls_file output_file harness verify_count_file stale_file transient_file
+  local calls_file output_file harness verify_count_file stale_file transient_file stderr_file
+  stderr_file="$(mktemp "${TMPDIR:-/tmp}/callisto.XXXXXX")"
   calls_file="$(mktemp "${TMPDIR:-/tmp}/callisto.XXXXXX")"
   output_file="$(mktemp "${TMPDIR:-/tmp}/callisto.XXXXXX")"
   verify_count_file="$(mktemp "${TMPDIR:-/tmp}/callisto.XXXXXX")"
@@ -96,7 +97,9 @@ gh() {
       if [[ "$joined" == *' isDraft '* ]]; then echo "$IS_DRAFT"; elif [[ "$joined" == *' labels '* ]]; then printf 'callisto: release\ncallisto: ready\nbump: minor\n'; else echo 'existing body'; fi
       return 0 ;;
     'pr ready') return 0 ;;
-    'pr create') echo "$PR_CREATE_URL"; return 0 ;;
+    'pr create')
+      if [[ -n "$PR_CREATE_ERROR" ]]; then echo "$PR_CREATE_ERROR" >&2; return 1; fi
+      echo "$PR_CREATE_URL"; return 0 ;;
     'pr edit') return 0 ;;
     'label list') echo "$LABEL_EXISTS"; return 0 ;;
     'label create') return 0 ;;
@@ -171,7 +174,7 @@ STUBS
     MOVE_PATCH_CODE="${MOVE_PATCH_CODE:-0}" MOVE_POST_CODE="${MOVE_POST_CODE:-0}" \
     COMMIT_PLAN_CODE="${COMMIT_PLAN_CODE:-0}" COMMIT_PLAN="${COMMIT_PLAN:-$default_commit_plan}" \
     NEW_SHA="${NEW_SHA:-$default_new_sha}" LOCAL_TREE="${LOCAL_TREE:-tree-aaaa}" REMOTE_TREE="${REMOTE_TREE:-tree-aaaa}" \
-    PR_CREATE_URL="${PR_CREATE_URL:-https://github.com/orin-dx/callisto/pull/99}" \
+    PR_CREATE_URL="${PR_CREATE_URL:-https://github.com/orin-dx/callisto/pull/99}" PR_CREATE_ERROR="${PR_CREATE_ERROR:-}" \
     BASE_SHA='0123456789abcdef0123456789abcdef01234567' GITHUB_OUTPUT="$output_file" \
     INPUT_VERSION_COMMAND='callisto version' \
     INPUT_DECISION_PATH='.callisto/release-decision.json' \
@@ -182,7 +185,7 @@ STUBS
     INPUT_RELEASE_BRANCH='callisto/version-packages' \
     INPUT_CWD=. \
     GITHUB_REPOSITORY='orin-dx/callisto' \
-    bash -c 'source "$1"; source "$2"' -- "$harness" "$script" > /dev/null 2>&1
+    bash -c 'source "$1"; source "$2"' -- "$harness" "$script" > /dev/null 2> "$stderr_file"
   local code=$?
   set -e
 
@@ -190,7 +193,11 @@ STUBS
   cat "$calls_file"
   printf '%s\n' '---outputs---'
   cat "$output_file"
-  rm -f "$calls_file" "$output_file" "$harness" "$verify_count_file" "$stale_file" "$transient_file" "$transient_file.prlist"
+  if [[ -n "${CAPTURE_STDERR:-}" ]]; then
+    printf '%s\n' '---stderr---'
+    cat "$stderr_file"
+  fi
+  rm -f "$stderr_file" "$calls_file" "$output_file" "$harness" "$verify_count_file" "$stale_file" "$transient_file" "$transient_file.prlist"
 }
 
 default_new_sha='deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
@@ -613,6 +620,34 @@ elif [[ "$script_contents" != *'callisto --format json release-pr decide'* ]] \
   fail=1
 else
   echo 'PASS: action delegates policy to Callisto and never git-pushes'
+fi
+
+# GitHub refuses the release PR until the repository lets Actions create pull requests; the failure names that setting.
+PR_CREATE_ERROR='pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)'
+CAPTURE_STDERR=true
+output="$(run_case '[]' "$create")"
+unset PR_CREATE_ERROR CAPTURE_STDERR
+if [[ "$output" == 0$'\n'* ]] \
+  || [[ "$output" != *'::error::'*'Allow GitHub Actions to create and approve pull requests'*'Settings'*'Actions'*'General'* ]] \
+  || [[ "$output" != *'GitHub Actions is not permitted to create or approve pull requests (createPullRequest)'* ]]; then
+  echo "FAIL: a refused release PR names the Actions setting that allows it: $output"
+  fail=1
+else
+  echo 'PASS: a refused release PR names the Actions setting that allows it'
+fi
+
+# Any other create failure keeps gh's message and adds no advice.
+PR_CREATE_ERROR='pull request create failed: GraphQL: Head sha can not be blank (createPullRequest)'
+CAPTURE_STDERR=true
+output="$(run_case '[]' "$create")"
+unset PR_CREATE_ERROR CAPTURE_STDERR
+if [[ "$output" == 0$'\n'* ]] \
+  || [[ "$output" == *'Allow GitHub Actions'* ]] \
+  || [[ "$output" != *'Head sha can not be blank'* ]]; then
+  echo "FAIL: another create failure is reported as gh printed it: $output"
+  fail=1
+else
+  echo 'PASS: another create failure is reported as gh printed it'
 fi
 
 # The configured branch is policy input to Callisto, not an action-side branch

@@ -356,7 +356,7 @@ pub enum GraphError {
     },
 
     #[error(
-        "package `{package}` sets `publishConfig.registry` to `{url}`, which is not an operator-approved npm registry"
+        "package `{package}` sets `publishConfig.registry` in package.json to {registry}, which is not one of the approved `[registries]` entries; only the scheme and host are shown, compare the full URL in package.json"
     )]
     #[diagnostic(
         code(E120),
@@ -369,7 +369,10 @@ pub enum GraphError {
              remove the override from package.json."
         )
     )]
-    UntrustedNpmRegistry { package: PackageId, url: String },
+    UntrustedNpmRegistry {
+        package: PackageId,
+        registry: ShownRegistry,
+    },
 
     #[error("release intent references package `{package}` which is not an exact selected workspace package")]
     #[diagnostic(code(E123), help("Rebuild the release intent from the current workspace instead of reusing a selection from another workspace."))]
@@ -467,9 +470,9 @@ pub enum GraphError {
     )]
     UnsafeRegistryBinding { registry: String, reason: &'static str },
 
-    #[error("unsafe Git push remote: {reason}")]
-    #[diagnostic(code(E132), help("Configure origin with a credential-free HTTPS or SSH URL."))]
-    UnsafeGitRemote { reason: &'static str },
+    #[error("no hosted Git push remote: {refusal}")]
+    #[diagnostic(code(E132), help("{}", refusal.help()))]
+    UnsafeGitRemote { refusal: OriginRefusal },
 
     #[error("release execution state is invalid: {source}")]
     #[diagnostic(
@@ -557,7 +560,7 @@ pub enum GraphError {
     #[diagnostic(
         code(E164),
         help(
-            "Inspect the reported program, arguments, and stderr to diagnose why the release \
+            "Inspect the reported program, arguments, and output to diagnose why the release \
              subprocess failed or produced output that could not be parsed."
         )
     )]
@@ -854,8 +857,8 @@ pub enum GraphError {
     InitWorkflowUnsupported { reason: String },
 
     #[error(
-        "refreshing `{}` with `{refresh_command}` failed (exit {:?}): {stderr}",
-        .filename.display(), .exit_code
+        "refreshing `{}` with `{refresh_command}` failed: {}",
+        .filename.display(), .output.failure_summary()
     )]
     #[diagnostic(
         code(E208),
@@ -864,8 +867,7 @@ pub enum GraphError {
     LockfileRefreshFailed {
         filename: PathBuf,
         refresh_command: String,
-        exit_code: Option<i32>,
-        stderr: String,
+        output: callisto_model::CommandOutput,
     },
 }
 
@@ -874,15 +876,12 @@ pub enum GraphError {
 /// crate could not parse.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CommandFailure {
-    /// `stderr` is held raw so failure classification keeps matching on the
+    /// `output` is held raw so failure classification keeps matching on the
     /// client's exact words; redaction happens on the way out, because this
     /// `Display` is the only route by which it reaches a diagnostic, a JSON
     /// report, or a release receipt.
-    #[error(
-        "exited with status {exit_code:?}: {}",
-        callisto_model::redact_command_stderr(stderr)
-    )]
-    NonZeroExit { exit_code: Option<i32>, stderr: String },
+    #[error("{}", .output.failure_summary())]
+    NonZeroExit { output: callisto_model::CommandOutput },
     #[error("produced malformed output: {detail}")]
     MalformedOutput { detail: String },
 }
@@ -971,6 +970,62 @@ pub enum ReleaseSelectionInvalidReason {
     DependencyNotSelected,
 }
 
+/// A registry's scheme and host only, never its path, which can carry a token.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ShownRegistry(String);
+
+impl ShownRegistry {
+    /// The scheme and host of a binding Callisto already parsed; the raw text is never parsed again.
+    pub(crate) fn of(binding: &crate::registry_endpoint::RegistryBindingV1) -> Self {
+        Self(format!("{}://{}", binding.scheme, binding.host))
+    }
+}
+
+impl std::fmt::Display for ShownRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "`{}`", self.0)
+    }
+}
+
+impl std::fmt::Debug for ShownRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ShownRegistry({self})")
+    }
+}
+
+/// Why `origin` cannot be bound, carried by [`GraphError::UnsafeGitRemote`] (E132).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OriginRefusal {
+    NoPushUrl,
+    NotHosted { reason: &'static str },
+}
+
+/// The `origin` forms Callisto accepts, worded once for every message and document that names them.
+pub const HOSTED_ORIGIN_FORMS: &str = "an https:// or ssh://git@ URL, or git@host:owner/repo, without credentials";
+
+impl OriginRefusal {
+    fn help(&self) -> String {
+        match self {
+            Self::NoPushUrl => "add the repository's remote with `git remote add origin <url>`".to_owned(),
+            Self::NotHosted { .. } => format!(
+                "use {HOSTED_ORIGIN_FORMS}: inspect with `git remote get-url --push --all origin`, fix with `git remote set-url --push origin <url>`"
+            ),
+        }
+    }
+}
+
+impl std::fmt::Display for OriginRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoPushUrl => f.write_str("no `origin` remote is configured"),
+            Self::NotHosted { reason } => write!(
+                f,
+                "`origin` is not a hosted remote: {reason} (use {HOSTED_ORIGIN_FORMS})"
+            ),
+        }
+    }
+}
+
 /// An unmet precondition for a release operation, carried by
 /// [`GraphError::ReleasePreconditionUnmet`] (E170).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -1033,130 +1088,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use callisto_model::vcs::VcsError;
-
-    #[test]
-    fn exit_kind_is_usage_only_for_flag_input_errors() {
-        let tag = GraphError::TagInvalid { tag: "a b".to_owned() };
-        assert_eq!(tag.exit_kind(), ExitKind::Usage);
-        let exists = GraphError::InitAlreadyInitialized {
-            path: PathBuf::from("callisto.toml"),
-        };
-        assert_eq!(exists.exit_kind(), ExitKind::Runtime);
-    }
-
-    #[test]
-    fn a_package_reference_is_usage_only_when_it_came_from_a_flag() {
-        let bare = |context: &str| ConfigError::BareReference {
-            context: context.to_owned(),
-            given: "a".to_owned(),
-        };
-        let colon = |context: &str| ConfigError::ColonReference {
-            context: context.to_owned(),
-            given: "cargo:a".to_owned(),
-            canonical: "cargo/a".to_owned(),
-        };
-        assert_eq!(bare("--package").exit_kind(), ExitKind::Usage);
-        assert_eq!(colon("--package").exit_kind(), ExitKind::Usage);
-        assert_eq!(GraphError::Config(colon("--package")).exit_kind(), ExitKind::Usage);
-        assert_eq!(
-            GraphError::Config(colon("callisto.toml")).exit_kind(),
-            ExitKind::Runtime
-        );
-        assert_eq!(bare("callisto.toml [[package]]").exit_kind(), ExitKind::Runtime);
-        assert_eq!(colon("callisto.toml [[package]]").exit_kind(), ExitKind::Runtime);
-    }
-
-    /// An unreadable pre-release state file names the path it was read from, not a hardcoded `.changeset/pre.json`.
-    #[test]
-    fn pre_json_read_error_names_the_real_path() {
-        let error = GraphError::PreJsonRead {
-            path: std::path::PathBuf::from("/repo/changes/pre.json"),
-            message: "Is a directory (os error 21)".to_owned(),
-        };
-        let text = error.to_string();
-        assert!(text.contains("/repo/changes/pre.json"), "got: {text}");
-        assert!(!text.contains(".changeset/pre.json"), "got: {text}");
-    }
-
-    /// Spec: GraphError::Vcs must be transparent — wrapping a VcsError must
-    /// not add any prefix (e.g. "vcs error: ") to the display message.
-    #[test]
-    fn graph_error_vcs_is_transparent_no_prefix() {
-        let inner = VcsError::Git("some git error".to_string());
-        let expected_msg = format!("{inner}");
-        let graph_err = GraphError::Vcs(inner);
-        assert_eq!(
-            format!("{graph_err}"),
-            expected_msg,
-            "GraphError::Vcs must be transparent (no 'vcs error: ' prefix)"
-        );
-    }
-
-    /// `GraphError::Command` must be transparent so the inner `CommandError`'s own code (e.g. E025) reaches
-    /// `miette::Diagnostic::code` on the outer error.
-    #[test]
-    fn graph_error_command_surfaces_the_inner_commanderrors_own_code() {
-        let inner = callisto_model::CommandError::TimedOut {
-            program: "gh".to_string(),
-            seconds: 60,
-        };
-        let graph_err = GraphError::Command(inner);
-        assert_eq!(
-            miette::Diagnostic::code(&graph_err)
-                .map(|code| code.to_string())
-                .as_deref(),
-            Some("E025")
-        );
-        assert!(miette::Diagnostic::help(&graph_err).is_some());
-    }
-
-    /// Same for `GraphError::VersionParse`.
-    #[test]
-    fn graph_error_version_parse_surfaces_the_inner_errors_own_code() {
-        let inner =
-            callisto_model::Version::parse("not-a-version", callisto_model::VersionGrammar::SemVer).unwrap_err();
-        let graph_err = GraphError::VersionParse(inner);
-        assert!(miette::Diagnostic::code(&graph_err).is_some());
-    }
-
-    #[test]
-    fn partial_version_run_help_explains_safe_manual_recovery() {
-        let error = GraphError::PartialVersionRun {
-            path: PathBuf::from("Cargo.toml"),
-            disk: callisto_model::Version::parse("1.1.0", callisto_model::VersionGrammar::SemVer).unwrap(),
-            index: "1.1.0".to_string(),
-            head: callisto_model::Version::parse("1.0.0", callisto_model::VersionGrammar::SemVer).unwrap(),
-        };
-        let help = miette::Diagnostic::help(&error).unwrap().to_string();
-        assert!(help.contains("git diff --cached"));
-        assert!(help.contains("retained changeset or pre-state input"));
-        assert!(help.contains("git rm -- <path>"));
-    }
-
-    /// ConflictingPlatformTargetSources must name the
-    /// package and both source field names in its Display text, and carry
-    /// diagnostic code E118 with help text pointing at the fix.
-    #[test]
-    fn conflicting_platform_target_sources_message_names_package_and_both_sources() {
-        use callisto_model::PackageId;
-
-        let err = GraphError::ConflictingPlatformTargetSources {
-            package: PackageId::Bare("native-mod".to_string()),
-            napi_source: "napi.targets",
-            maturin_source: "[tool.maturin].targets",
-        };
-        let msg = format!("{err}");
-        assert!(msg.contains("native-mod"), "message must name the package: {msg}");
-        assert!(msg.contains("napi.targets"), "message must name napi_source: {msg}");
-        assert!(
-            msg.contains("[tool.maturin].targets"),
-            "message must name maturin_source: {msg}"
-        );
-    }
-}
+mod tests;
 
 #[derive(Clone, Debug, thiserror::Error, miette::Diagnostic, PartialEq, Eq)]
 #[non_exhaustive]
@@ -1475,59 +1407,5 @@ impl ConfigError {
             context: context.to_owned(),
             given: raw.to_owned(),
         })
-    }
-}
-
-#[cfg(test)]
-mod redaction_tests {
-    use super::*;
-
-    /// A failing registry client echoes the token it was handed. That stderr
-    /// reaches a miette diagnostic, `--format json`, and the CI step summary
-    /// through this `Display`, so the credential must not survive it -- for
-    /// every env var name the release path actually passes.
-    #[test]
-    fn non_zero_exit_display_redacts_release_path_credentials() {
-        for (name, secret) in [
-            ("CARGO_REGISTRY_TOKEN", "cio-secret-token-value"),
-            ("GH_TOKEN", "ghp-secret-token-value"),
-            ("NPM_TOKEN", "npm-secret-token-value"),
-        ] {
-            let rendered = temp_env::with_var(name, Some(secret), || {
-                GraphError::ReleaseCommand {
-                    program: "cargo".to_owned(),
-                    args: vec!["publish".to_owned()],
-                    failure: CommandFailure::NonZeroExit {
-                        exit_code: Some(1),
-                        stderr: format!("error: failed to authenticate with token {secret}\n"),
-                    },
-                }
-                .to_string()
-            });
-            assert!(
-                !rendered.contains(secret),
-                "{name} value survived into the diagnostic: {rendered}"
-            );
-            assert!(
-                rendered.contains("[REDACTED]"),
-                "{name} value must be replaced by the redaction marker: {rendered}"
-            );
-            assert!(
-                rendered.contains("failed to authenticate"),
-                "redaction must keep the surrounding diagnostic text: {rendered}"
-            );
-        }
-    }
-
-    /// An authenticated remote URL is the leak shape that needs no env var to
-    /// be set, so it is redacted independently of the token list.
-    #[test]
-    fn non_zero_exit_display_redacts_url_userinfo() {
-        let failure = CommandFailure::NonZeroExit {
-            exit_code: Some(128),
-            stderr: "fatal: could not read from https://x-access-token:ghs_live@github.com/o/r\n".to_owned(),
-        };
-        let rendered = failure.to_string();
-        assert!(!rendered.contains("ghs_live"), "userinfo survived: {rendered}");
     }
 }

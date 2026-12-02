@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
+      __NPM_SETUP__
       - uses: orin-dx/callisto/.github/actions/callisto-action@__COMMIT__ # callisto@__VERSION__
         with: {mode: version-pr, branch: __BRANCH__}
         env:
@@ -283,6 +284,7 @@ jobs:
           jq -r '.[]' <<< "$NAPI_DIRS" | while IFS= read -r dir; do
             npx --yes --package @napi-rs/cli@3.10.4 napi artifacts --cwd "${dir:-.}" --output-dir "$RUNNER_TEMP/napi-artifacts"
           done
+      __NPM_INSTALL__
       - name: Pack the npm packages
         run: |
           set -euo pipefail
