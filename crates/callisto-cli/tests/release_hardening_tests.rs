@@ -862,7 +862,7 @@ fn red_d08_local_only_tag_is_pushed_to_the_remote_before_the_receipt() {
         "setup: the local tag must exist"
     );
     e.forget_receipt();
-    e.rig.real_git_push(&bare, "https://github.com/example/core-crate.git");
+    e.rig.real_git_push(&bare);
     let second = e.run(&[]);
     let remote_tags = git(&bare, &["tag", "--list", "core-crate@0.2.0"]);
     assert!(

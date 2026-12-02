@@ -17,8 +17,27 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changed Files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          EVENT: ${{ github.event_name }}
+        run: bash .github/scripts/classify-changes.sh
+
   workflow-contracts:
     name: Workflow Contracts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -51,6 +70,8 @@ jobs:
 
   fmt:
     name: Code Formatting (Moon & Just)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -62,14 +83,13 @@ jobs:
         with:
           tool: just@1.58.0
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0
-      - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          components: rustfmt
+      # No Rust cache: formatting compiles nothing, and rust-toolchain.toml installs rustfmt.
       - run: just fmt-check
 
   clippy:
     name: Clippy Lints (Moon & Just)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -91,6 +111,8 @@ jobs:
 
   msrv:
     name: Minimum Supported Rust Version
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -107,12 +129,15 @@ jobs:
 
   test:
     name: Test Suite (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runners are scarce: pull requests and the merge queue test on both, the push to main re-tests on Linux.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,6 +166,8 @@ jobs:
 
   coverage:
     name: Code Coverage & Test Report
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -170,6 +197,8 @@ jobs:
 
   hygiene:
     name: Dependency & API Hygiene
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -183,6 +212,7 @@ jobs:
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: light
       - run: just machete
       - run: just features-boundary
       # A version only moves on the release PR, so that is where the public API is compared with the published one.
@@ -191,6 +221,8 @@ jobs:
 
   test-real-tools:
     name: Real Tool Tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -209,6 +241,8 @@ jobs:
 
   security:
     name: Security & Advisory Audit (Moon & Just)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -223,6 +257,8 @@ jobs:
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Hygiene and security only resolve and read the dependency graph, so they share one cache entry.
+          shared-key: light
       - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
         with:
           tool: cargo-deny
@@ -241,8 +277,8 @@ jobs:
 
   release-asset-attestation:
     name: Release Asset Attestation
-    # Fork PRs also receive a read-only GITHUB_TOKEN and only lack secrets; same-repo-only is a cost/policy choice.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    # Checks the published asset, which no pull request can change: the merge queue and main run it.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -294,3 +330,27 @@ jobs:
             exit 1
           fi
           echo "negative control passed: the tampered copy was rejected"
+
+  ci-passed:
+    name: CI passed
+    # The one check to require: a skipped job counts as passed, a failed or cancelled one does not.
+    if: always()
+    needs:
+      - changes
+      - workflow-contracts
+      - fmt
+      - clippy
+      - msrv
+      - test
+      - coverage
+      - hygiene
+      - test-real-tools
+      - security
+      - validate
+      - release-asset-attestation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

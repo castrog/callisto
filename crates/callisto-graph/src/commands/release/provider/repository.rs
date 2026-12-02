@@ -28,14 +28,16 @@ pub(crate) fn repository_identity(url: &str) -> Option<String> {
     (!host.is_empty() && !repo.is_empty()).then(|| format!("{host}/{owner}/{repo}").to_ascii_lowercase())
 }
 
-/// The repository a registry entry names and this repository, as `host/owner/repo`, when they differ.
+/// The repository a registry entry names and this repository, as `host/owner/repo`, when it names none of `origin`'s
+/// push destinations.
 ///
-/// `None` when the registry names no repository, when either side cannot be read as a repository, and when they
-/// match: a missing or unreadable value proves nothing about who owns the name.
-pub(crate) fn differing_repositories(registry_repository: Option<&str>, origin: &str) -> Option<(String, String)> {
+/// `None` when the registry names no repository, when either side cannot be read as a repository, and when it names
+/// any destination: a missing or unreadable value proves nothing about who owns the name.
+pub(crate) fn differing_repositories(registry_repository: Option<&str>, origin: &[String]) -> Option<(String, String)> {
     let registry = repository_identity(registry_repository?)?;
-    let ours = repository_identity(origin)?;
-    (registry != ours).then_some((registry, ours))
+    let ours: Vec<String> = origin.iter().filter_map(|url| repository_identity(url)).collect();
+    let first = ours.first()?.clone();
+    (!ours.contains(&registry)).then_some((registry, first))
 }
 
 /// The warning for adopting a published version whose registry entry names another repository, if it does.
@@ -43,7 +45,7 @@ pub(crate) fn foreign_repository_warning(
     package: &str,
     version: &str,
     registry_repository: Option<&str>,
-    origin: &str,
+    origin: &[String],
 ) -> Option<String> {
     differing_repositories(registry_repository, origin).map(|(registry, ours)| {
         format!(
@@ -55,108 +57,4 @@ pub(crate) fn foreign_repository_warning(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_form_a_registry_records_reads_as_host_owner_repo() {
-        for url in [
-            "https://github.com/Orin-DX/Callisto",
-            "https://github.com/orin-dx/callisto.git",
-            "git+https://github.com/orin-dx/callisto.git",
-            "git://github.com/orin-dx/callisto.git",
-            "ssh://git@github.com/orin-dx/callisto.git",
-            "git@github.com:orin-dx/callisto.git",
-            "github:orin-dx/callisto",
-            "orin-dx/callisto",
-            "https://github.com/orin-dx/callisto/tree/main/crates/x#readme",
-            "https://token@github.com/orin-dx/callisto/",
-            "  https://github.com/orin-dx/callisto  ",
-        ] {
-            assert_eq!(
-                repository_identity(url).as_deref(),
-                Some("github.com/orin-dx/callisto"),
-                "{url}"
-            );
-        }
-    }
-
-    #[test]
-    fn other_hosts_keep_their_host_and_nonsense_reads_as_nothing() {
-        assert_eq!(
-            repository_identity("https://gitlab.com/group/project.git").as_deref(),
-            Some("gitlab.com/group/project")
-        );
-        assert_eq!(
-            repository_identity("ssh://git@git.example.com:2222/team/app.git").as_deref(),
-            Some("git.example.com/team/app")
-        );
-        for url in [
-            "",
-            "   ",
-            "https://github.com",
-            "https://github.com/onlyowner",
-            "not a url",
-            "a/b/c",
-        ] {
-            assert_eq!(repository_identity(url), None, "{url:?}");
-        }
-    }
-
-    #[test]
-    fn differing_repositories_names_both_sides_and_stays_silent_when_it_cannot_tell() {
-        let origin = "https://github.com/example/single.git";
-        assert_eq!(
-            differing_repositories(Some("https://github.com/CAD97/rust-single"), origin),
-            Some((
-                "github.com/cad97/rust-single".to_owned(),
-                "github.com/example/single".to_owned()
-            ))
-        );
-        // The same repository in another spelling, no recorded repository, and unreadable values prove nothing.
-        assert_eq!(
-            differing_repositories(Some("git+https://github.com/example/single"), origin),
-            None
-        );
-        assert_eq!(differing_repositories(None, origin), None);
-        assert_eq!(differing_repositories(Some("not a url"), origin), None);
-        assert_eq!(
-            differing_repositories(Some("https://github.com/a/b"), "/tmp/local/remote.git"),
-            None
-        );
-    }
-
-    #[test]
-    fn a_different_repository_is_warned_about_and_the_same_one_is_not() {
-        let origin = "https://github.com/orin-dx/callisto.git";
-        let warning =
-            foreign_repository_warning("cargo/itoa", "1.0.0", Some("https://github.com/dtolnay/itoa"), origin)
-                .expect("a foreign repository warns");
-        assert!(warning.contains("cargo/itoa 1.0.0"), "{warning}");
-        assert!(warning.contains("github.com/dtolnay/itoa"), "{warning}");
-        assert!(warning.contains("github.com/orin-dx/callisto"), "{warning}");
-        assert_eq!(
-            foreign_repository_warning(
-                "cargo/itoa",
-                "1.0.0",
-                Some("git+https://github.com/Orin-DX/callisto"),
-                origin
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn a_missing_or_unreadable_repository_is_never_a_warning() {
-        let origin = "https://github.com/orin-dx/callisto";
-        assert_eq!(foreign_repository_warning("npm/x", "1.0.0", None, origin), None);
-        assert_eq!(
-            foreign_repository_warning("npm/x", "1.0.0", Some("nonsense"), origin),
-            None
-        );
-        assert_eq!(
-            foreign_repository_warning("npm/x", "1.0.0", Some("https://github.com/a/b"), "nonsense"),
-            None
-        );
-    }
-}
+mod tests;

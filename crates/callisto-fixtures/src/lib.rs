@@ -5,7 +5,7 @@
 pub mod corpus;
 pub mod dry_run;
 pub mod git;
-pub mod locked_dir;
+pub mod locked;
 pub mod perf;
 
 /// Writes what an answer-free `callisto init` produces: a header-only

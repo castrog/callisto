@@ -263,9 +263,8 @@ fn check_partial_run_propagates_fatal_staged_manifest_inspection_errors() {
             &error,
             GraphError::Command(CommandError::Failed {
                 program,
-                exit_code: Some(128),
-                stderr
-            }) if program == "git" && stderr.contains("unable to read index")
+                output,
+            }) if program == "git" && output.exit_code == Some(128) && output.stderr.contains("unable to read index")
     ));
 }
 
@@ -337,9 +336,8 @@ fn check_partial_run_propagates_fatal_historical_git_read_errors() {
                 &error,
                 GraphError::Command(CommandError::Failed {
                     program,
-                    exit_code: Some(128),
-                    stderr
-                }) if program == "git" && stderr.contains("unable to read index")
+                    output,
+                }) if program == "git" && output.exit_code == Some(128) && output.stderr.contains("unable to read index")
             ),
             "unexpected result for {failed_args:?}: {error:?}"
         );

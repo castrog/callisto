@@ -290,10 +290,7 @@ impl PypiRegistry {
             return Err(GraphError::ReleaseCommand {
                 program: build.program.clone(),
                 args: build.args.clone(),
-                failure: CommandFailure::NonZeroExit {
-                    exit_code: built.exit_code,
-                    stderr: built.stderr,
-                },
+                failure: CommandFailure::NonZeroExit { output: built },
             });
         }
         Ok(())

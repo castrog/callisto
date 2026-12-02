@@ -244,6 +244,24 @@ pub fn npm_declares_private(source: &str) -> bool {
     }
 }
 
+/// The version raw `package.json` `source` pins for the package manager `name` (`pnpm`, say): `devEngines.packageManager`
+/// when it names `name`, as pnpm reads it, else `packageManager` (`pnpm@9.15.0+sha512...`) without its hash. `None` on
+/// invalid JSON or no pin for `name`.
+pub fn npm_pinned_version(source: &str, name: &str) -> Option<String> {
+    let Ok(Value::Object(doc)) = serde_json::from_str::<Value>(without_bom(source)) else {
+        return None;
+    };
+    let dev_engines = doc.get("devEngines").and_then(|engines| engines.get("packageManager"));
+    if let Some(version) = dev_engines
+        .filter(|pin| pin.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|pin| pin.get("version")?.as_str())
+    {
+        return Some(version.to_owned());
+    }
+    let (pinned, version) = doc.get("packageManager")?.as_str()?.split_once('@')?;
+    (pinned == name).then(|| version.split('+').next().unwrap_or(version).to_owned())
+}
+
 /// `package.json` source without a leading byte-order mark, which every other reader of the file ignores.
 fn without_bom(source: &str) -> &str {
     source.strip_prefix('\u{feff}').unwrap_or(source)

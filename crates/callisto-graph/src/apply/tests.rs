@@ -1533,8 +1533,6 @@ fn bumps_loop_write_version_error_leaves_manifest_untouched_and_skips_persist() 
 #[test]
 #[cfg(unix)]
 fn an_unwritable_later_bump_target_stops_the_run_before_any_manifest_is_written() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("create tempdir");
     let root = dir.path();
 
@@ -1578,25 +1576,11 @@ fn an_unwritable_later_bump_target_stops_the_run_before_any_manifest_is_written(
     let permit = ApplyPermit::force_for_tests();
     let opts = ApplyOptions::default();
 
-    let original_mode = std::fs::metadata(&pkg_b_dir).unwrap().permissions().mode();
-    std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-
-    // Probe whether directory write bits are ignored (e.g. uid 0); the chmod above would then be a no-op.
-    let probe_path = pkg_b_dir.join(".rtk-write-probe");
-    let probe_write_succeeded = std::fs::write(&probe_path, b"probe").is_ok();
-    if probe_write_succeeded {
-        std::fs::remove_file(&probe_path).ok();
-        std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
-        eprintln!(
-                "skipping an_unwritable_later_bump_target_stops_the_run_before_any_manifest_is_written: \
-                 process can write into a 0o555 directory (likely running as root); chmod-based failure injection is a no-op here"
-            );
+    let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&pkg_b_dir) else {
         return;
-    }
-
+    };
     let result = apply_version_plan(root, &plan, &NoopRunner, &opts, &permit);
-
-    std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
+    drop(locked);
 
     assert!(
         matches!(result, Err(GraphError::ApplyPreflight { .. })),
@@ -1619,8 +1603,6 @@ fn an_unwritable_later_bump_target_stops_the_run_before_any_manifest_is_written(
 #[test]
 #[cfg(unix)]
 fn an_unwritable_later_rewrite_target_stops_the_run_before_any_manifest_is_written() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("create tempdir");
     let root = dir.path();
 
@@ -1680,26 +1662,11 @@ fn an_unwritable_later_rewrite_target_stops_the_run_before_any_manifest_is_writt
     let permit = ApplyPermit::force_for_tests();
     let opts = ApplyOptions::default();
 
-    let original_mode = std::fs::metadata(&pkg_b_dir).unwrap().permissions().mode();
-    std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-
-    // Same root-uid guard as the bumps-loop version of this test:
-    // skip rather than assert if the chmod did not actually block writes.
-    let probe_path = pkg_b_dir.join(".rtk-write-probe");
-    let probe_write_succeeded = std::fs::write(&probe_path, b"probe").is_ok();
-    if probe_write_succeeded {
-        std::fs::remove_file(&probe_path).ok();
-        std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
-        eprintln!(
-                "skipping an_unwritable_later_rewrite_target_stops_the_run_before_any_manifest_is_written: \
-                 process can write into a 0o555 directory (likely running as root); chmod-based failure injection is a no-op here"
-            );
+    let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&pkg_b_dir) else {
         return;
-    }
-
+    };
     let result = apply_version_plan(root, &plan, &NoopRunner, &opts, &permit);
-
-    std::fs::set_permissions(&pkg_b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
+    drop(locked);
 
     assert!(
         matches!(result, Err(GraphError::ApplyPreflight { .. })),
@@ -1937,8 +1904,6 @@ fn batched_group_rewrite_failure_leaves_bump_and_first_rewrite_unpersisted() {
 #[test]
 #[cfg(unix)]
 fn an_unwritable_later_batched_group_stops_the_run_before_the_first_group_is_written() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
 
@@ -1987,24 +1952,11 @@ fn an_unwritable_later_batched_group_stops_the_run_before_the_first_group_is_wri
     let permit = ApplyPermit::force_for_tests();
     let opts = ApplyOptions::default();
 
-    let original_mode = std::fs::metadata(&b_dir).unwrap().permissions().mode();
-    std::fs::set_permissions(&b_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-
-    let probe_path = b_dir.join(".rtk-write-probe");
-    let probe_write_succeeded = std::fs::write(&probe_path, b"probe").is_ok();
-    if probe_write_succeeded {
-        std::fs::remove_file(&probe_path).ok();
-        std::fs::set_permissions(&b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
-        eprintln!(
-                "skipping an_unwritable_later_batched_group_stops_the_run_before_the_first_group_is_written: \
-                 process can write into a 0o555 directory (likely running as root); chmod-based failure injection is a no-op here"
-            );
+    let Some(locked) = callisto_fixtures::locked::Locked::read_only_dir(&b_dir) else {
         return;
-    }
-
+    };
     let result = apply_version_plan(root, &plan, &NoopRunner, &opts, &permit);
-
-    std::fs::set_permissions(&b_dir, std::fs::Permissions::from_mode(original_mode)).unwrap();
+    drop(locked);
 
     assert!(
         matches!(result, Err(GraphError::ApplyPreflight { .. })),
@@ -2710,7 +2662,7 @@ fn a_path_that_cannot_be_looked_up_is_an_error_not_a_deletion() {
     std::fs::write(ws.join("Cargo.toml"), "").unwrap();
     assert!(path_exists(&ws, Path::new("Cargo.toml")).unwrap());
     assert!(!path_exists(&ws, Path::new("missing.toml")).unwrap());
-    let Some(_locked) = callisto_fixtures::locked_dir::LockedDir::lock(&ws) else {
+    let Some(_locked) = callisto_fixtures::locked::Locked::unreadable(&ws) else {
         return;
     };
     assert!(matches!(

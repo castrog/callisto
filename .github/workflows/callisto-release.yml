@@ -21,92 +21,68 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify release candidate
-    if: github.event_name == 'push' || inputs.release_source_sha == ''
-    timeout-minutes: 45
+    name: CI passed for the release commits
+    # Pull request runs do not count: they execute the PR's own copy of the CI workflow.
+    timeout-minutes: 50
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Build local Callisto
-        uses: $/.github/actions/setup-callisto
-        with:
-          source: local
-
-      - name: Install just
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
-        with:
-          tool: just@1.58.0
-
-      - name: Format Check
-        run: just fmt-check
-
-      - name: Clippy Lints
-        run: just lint
-
-      - name: Install release verification tools
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
-        with:
-          tool: cargo-nextest,ripgrep
-
-      - name: Install registry test tools
-        uses: $/.github/actions/install-registry-test-tools
-
-      - name: Install workflow linters
-        uses: $/.github/actions/install-workflow-linters
-
-      - name: Unit & Integration Tests
-        run: just test
-
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
-        with:
-          tool: cargo-deny
-
-      - name: Supply Chain Audit
-        run: just audit
-
-      - name: Verify workflow contracts and reject mutable action references
-        run: just workflow-contracts
-
-  recovery-checks:
-    name: Check release workflow policy for recovery
-    if: github.event_name == 'workflow_dispatch' && inputs.release_source_sha != ''
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Install ripgrep
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
-        with:
-          tool: ripgrep
-      - name: Install just
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2
-        with:
-          tool: just@1.58.0
-      - name: Verify release workflow contracts
-        run: just release-workflow-checks
+      - name: Wait for CI on the release commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SOURCE_SHA_INPUT: ${{ inputs.release_source_sha }}
+        run: |
+          set -euo pipefail
+          shas=("$GITHUB_SHA")
+          if [[ -n "$RELEASE_SOURCE_SHA_INPUT" ]]; then
+            if [[ ! "$RELEASE_SOURCE_SHA_INPUT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::release_source_sha must be exactly 40 lowercase hex characters"
+              exit 1
+            fi
+            if [[ "$RELEASE_SOURCE_SHA_INPUT" != "$GITHUB_SHA" ]]; then
+              shas+=("$RELEASE_SOURCE_SHA_INPUT")
+            fi
+          fi
+          deadline=$((SECONDS + 45 * 60))
+          for sha in "${shas[@]}"; do
+            while true; do
+              state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/callisto-ci.yml/runs?head_sha=$sha&per_page=100" \
+                --jq '[.workflow_runs[] | select((.event == "push" and .head_branch == "main") or
+                  (.event == "merge_group" and (.head_branch // "" | startswith("gh-readonly-queue/main/"))))]
+                  | if any(.conclusion == "success") then "success"
+                    elif any(.status != "completed") then "pending"
+                    elif length == 0 then "missing"
+                    else "failure" end')
+              case "$state" in
+                success)
+                  echo "CI passed for $sha"
+                  break
+                  ;;
+                failure)
+                  echo "::error::CI failed for $sha; re-run it, then re-run this workflow"
+                  exit 1
+                  ;;
+              esac
+              # CI starts alongside this run, so a run still missing after 5 minutes never will.
+              if [[ "$state" == missing && $SECONDS -ge 300 ]]; then
+                echo "::error::no push or merge-queue CI run exists for $sha"
+                exit 1
+              fi
+              if [[ $SECONDS -ge $deadline ]]; then
+                echo "::error::CI for $sha did not finish within 45 minutes"
+                exit 1
+              fi
+              sleep 30
+            done
+          done
 
   gate:
     name: The release gate passed
-    needs: [verify, recovery-checks]
-    # Exactly one gate runs per event; a failed gate matches neither clause, so this job is skipped and everything that
-    # needs it is too. Planning and building do not wait for it; publishing and the release PR refresh do.
-    if: >-
-      always() && github.ref == 'refs/heads/main' &&
-      ((needs.verify.result == 'success' && needs.recovery-checks.result == 'skipped') ||
-       (needs.recovery-checks.result == 'success' && needs.verify.result == 'skipped'))
+    needs: verify
+    # Planning and building do not wait for the gate; publishing and the release PR refresh do.
+    if: github.ref == 'refs/heads/main'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
@@ -317,7 +293,7 @@ jobs:
           callisto release package-cargo --source-root "$GITHUB_WORKSPACE/release-source" --intent "${RUNNER_TEMP}/release-intent/release-intent.json"
 
   build-artifact:
-    name: Build ${{ matrix.target }} from the intent-bound source tree
+    name: Build ${{ matrix.id }} from the intent-bound source tree
     needs: [plan, release-candidate]
     if: always() && needs.plan.result == 'success' && needs.plan.outputs.has_artifacts == 'true'
     timeout-minutes: 45
@@ -325,31 +301,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: macos-arm64
+          # One macOS runner builds both Apple targets in one cargo invocation.
+          - id: macos
             runner: macos-latest
-            target: aarch64-apple-darwin
-            asset: callisto-aarch64-apple-darwin.tar.gz
             kind: cli
-          - id: macos-x64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            asset: callisto-x86_64-apple-darwin.tar.gz
-            kind: cli
+            artifacts:
+              - target: aarch64-apple-darwin
+                asset: callisto-aarch64-apple-darwin.tar.gz
+              - target: x86_64-apple-darwin
+                asset: callisto-x86_64-apple-darwin.tar.gz
           - id: linux-gnu
             runner: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            asset: callisto-x86_64-unknown-linux-gnu.tar.gz
             kind: cli
+            artifacts:
+              - target: x86_64-unknown-linux-gnu
+                asset: callisto-x86_64-unknown-linux-gnu.tar.gz
           - id: linux-arm64
             runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            asset: callisto-aarch64-unknown-linux-gnu.tar.gz
             kind: cli
+            artifacts:
+              - target: aarch64-unknown-linux-gnu
+                asset: callisto-aarch64-unknown-linux-gnu.tar.gz
           - id: linux-musl
             runner: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            asset: callisto-x86_64-unknown-linux-musl.tar.gz
             kind: cross
+            artifacts:
+              - target: x86_64-unknown-linux-musl
+                asset: callisto-x86_64-unknown-linux-musl.tar.gz
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -382,8 +360,7 @@ jobs:
       - name: Build declared artifact
         env:
           CALLISTO_RELEASE_ARTIFACT_KIND: ${{ matrix.kind }}
-          CALLISTO_RELEASE_ARTIFACT_TARGET: ${{ matrix.target }}
-          CALLISTO_RELEASE_ARTIFACT_ASSET: ${{ matrix.asset }}
+          CALLISTO_RELEASE_ARTIFACTS: ${{ toJSON(matrix.artifacts) }}
           CALLISTO_RELEASE_SOURCE_ROOT: ${{ github.workspace }}/release-source
           CALLISTO_RELEASE_ARTIFACT_DIR: ${{ runner.temp }}/release-artifacts
         run: |
@@ -391,7 +368,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-build-${{ matrix.id }}
-          path: ${{ runner.temp }}/release-artifacts/${{ matrix.asset }}
+          path: ${{ runner.temp }}/release-artifacts
           if-no-files-found: error
           # A stuck run may need "execute" re-run days later; a short retention would force a full rerun.
           retention-days: 7

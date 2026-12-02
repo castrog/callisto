@@ -96,6 +96,10 @@ fn check_tool(tool: &str) {
         if shape.tool == "git" && shape.subcommand == ["show"] {
             continue;
         }
+        // `git config -h` lists only its subcommand forms; the release remote tests run these flags on real git.
+        if shape.tool == "git" && shape.subcommand == ["config"] {
+            continue;
+        }
         let Some(help) = help_for(shape) else {
             eprintln!("SKIPPED `{tool} {}`: help unavailable", shape.subcommand.join(" "));
             continue;
@@ -234,7 +238,7 @@ fn every_flag_literal_in_the_release_path_sources_is_in_the_tool_shapes() {
     for directory in [graph.join("release"), graph.join("release/provider")] {
         for entry in fs::read_dir(&directory).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|extension| extension == "rs") {
+            if path.extension().is_some_and(|extension| extension == "rs") && !path.ends_with("tests.rs") {
                 files.push(path);
             }
         }

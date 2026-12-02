@@ -10,9 +10,10 @@ use std::process::ExitCode;
 
 use callisto_graph::commands::{
     build_release_intent, ci_release_route, derive_release_commit_decision, derive_selected_release_decision,
-    execute_release, origin_tag_probe, pending_releases, plan_loaded_release, require_sealed_publishes,
-    seal_npm_tarballs, seal_python_distributions, validate_local_release_intent, validate_release_intent,
-    verify_artifact_manifest, LocalReleasePlan, LocalReleaseSource, ValidatedReleaseIntent, VersionOptions,
+    execute_release, origin_tag_probe, pending_releases, pending_version_work, plan_loaded_release,
+    require_sealed_publishes, seal_npm_tarballs, seal_python_distributions, validate_local_release_intent,
+    validate_release_intent, verify_artifact_manifest, LocalReleasePlan, LocalReleaseSource, ValidatedReleaseIntent,
+    VersionOptions,
 };
 use callisto_graph::locate::IgnoreWalkLocator;
 use callisto_graph::GraphError;
@@ -53,9 +54,98 @@ pub fn run(args: ReleaseCommandArgs, global: &GlobalArgs, err: &mut dyn std::io:
     }
 }
 
-/// Stderr note when a preview's tags have no `origin` to push to.
-pub const TAGS_UNBOUND_NOTE: &str =
-    "note: `origin` has no push URL, so tag operations are unbound; `callisto release` will refuse until one is set";
+/// Stderr note when a preview's tags have no `origin` to push to; `refusal` says why.
+fn tags_unbound_note(refusal: &callisto_graph::error::OriginRefusal) -> String {
+    format!("note: {refusal}, so tag operations are unbound; a real `callisto release` needs a hosted remote")
+}
+
+/// Stderr note for first releases whose registry could not be asked whether another project holds their version.
+fn names_unchecked_note(unchecked: &[callisto_graph::commands::UncheckedName]) -> Option<String> {
+    if unchecked.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = unchecked
+        .iter()
+        .map(|name| format!("`{}` {}", name.package, name.version))
+        .collect();
+    Some(format!(
+        "note: could not check whether another project already published {}: the registry could not be read; a real \
+         `callisto release` checks again before publishing",
+        names.join(", ")
+    ))
+}
+
+/// The version work `callisto version` has pending for a selection, or the error that stopped the check. Advisory: it
+/// never fails the command it decorates.
+pub(crate) struct PendingWork {
+    packages: Vec<ReleasePackageId>,
+    unchecked: Option<GraphError>,
+}
+
+impl PendingWork {
+    pub(crate) fn of(result: Result<Vec<ReleasePackageId>, GraphError>) -> Self {
+        match result {
+            Ok(packages) => Self {
+                packages,
+                unchecked: None,
+            },
+            Err(error) => Self {
+                packages: Vec::new(),
+                unchecked: Some(error),
+            },
+        }
+    }
+
+    pub(crate) fn diagnostic(&self) -> Option<callisto_model::Diagnostic> {
+        pending_version_diagnostic(&self.packages)
+    }
+
+    /// One stderr line saying why the check could not run, naming the error code and where to see the cause. Never a
+    /// report diagnostic: the pending-work code means work was found.
+    pub(crate) fn write_unchecked_note(&self, err: &mut dyn std::io::Write) {
+        if let Some(error) = &self.unchecked {
+            let code = miette::Diagnostic::code(error).map_or_else(|| "no code".to_owned(), |code| code.to_string());
+            advise(
+                err,
+                format_args!(
+                    "note: could not check for pending version work ({code}); run `callisto status` for the cause\n"
+                ),
+            );
+        }
+    }
+
+    fn write_notes(&self, err: &mut dyn std::io::Write) {
+        if let Some(note) = self.diagnostic() {
+            advise(err, format_args!("note: {}\n", note.message));
+        }
+        self.write_unchecked_note(err);
+    }
+}
+
+/// The advisory when `callisto version` has work for the selection: a release plans only versions already written.
+pub(crate) fn pending_version_diagnostic(
+    packages: &[callisto_model::ReleasePackageId],
+) -> Option<callisto_model::Diagnostic> {
+    if packages.is_empty() {
+        return None;
+    }
+    let names = packages
+        .iter()
+        .map(|package| format!("`{package}`"))
+        .collect::<Vec<_>>();
+    Some(callisto_model::Diagnostic {
+        code: callisto_model::DiagnosticCode::PendingVersionWork,
+        severity: callisto_model::DiagnosticSeverity::Info,
+        message: format!(
+            "pending version work for {} is not in this plan: run `callisto version` (or merge the release PR) first",
+            names.join(", ")
+        ),
+        package: None,
+        path: None,
+        escalated_by: None,
+        governed_by: None,
+    })
+}
 
 /// Stderr warning for a tag that exists here but not on `origin`.
 fn tag_missing_from_origin_note(tag: &str) -> String {
@@ -89,7 +179,7 @@ fn release(
     } else {
         LocalReleaseSource::Trusted
     };
-    // The one `ls-remote` is network latency; it runs beside the plan rather than before it. Best effort: a tag that
+    // The `ls-remote` reads are network latency; they run beside the plan rather than before it. Best effort: a tag that
     // never reached `origin` is a release that did not finish, whatever the plan says next.
     let probe = origin_tag_probe(&workspace).ok().flatten();
     let (missing, planned) = std::thread::scope(|scope| {
@@ -100,14 +190,36 @@ fn release(
     for tag in missing.unwrap_or_default() {
         advise(&mut *err, format_args!("{}\n", tag_missing_from_origin_note(&tag)));
     }
-    let plan = planned?;
+    let plan = match planned {
+        Err(error) if not_a_release(&error).is_some() => {
+            // Only version work for the refused package answers the refusal; work elsewhere would not clear it.
+            let refused = not_a_release(&error).cloned();
+            let pending = PendingWork::of(pending_version_work(&workspace, &selections).map(|packages| {
+                packages
+                    .into_iter()
+                    .filter(|package| Some(package) == refused.as_ref())
+                    .collect()
+            }));
+            write_release_preview_notes(None, &pending, &mut *err);
+            return Err(error.into());
+        }
+        other => other?,
+    };
     if global.dry_run {
-        write_release_preview(plan.as_ref(), global.format, &mut crate::output::stdout())?;
-        write_release_preview_notes(plan.as_ref(), &mut *err);
+        let pending = PendingWork::of(pending_version_work(&workspace, &selections));
+        write_release_preview(
+            plan.as_ref(),
+            global.format,
+            pending.diagnostic(),
+            &mut crate::output::stdout(),
+        )?;
+        write_release_preview_notes(plan.as_ref(), &pending, &mut *err);
         return Ok(ExitCode::SUCCESS);
     }
     let Some(plan) = plan else {
         print_nothing_to_release(global)?;
+        let pending = PendingWork::of(pending_version_work(&workspace, &selections));
+        write_release_preview_notes(None, &pending, &mut *err);
         return Ok(ExitCode::SUCCESS);
     };
     for diagnostic in &plan.diagnostics {
@@ -164,10 +276,11 @@ fn release(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Writes a `release --dry-run` preview of `plan`; `init` shows the same one.
+/// Writes a `release --dry-run` preview of `plan`; `init` shows the same one. `pending` joins the JSON diagnostics.
 pub(crate) fn write_release_preview(
     plan: Option<&LocalReleasePlan>,
     format: OutputFormat,
+    pending: Option<callisto_model::Diagnostic>,
     out: &mut dyn std::io::Write,
 ) -> Result<(), CliError> {
     match (plan, format) {
@@ -183,7 +296,7 @@ pub(crate) fn write_release_preview(
             &mut &mut *out,
             &ReleaseDryRunReport {
                 intent: plan.intent.clone(),
-                diagnostics: plan.diagnostics.clone(),
+                diagnostics: plan.diagnostics.iter().cloned().chain(pending).collect(),
             },
             true,
         )?,
@@ -195,15 +308,19 @@ pub(crate) fn write_release_preview(
 }
 
 /// The notes `release --dry-run` adds to a preview, on stderr.
-pub(crate) fn write_release_preview_notes(plan: Option<&LocalReleasePlan>, err: &mut dyn std::io::Write) {
+fn write_release_preview_notes(plan: Option<&LocalReleasePlan>, pending: &PendingWork, err: &mut dyn std::io::Write) {
     if let Some(plan) = plan {
-        if plan.tags_unbound {
-            advise(err, format_args!("{TAGS_UNBOUND_NOTE}\n"));
+        if let Some(refusal) = &plan.tags_unbound {
+            advise(err, format_args!("{}\n", tags_unbound_note(refusal)));
+        }
+        if let Some(note) = names_unchecked_note(&plan.names_unchecked) {
+            advise(err, format_args!("{note}\n"));
         }
         for diagnostic in &plan.diagnostics {
             advise(err, format_args!("warning: {}\n", diagnostic.message));
         }
     }
+    pending.write_notes(err);
 }
 
 fn print_nothing_to_release(global: &GlobalArgs) -> Result<(), CliError> {
@@ -895,141 +1012,16 @@ fn read_artifact_manifest(path: &std::path::Path) -> Result<ArtifactManifestV1, 
     })
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn parse_release_selection_rejects_the_colon_form_and_names_the_slash_form() {
-        let err = super::parse_release_selection("cargo:pkg").unwrap_err();
-        let rendered = format!("{err:?}");
-        assert!(
-            rendered.contains("ColonReference") && rendered.contains("cargo/pkg"),
-            "{rendered}"
-        );
-        assert!(super::parse_release_selection("cargo/pkg").is_ok());
-    }
-
-    #[test]
-    fn parse_release_selection_rejects_a_bare_name() {
-        let err = super::parse_release_selection("pkg").unwrap_err();
-        assert!(matches!(err, CliError::ReleasePackageInvalid { .. }));
-    }
-
-    use callisto_model::{
-        RegistryBindingDigest, RegistryBindingId, ReleaseDecisionEntry, ReleaseDecisionV1, ReleaseInclusionReason,
-        ReleaseInputSnapshotV1, ReleaseOperation, ReleasePackageId, ReleasePackageInputV1, SemanticInputDigest,
-        SourceIdentity, Version, VersionGrammar,
-    };
-    use miette::Diagnostic as _;
-
-    use super::*;
-
-    fn sample() -> ReleaseIntentV1 {
-        let package = ReleasePackageId::new(callisto_model::Ecosystem::Cargo, "demo").unwrap();
-        let version = Version::parse("1.0.0", VersionGrammar::SemVer).unwrap();
-        let binding =
-            RegistryBindingId::new("crates-io", RegistryBindingDigest::parse(&"a".repeat(64)).unwrap()).unwrap();
-        let publish = ReleaseOperation::registry_publish(package.clone(), version.clone(), binding, vec![]).unwrap();
-        let tag = ReleaseOperation::tag(package.clone(), version.clone(), vec![publish.id().clone()]).unwrap();
-        let release =
-            ReleaseOperation::forge_release(package.clone(), version.clone(), vec![tag.id().clone()]).unwrap();
-        let published =
-            ReleaseOperation::forge_publish(package.clone(), version.clone(), vec![release.id().clone()]).unwrap();
-        let operations = vec![publish, tag, release, published];
-        let decision = ReleaseDecisionV1::new(vec![ReleaseDecisionEntry {
-            package: package.clone(),
-            target_version: version,
-            reasons: vec![ReleaseInclusionReason::UnreleasedVersion],
-        }])
-        .unwrap();
-        let snapshot = ReleaseInputSnapshotV1::new(
-            SourceIdentity::GitCommit {
-                sha: callisto_model::CommitSha::parse(&"b".repeat(40)).unwrap(),
-            },
-            vec![ReleasePackageInputV1 {
-                package,
-                fingerprint: SemanticInputDigest::parse(&"c".repeat(64)).unwrap(),
-            }],
-        )
-        .unwrap();
-        ReleaseIntentV1::new(
-            decision,
-            snapshot,
-            ExecutionTrustProfileV1::GitCommit,
-            operations,
-            vec![],
-        )
-        .unwrap()
-    }
-
-    /// A persisted intent file whose operations were hand-edited into an invalid DAG
-    /// (here, a duplicate operation id) must surface the domain-specific `ReleaseIntentError`
-    /// code, not the generic `E236` a `serde` string error would report.
-    #[test]
-    fn read_intent_preserves_the_typed_release_intent_error_code() {
-        let mut value = serde_json::to_value(sample()).expect("intent serializes");
-        let operations = value["operations"].as_array().expect("operations array").clone();
-        let duplicate = operations[0].clone();
-        value["operations"]
-            .as_array_mut()
-            .expect("operations array")
-            .push(duplicate);
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("intent.json");
-        std::fs::write(&path, serde_json::to_string(&value).expect("json")).expect("write intent");
-
-        let err = read_intent(&path).expect_err("duplicate operation must be rejected");
-        assert!(
-            matches!(
-                err,
-                CliError::ReleaseIntent(callisto_model::ReleaseIntentError::DuplicateOperation { .. })
-            ),
-            "{err:?}"
-        );
-        assert_eq!(err.code().map(|c| c.to_string()), Some("E290".to_string()));
-    }
-
-    #[test]
-    fn plan_text_lists_each_package_version_and_operation() {
-        let intent = sample();
-        let text = render_release_plan(&intent, false);
-        assert!(text.starts_with("Release plan:\n"), "{text}");
-        for entry in &intent.decision.entries {
-            assert!(
-                text.contains(&format!("  {} {}\n", entry.package, entry.target_version)),
-                "{text}"
-            );
-        }
-        assert_eq!(text.matches("    - ").count(), intent.operations.len(), "{text}");
-    }
-
-    /// A registry publish step names the registry's display name
-    /// (`crates.io`), not its wire key (`crates-io`).
-    #[test]
-    fn plan_text_names_registries_by_display_name_not_wire_key() {
-        let intent = sample();
-        let text = render_release_plan(&intent, false);
-        assert!(text.contains("publish to crates.io"), "{text}");
-        assert!(!text.contains("crates-io"), "{text}");
-    }
-
-    /// `use_color: true` renders the release plan as a box-drawing table.
-    #[test]
-    fn plan_text_with_color_renders_box_drawing_table() {
-        let intent = sample();
-        let text = render_release_plan(&intent, true);
-        assert!(text.starts_with("Release plan:\n"), "{text}");
-        assert!(text.contains('\u{2502}'), "expected a box-drawing char in:\n{text}");
-        for entry in &intent.decision.entries {
-            assert!(text.contains(&entry.package.to_string()), "{text}");
-        }
-    }
-
-    /// `use_color: false` never emits box-drawing characters.
-    #[test]
-    fn plan_text_without_color_has_no_box_drawing_chars() {
-        let intent = sample();
-        let text = render_release_plan(&intent, false);
-        assert!(!text.chars().any(|c| ('\u{2500}'..='\u{257F}').contains(&c)), "{text}");
+/// The package a selection refusal names when it is not a release.
+fn not_a_release(error: &GraphError) -> Option<&callisto_model::ReleasePackageId> {
+    match error {
+        GraphError::ReleaseSelectionInvalid {
+            package,
+            reason: callisto_graph::error::ReleaseSelectionInvalidReason::NotARelease,
+        } => Some(package),
+        _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;
