@@ -1,0 +1,149 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8TTJ2YZQK6G5ZXM5E8DW7CD",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T07:30:09.278283Z",
+  "branch": "wp-bounded-git-argv",
+  "checkpoints_count": 3,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "c3712d0dbc91",
+  "checkpoint_transcript_start": 29534,
+  "transcript_lines_at_start": 29534,
+  "compact_transcript_start": 2603,
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 4096,
+    "cache_read_tokens": 5318490,
+    "output_tokens": 3516,
+    "api_call_count": 7,
+    "subagent_tokens": {
+      "input_tokens": 76,
+      "cache_creation_tokens": 177398,
+      "cache_read_tokens": 3431379,
+      "output_tokens": 20459,
+      "api_call_count": 40
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4680,
+    "cache_creation_tokens": 13678134,
+    "cache_read_tokens": 1010126865,
+    "output_tokens": 1276461,
+    "api_call_count": 2081,
+    "subagent_tokens": {
+      "input_tokens": 3330,
+      "cache_creation_tokens": 5376027,
+      "cache_read_tokens": 161005630,
+      "output_tokens": 1033067,
+      "api_call_count": 1691
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 224,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 14,
+      "entropy": 192,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 485
+  },
+  "summary": {
+    "intent": "The user wanted merges into `main` of orin-dx/callisto to work through Entire, by giving their account a PR-only ruleset bypass and applying a 0-required-approvals review ruleset.",
+    "outcome": "The user applied both ruleset updates and the assistant ran a verification step, reporting that the bypass and 0 approvals were in place. The assistant then closed the obsolete CI follow-up PR #664 with an explanatory comment after the user reported conflicts on its branch.",
+    "learnings": {
+      "repo": [
+        "orin-dx/callisto ruleset definitions are applied from `.claude/plans/ruleset/*.json` via `gh api -X PUT repos/orin-dx/callisto/rulesets/<id>`: `main-merge.json` is ruleset 22292852 and `main-review.json` is ruleset 28545936.",
+        "The `main` ruleset now gives the user's account a bypass for PR merges only. Direct pushes remain blocked, and the merge queue and `CI passed` requirement still apply to everyone else.",
+        "Merges through Entire skip the merge queue and the bypass also skips the `CI passed` requirement, so the PR's own CI is the effective gate. Merge only when it is green.",
+        "The CI setup on main from #657 runs macOS tests on PRs and Linux on push to main as the post-merge safety net, which suits direct merges.",
+        "The merge queue remains configured, so \"Merge when ready\" is still available for a pre-merge combined test."
+      ],
+      "code": [],
+      "workflow": [
+        "When the merge path changes, re-check in-flight CI work against it. Moving macOS to queue-only and dropping push-to-main CI would have left macOS untested and no check after merge.",
+        "An obsolete PR with conflicts was closed with an explanatory comment instead of having its conflicts resolved.",
+        "The user ran the prepared ruleset update commands themselves using the `!` prefix, and the assistant then verified the result."
+      ]
+    },
+    "friction": [
+      "The CI follow-up PR (#664, branch wp-ci-queue-only-macos) was started on assumptions invalidated by merging through Entire, which skips the queue.",
+      "The user encountered merge conflicts on wp-ci-queue-only-macos, the branch of that now-obsolete PR."
+    ],
+    "open_items": [
+      "Try merging #659 through Entire, then #662 and #663 once their `CI passed` checks are green.",
+      "Start A1 (#510) after #662 lands.",
+      "The argument-lists and prerelease-history PRs are still being built in their workflow; report when they are up.",
+      "Clean up the local branch and worktree for closed PR #664 with the next batch."
+    ]
+  }
+}
