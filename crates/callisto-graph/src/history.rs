@@ -27,10 +27,12 @@ pub(crate) struct Rosters {
 
 impl Rosters {
     /// Lookups over `graph`'s history that search every name its packages carry at a revision together, and read
-    /// every path in `manifests` at a revision together.
-    pub(crate) fn new<D: DependencyResolver>(graph: &D, identity: &IdentityIndex, manifests: Vec<PathBuf>) -> Self {
+    /// every package's first manifest path at a revision together.
+    pub(crate) fn new<D: DependencyResolver>(graph: &D, identity: &IdentityIndex) -> Self {
         let mut names = BTreeSet::new();
+        let mut manifests = Vec::new();
         for pkg in graph.packages() {
+            manifests.extend(pkg.canonical_manifests().next().map(|manifest| manifest.path.clone()));
             names.insert(pkg.id.name().to_owned());
             names.extend(identity.native_names(&pkg.id).map(|(_, name)| name.to_owned()));
         }
@@ -55,6 +57,7 @@ impl Rosters {
             .iter()
             .map(|(rev, path)| format!("{rev}:./{}", path.display()))
             .collect();
+        // One non-UTF-8 or non-blob object fails the whole batch; reporting it per object needs raw-byte stdout.
         let Ok(blobs) = batch_blobs(git.runner(), git.root(), &objects) else {
             self.unbatched.extend(missing.into_iter().map(|(rev, _)| rev.clone()));
             return;
@@ -128,7 +131,12 @@ impl Rosters {
             let declared = read_identity(*format, &text, path)
                 .ok()
                 .and_then(|identity| identity.name);
-            if let Some(found) = declared.and_then(|declared| declaring.get_mut(declared.as_str())) {
+            // Only a name the text spells counts, as if it alone were searched, so other names cannot change the answer.
+            let spelled = |name: &str| text.to_ascii_lowercase().contains(&name.to_ascii_lowercase());
+            if let Some(found) = declared
+                .filter(|declared| spelled(declared))
+                .and_then(|declared| declaring.get_mut(declared.as_str()))
+            {
                 found.insert(*ecosystem);
             }
         }

@@ -54,7 +54,7 @@ fn a_manifest_declares_only_the_literal_name() {
     let locator = crate::locate::IgnoreWalkLocator::new(dir.path());
     let ws = crate::Workspace::load(dir.path().to_path_buf(), &locator, &GitRunner).expect("load");
     let git = GitAccess::new(dir.path(), &GitRunner);
-    let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+    let mut rosters = Rosters::new(&ws.graph, &ws.identity);
     let mut declaring = |name| rosters.declaring_at(&git, "HEAD~1", name).unwrap();
     assert_eq!(declaring("my_pkg"), BTreeSet::from([Ecosystem::Pypi]));
     assert_eq!(declaring("my-pkg"), BTreeSet::new());
@@ -74,7 +74,7 @@ fn a_name_no_package_carries_now_is_found_in_history() {
     let locator = crate::locate::IgnoreWalkLocator::new(root);
     let ws = crate::Workspace::load(root.to_path_buf(), &locator, &GitRunner).expect("load");
     let git = GitAccess::new(root, &GitRunner);
-    let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+    let mut rosters = Rosters::new(&ws.graph, &ws.identity);
     assert_eq!(
         rosters.declaring_at(&git, "HEAD~1", "gone").unwrap(),
         BTreeSet::from([Ecosystem::Npm])
@@ -83,6 +83,34 @@ fn a_name_no_package_carries_now_is_found_in_history() {
         rosters.declaring_at(&git, "HEAD~1", "my_pkg").unwrap(),
         BTreeSet::from([Ecosystem::Pypi])
     );
+}
+
+/// A manifest counts for a name only when its text spells that name, however many other names the search covers.
+#[test]
+fn a_manifest_that_does_not_spell_a_name_does_not_declare_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    init_repo(root);
+    write(
+        root,
+        "n/package.json",
+        "{\"name\":\"f\\u006fo\",\"version\":\"1.0.0\"}\n",
+    );
+    commit(root, "escaped npm name");
+    git(root, &["rm", "-rq", "n"]);
+    write(
+        root,
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"foo\", \"version\"]\nresolver = \"2\"\n",
+    );
+    write(root, "foo/Cargo.toml", &cargo_toml("foo"));
+    write(root, "version/Cargo.toml", &cargo_toml("version"));
+    commit(root, "cargo");
+    let locator = crate::locate::IgnoreWalkLocator::new(root);
+    let ws = crate::Workspace::load(root.to_path_buf(), &locator, &GitRunner).expect("load");
+    let git = GitAccess::new(root, &GitRunner);
+    let mut rosters = Rosters::new(&ws.graph, &ws.identity);
+    assert_eq!(rosters.declaring_at(&git, "HEAD~1", "foo").unwrap(), BTreeSet::new());
 }
 
 /// Real `git`, except that every `cat-file --batch` fails; counts the batches.
@@ -122,11 +150,7 @@ fn a_revision_whose_batch_failed_is_not_batched_again() {
     let runner = FailingBatches::default();
     let git = GitAccess::new(dir.path(), &runner);
     let packages: Vec<&Package> = ws.graph.packages().collect();
-    let manifests = packages
-        .iter()
-        .filter_map(|p| p.canonical_manifests().next().map(|manifest| manifest.path.clone()))
-        .collect();
-    let mut rosters = Rosters::new(&ws.graph, &ws.identity, manifests);
+    let mut rosters = Rosters::new(&ws.graph, &ws.identity);
     let held: Vec<bool> = packages
         .iter()
         .map(|p| first_manifest_declares_at(&git, "HEAD~1", p, p.id.name(), &mut rosters).unwrap())
@@ -149,7 +173,7 @@ fn ownership_of_a_bare_name_follows_the_literal_spelling() {
         .iter()
         .find(|p| p.id.name() == "foo_bar")
         .expect("cargo package");
-    let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+    let mut rosters = Rosters::new(&ws.graph, &ws.identity);
 
     // The package's own manifest path held the name at the second commit.
     assert!(first_manifest_declares_at(&git, "HEAD", python, "my_pkg", &mut rosters).unwrap());
@@ -190,7 +214,7 @@ fn a_name_that_differs_only_by_separator_does_not_own_a_tag_of_the_literal_name(
         let ws = crate::Workspace::load(root.to_path_buf(), &locator, &GitRunner).expect("load");
         let git = GitAccess::new(root, &GitRunner);
         let package = ws.graph.packages().next().expect("one package");
-        let mut rosters = Rosters::new(&ws.graph, &ws.identity, Vec::new());
+        let mut rosters = Rosters::new(&ws.graph, &ws.identity);
 
         let held = may_have_held_name_at(&git, "HEAD~1", "foo-bar", package, &ws.identity, &mut rosters).unwrap();
         assert!(!held, "{manifest}: the earlier commit's `foo-bar` was npm");

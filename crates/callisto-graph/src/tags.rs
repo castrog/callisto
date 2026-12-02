@@ -240,7 +240,7 @@ impl TagIndex {
         let all_tags = SortedTags::new(&all_tag_names);
         let mut glob_cache: std::collections::HashMap<String, Vec<&str>> = std::collections::HashMap::new();
 
-        let mut rosters = crate::history::Rosters::new(graph, identity, Vec::new());
+        let mut rosters = crate::history::Rosters::new(graph, identity);
         // A bare-named package's candidates are parsed and ordered once, here, and checked below.
         let mut ranked: std::collections::HashMap<PackageId, RankedTags> = std::collections::HashMap::new();
         // The first candidate of every bare-named package is checked below; read their manifests together.

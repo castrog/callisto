@@ -349,6 +349,40 @@ fn moved_crates_tagged_at_one_commit(crates: usize) -> tempfile::TempDir {
     dir
 }
 
+/// [`crates_in_v2_pre_mode`] with every crate tagged, then joined by an npm package of the same name, so each bare
+/// tag has two candidate owners.
+fn tagged_crates_joined_by_same_named_npm(crates: usize) -> tempfile::TempDir {
+    let dir = crates_in_v2_pre_mode(crates);
+    let root = dir.path();
+    let git = |args: &[&str]| {
+        let status = git_command().args(args).current_dir(root).status().unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    std::fs::write(
+        root.join("package.json"),
+        "{\"name\":\"root\",\"private\":true,\"workspaces\":[\"packages/*\"]}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(".changeset/fix-c0.md"),
+        "---\n\"cargo/c0\": patch\n---\n\nFix c0.\n",
+    )
+    .unwrap();
+    for i in 0..crates {
+        git(&["tag", &format!("c{i}@1.0.0")]);
+        let package = root.join(format!("packages/c{i}"));
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(
+            package.join("package.json"),
+            format!("{{\"name\":\"c{i}\",\"version\":\"1.0.0\"}}\n"),
+        )
+        .unwrap();
+    }
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "add npm packages"]);
+    dir
+}
+
 /// `packages` dual Cargo and npm packages whose names differ, in a Changesets v2 pre cycle keyed by the npm names, so
 /// no key names a package's first manifest.
 fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempDir {
@@ -415,7 +449,7 @@ fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempD
 #[test]
 fn prerelease_history_starts_no_git_process_per_package() {
     type Fixture = fn(usize) -> tempfile::TempDir;
-    let fixtures: [(&str, Fixture); 4] = [
+    let fixtures: [(&str, Fixture); 5] = [
         ("bare keys", crates_in_v2_pre_mode),
         ("moved manifests", moved_crates_in_v2_pre_mode),
         (
@@ -423,6 +457,10 @@ fn prerelease_history_starts_no_git_process_per_package() {
             moved_crates_tagged_at_one_commit,
         ),
         ("npm keys of dual packages", dual_packages_in_v2_pre_mode_keyed_by_npm),
+        (
+            "bare tags of same-named packages",
+            tagged_crates_joined_by_same_named_npm,
+        ),
     ];
     let mut counts = Vec::new();
     for (shape, fixture) in fixtures {
