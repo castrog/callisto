@@ -196,7 +196,7 @@ mod historical_version_authority {
                 .collect(),
         )
         .unwrap()
-        .consuming(decision.consumed_changesets.unwrap_or_default());
+        .consuming(decision.consumed_changesets);
         write(root, DECISION_PATH, &serde_json::to_string_pretty(&reduced).unwrap());
         git(root, &["add", DECISION_PATH]);
         git(root, &["commit", "--amend", "--no-edit"]);
@@ -1051,33 +1051,6 @@ mod static_python_release {
         assert_eq!(intent.decision, decision);
         assert_eq!(serde_json::to_value(decision).unwrap(), wire);
         assert_eq!(fs::read(dir.path().join(DECISION_PATH)).unwrap(), decision_bytes);
-    }
-
-    #[test]
-    fn python_stable_committed_decision_accepts_schema_one_and_two() {
-        let (dir, _) = release_fixture();
-        let external = tempfile::tempdir().unwrap();
-        let decision: ReleaseDecisionV1 =
-            serde_json::from_slice(&fs::read(dir.path().join(DECISION_PATH)).unwrap()).unwrap();
-        assert_eq!(
-            serde_json::to_value(&decision.entries[0].reasons).unwrap(),
-            serde_json::json!([{ "kind": "changeset" }])
-        );
-        for schema in [1, 2] {
-            let older = decision.clone().older_schema(schema);
-            let digest = serde_json::to_value(&older.digest).unwrap();
-            let wire = serde_json::to_value(&older).unwrap();
-            let revision = replace_committed_decision(dir.path(), &wire);
-            let out = external.path().join(format!("schema-{schema}-intent.json"));
-            let result = plan(dir.path(), &revision, &out);
-            assert!(
-                result.status.success(),
-                "Python decision schema {schema} rejected: {}",
-                stderr_of(&result)
-            );
-            let intent = assert_python_intent(&out);
-            assert_eq!(serde_json::to_value(intent.decision.digest).unwrap(), digest);
-        }
     }
 
     #[test]

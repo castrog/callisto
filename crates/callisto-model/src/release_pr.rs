@@ -465,7 +465,7 @@ pub enum ReleasePrDecisionError {
     #[error("unsupported {type_name} schema version {found}; this build reads version {expected}")]
     #[diagnostic(
         code(E155),
-        help("re-derive this file with the current build; a release-PR wire shape is never reused across versions")
+        help("write this file again with this build: the release-PR action writes the snapshot and config, and `callisto release-pr decide` the decision; a build reads only the release files it writes")
     )]
     UnsupportedSchemaVersion {
         type_name: &'static str,
