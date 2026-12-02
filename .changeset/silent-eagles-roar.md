@@ -2,4 +2,6 @@
 callisto-cli: patch
 ---
 
-**Faster `callisto version` in a prerelease cycle on large workspaces.** Attributing `pre.json` baselines to their packages now starts the same few git processes however many packages the workspace has, where a package that moved or a key in another ecosystem's name cost several git processes each.
+**Faster `status`, `version` and `release` on large workspaces whose packages moved or share names.** Working out which package owned a `pre.json` baseline or a tag now starts the same few git processes however many packages the workspace has.
+
+- Before, each package that had moved since its tag or since the prerelease began, and each `pre.json` key in another ecosystem's name, cost several git processes.

@@ -190,6 +190,15 @@ fn moved_crates_in_v2_pre_mode(crates: usize) -> tempfile::TempDir {
     dir
 }
 
+/// [`moved_crates_in_v2_pre_mode`] with every crate tagged at the commit that added `pre.json`, before the move.
+fn moved_crates_tagged_at_one_commit(crates: usize) -> tempfile::TempDir {
+    let dir = moved_crates_in_v2_pre_mode(crates);
+    for i in 0..crates {
+        callisto_fixtures::git::run_git(dir.path(), &["tag", &format!("c{i}@1.0.0"), "HEAD~1"]);
+    }
+    dir
+}
+
 /// `packages` dual Cargo and npm packages whose names differ, in a pre cycle keyed by the npm names, so no key names a
 /// package's first manifest.
 fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempDir {
@@ -224,14 +233,19 @@ fn dual_packages_in_v2_pre_mode_keyed_by_npm(packages: usize) -> tempfile::TempD
     dir
 }
 
-/// `pre.json` keys are attributed at the commit that added it with one read of its manifests and, for keys a package's
-/// first manifest did not name there (it moved, or the key is another ecosystem's name), one search: not one per key.
+/// A prerelease cycle reads history with one read of a commit's manifests and, for names a package's first manifest did
+/// not hold there (it moved, or a `pre.json` key is another ecosystem's name), one search: not one per package. Tags
+/// made on one commit share that commit's reads.
 #[test]
-fn pre_json_keys_read_from_history_start_no_git_process_per_package() {
+fn prerelease_history_starts_no_git_process_per_package() {
     type Fixture = fn(usize) -> tempfile::TempDir;
-    let fixtures: [(&str, Fixture); 3] = [
+    let fixtures: [(&str, Fixture); 4] = [
         ("bare keys", crates_in_v2_pre_mode),
         ("moved manifests", moved_crates_in_v2_pre_mode),
+        (
+            "moved manifests tagged at one commit",
+            moved_crates_tagged_at_one_commit,
+        ),
         ("npm keys of dual packages", dual_packages_in_v2_pre_mode_keyed_by_npm),
     ];
     let mut counts = Vec::new();

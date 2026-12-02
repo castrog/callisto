@@ -260,7 +260,7 @@ impl TagIndex {
                 continue;
             };
             if let Some(tag) = tags.ordered.first() {
-                wanted.push((tag.name.as_str().to_owned(), manifest.path.clone()));
+                wanted.push((rev_of(&tag_commits, tag.name.as_str()), manifest.path.clone()));
             }
             ranked.insert(pkg.id.clone(), tags);
         }
@@ -287,15 +287,9 @@ impl TagIndex {
                 };
                 record_skipped(tags.skipped, &mut diagnostics);
                 let mut chosen = None;
-                // The newest tag is nearly always the package's own, so it is read by name with no lookup of commits; a
-                // rejection is the sign of tags to share, so the rest are read by commit.
-                let mut rejected = false;
+                // Tags are read by commit, so the tags of one commit share its reads.
                 for tag in tags.ordered {
-                    let rev = if rejected {
-                        rev_of(&tag_commits, tag.name.as_str())
-                    } else {
-                        tag.name.as_str().to_owned()
-                    };
+                    let rev = rev_of(&tag_commits, tag.name.as_str());
                     // History that cannot be read is no evidence of another owner.
                     let held =
                         crate::history::may_have_held_name_at(git, &rev, pkg.id.name(), pkg, identity, &mut rosters)
@@ -304,7 +298,6 @@ impl TagIndex {
                         chosen = Some(tag);
                         break;
                     }
-                    rejected = true;
                     diagnostics.push(foreign_tag_diagnostic(&pkg.id, tag.name.as_str()));
                     foreign
                         .entry(pkg.id.clone())
