@@ -34,7 +34,7 @@ fn changeset_label(filename: &str) -> String {
 }
 
 /// Text for a package with no renderable changelog entries, from why it bumps.
-fn fallback_reason_text(reason: &Option<BumpReason>) -> String {
+fn fallback_reason_text(reason: &Option<BumpReason<String>>) -> String {
     match reason {
         Some(reason) => match reason {
             BumpReason::Changeset { changesets } => {
@@ -50,7 +50,7 @@ fn fallback_reason_text(reason: &Option<BumpReason>) -> String {
                     "Automatic dependency cascade triggered by `{}` (spec `{}` target `{}`).",
                     via.display_name(),
                     spec,
-                    dependency_to.render()
+                    dependency_to
                 )
             }
             BumpReason::PeerEscalation { via, spec } => {
@@ -92,7 +92,7 @@ fn changeset_names(changesets: &[String]) -> Option<String> {
     })
 }
 
-fn reason_cell(reason: &Option<BumpReason>) -> String {
+fn reason_cell(reason: &Option<BumpReason<String>>) -> String {
     match reason {
         Some(BumpReason::Changeset { changesets }) => match changeset_names(changesets) {
             Some(names) => format!("Changeset ({names})"),

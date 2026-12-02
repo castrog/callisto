@@ -1,4 +1,4 @@
-use crate::{Ecosystem, Version, VersionGrammar};
+use crate::{Ecosystem, PackageId, Version, VersionGrammar};
 use indexmap::IndexMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -204,13 +204,17 @@ pub fn parse_pre_json(input: &str) -> Result<PreState, PreJsonError> {
                 let v_str = v_val.as_str().ok_or(PreJsonError::WrongFieldType {
                     field: "initialVersions",
                 })?;
-                let ver = Version::parse(v_str, VersionGrammar::SemVer)
-                    .or_else(|_| Version::parse(v_str, VersionGrammar::Pep440))
-                    .map_err(|source| PreJsonError::InvalidInitialVersion {
-                        package: pkg.clone(),
-                        raw: v_str.to_string(),
-                        source,
-                    })?;
+                let ver = match PackageId::parse(pkg).ok().and_then(|id| id.ecosystem()) {
+                    Some(ecosystem) => Version::parse_for_ecosystem(v_str, ecosystem),
+                    // A bare key's grammar is its owner's, applied when the workspace resolves the key.
+                    None => Version::parse(v_str, VersionGrammar::SemVer)
+                        .or_else(|_| Version::parse(v_str, VersionGrammar::Pep440)),
+                }
+                .map_err(|source| PreJsonError::InvalidInitialVersion {
+                    package: pkg.clone(),
+                    raw: v_str.to_string(),
+                    source,
+                })?;
                 initial_versions.insert(pkg.clone(), ver);
             }
 

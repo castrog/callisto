@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use schemars::JsonSchema;
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::{ConfigKey, DepKind, Diagnostic, GroupName, PackageId, ReleaseTrigger, Severity, TagName, Version};
@@ -13,14 +12,14 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const PACKAGE_REPORT_SCHEMA_VERSION: u32 = 3;
 
 /// Trait for all structured JSON report payloads.
-pub trait Report: Serialize + DeserializeOwned + Send + Sync + 'static {
+pub trait Report: Serialize + Send + Sync + 'static {
     const COMMAND: &'static str;
     fn schema_version(&self) -> u32;
     fn diagnostics(&self) -> &[Diagnostic];
 }
 
 /// Version report output from `callisto version --format json`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionReport {
     pub schema_version: u32,
@@ -45,7 +44,7 @@ impl Report for VersionReport {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BumpRecord {
     pub package: PackageId,
@@ -60,10 +59,12 @@ pub struct BumpRecord {
     pub reason: Option<BumpReason>,
 }
 
+// `V` is the cascade target: a `Version` while planning, its rendered text where read back without its ecosystem.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[schemars(rename = "BumpReason")]
 #[non_exhaustive]
-pub enum BumpReason {
+pub enum BumpReason<V = Version> {
     Changeset {
         changesets: Vec<String>,
     },
@@ -81,7 +82,7 @@ pub enum BumpReason {
         via: PackageId,
         dep_kind: DepKind,
         spec: String,
-        dependency_to: Version,
+        dependency_to: V,
     },
     PeerEscalation {
         via: PackageId,
@@ -95,6 +96,32 @@ pub enum BumpReason {
     },
 }
 
+impl BumpReason {
+    /// The same reason with the cascade target rendered, for a surface that only displays it.
+    pub fn with_rendered_versions(self) -> BumpReason<String> {
+        match self {
+            Self::Changeset { changesets } => BumpReason::Changeset { changesets },
+            Self::Inference { commits, remapped } => BumpReason::Inference { commits, remapped },
+            Self::FixedGroupUnion { group } => BumpReason::FixedGroupUnion { group },
+            Self::LinkedGroupUnion { group } => BumpReason::LinkedGroupUnion { group },
+            Self::Cascade {
+                via,
+                dep_kind,
+                spec,
+                dependency_to,
+            } => BumpReason::Cascade {
+                via,
+                dep_kind,
+                spec,
+                dependency_to: dependency_to.render().to_owned(),
+            },
+            Self::PeerEscalation { via, spec } => BumpReason::PeerEscalation { via, spec },
+            Self::PreRelease { tag } => BumpReason::PreRelease { tag },
+            Self::NewGroupMember { group } => BumpReason::NewGroupMember { group },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LockfileRefreshResult {
@@ -103,7 +130,7 @@ pub struct LockfileRefreshResult {
 }
 
 /// Status report output from `callisto status --format json`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusReport {
     pub schema_version: u32,
@@ -133,7 +160,7 @@ impl Report for StatusReport {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusPackageRecord {
     pub package: PackageId,
@@ -159,7 +186,7 @@ pub struct StatusPackageRecord {
 mod tests;
 
 /// Snapshot report output from `callisto snapshot --format json`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotReport {
     pub schema_version: u32,

@@ -106,12 +106,12 @@ fn baseline_validation_uses_original_wire_spelling_after_pep440_fallback() {
         let json = serde_json::json!({
             "mode": "pre",
             "tag": "beta",
-            "initialVersions": {"cargo/pkg": raw},
+            "initialVersions": {"pkg": raw},
             "changesets": []
         })
         .to_string();
         let mut state = parse_pre_json(&json).unwrap();
-        let raw_versions = IndexMap::from([("cargo/pkg".to_string(), raw.to_string())]);
+        let raw_versions = IndexMap::from([("pkg".to_string(), raw.to_string())]);
         let error = state
             .resolve_initial_versions_from_raw(&raw_versions, |_| Some(Ecosystem::Cargo))
             .unwrap_err();
@@ -303,4 +303,28 @@ fn v3_rewrite_keeps_bom_crlf_and_tab_indent() {
     let existing = "\u{FEFF}{\r\n\t\"mode\": \"pre\",\r\n\t\"tag\": \"next\"\r\n}\r\n";
     let state = parse_pre_json(existing).unwrap();
     assert_eq!(write_pre_json_preserving(&state, existing), existing);
+}
+
+#[test]
+fn a_qualified_baseline_key_decodes_with_its_ecosystem() {
+    let state = PreState::entering(
+        "beta",
+        [(
+            "pypi/example".to_string(),
+            Version::parse_for_ecosystem("1.2.3", Ecosystem::Pypi).unwrap(),
+        )],
+    );
+    let reparsed = parse_pre_json(&write_pre_json(&state)).unwrap();
+    assert_eq!(
+        reparsed.initial_versions().unwrap()["pypi/example"].grammar(),
+        VersionGrammar::Pep440
+    );
+
+    let json = r#"{"mode":"pre","tag":"beta","initialVersions":{"cargo/pkg":"1.0rc1"},"changesets":[]}"#;
+    let error = parse_pre_json(json).unwrap_err();
+    assert!(
+        matches!(&error, PreJsonError::InvalidInitialVersion { package, source, .. }
+            if package == "cargo/pkg" && source.grammar == VersionGrammar::SemVer),
+        "{error}"
+    );
 }
