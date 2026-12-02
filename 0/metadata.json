@@ -1,0 +1,169 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8TXGZ3HBP35B82TFYP1THY9",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T08:22:02.614414Z",
+  "branch": "wp-release-gate-checks-released-source",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "9f158d26f130",
+  "checkpoint_transcript_start": 30524,
+  "transcript_lines_at_start": 30524,
+  "compact_transcript_start": 2649,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 5748,
+    "cache_read_tokens": 1604757,
+    "output_tokens": 1385,
+    "api_call_count": 2,
+    "subagent_tokens": {
+      "input_tokens": 46,
+      "cache_creation_tokens": 126611,
+      "cache_read_tokens": 1416414,
+      "output_tokens": 7106,
+      "api_call_count": 22
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4756,
+    "cache_creation_tokens": 13721479,
+    "cache_read_tokens": 1036855129,
+    "output_tokens": 1299237,
+    "api_call_count": 2115,
+    "subagent_tokens": {
+      "input_tokens": 4042,
+      "cache_creation_tokens": 6512542,
+      "cache_read_tokens": 194911190,
+      "output_tokens": 1215068,
+      "api_call_count": 2057
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 344,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 14,
+      "entropy": 308,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 491
+  },
+  "summary": {
+    "intent": "Build two work packages through gate, independent review and one push each: A1, making release-record fields private so records can't be built invalid (#510), and D, consolidating to one test run and one lint job (#490). The final request was to summarize both outcomes.",
+    "outcome": "Both were reported pushed with valid signatures, as PR #667 (A1, `5d44e8c52`) and PR #668 (D, `485ad9c31`), after review findings (two mediums and a low on A1, two high regressions on D) were fixed. Merging awaits `CI passed` going green.",
+    "learnings": {
+      "repo": [
+        "`ReleaseDecisionV1`, `ReleaseIntentV1` and `ReleaseInputSnapshotV1` need private fields and checked construction and decoding, or they can be built in forms that fail to decode.",
+        "Constructors must parse versions with the package ecosystem's grammar (`Version::parse_for_ecosystem` was the suggested approach). Otherwise e.g. a SemVer version on a PyPI package is accepted and then decodes differently or fails.",
+        "A derived unchecked `Deserialize` bypasses private-field invariants; the input snapshot now decodes through a checked wire type.",
+        "`ReleaseDecisionEntry` was initially kept public since decisions expose entries only as slices; this relies on `new()` validating every entry invariant.",
+        "`ArtifactManifestV1` intentionally keeps public fields and unchecked decoding: it stores no digest, and consumers re-check with `validate_for_intent`; `pypi_file_set_tests` builds invalid manifests deliberately.",
+        "`ReleaseReceiptV1`, `ReleaseRunEnvelopeV1`, `ReleaseExecutionStateV1` and `ReleaseOperationObservationV1` already have private fields.",
+        "`cargo hack --rust-version` requires `rust-version` on workspace crates; `callisto-fixtures` lacked it and stopped the run.",
+        "Moving to a single clippy pass via `[workspace.lints]` exposed `unwrap()` failures in a Linux-only test crate."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "finding": "Review of `70f709944` found `ReleaseDecisionV1::new()` (and operation/slot constructors) did not validate `target_version` against the package ecosystem grammar. Decision and operation constructors now parse with the package's ecosystem."
+        },
+        {
+          "path": "crates/callisto-model/src/release/snapshot.rs",
+          "finding": "Private fields alone did not protect `ReleaseInputSnapshotV1`: unchecked `Deserialize` let non-canonical packages or a bad schema version into an intent that later failed to decode. Fixed with a checked wire type."
+        },
+        {
+          "path": "crates/callisto-model/tests/release_envelope_transition_tests.rs",
+          "finding": "The original red test mutated `entries[0].target_version` and hit a digest mismatch on decode; once that stopped compiling it was replaced by `a_built_decision_always_decodes_back`."
+        }
+      ],
+      "workflow": [
+        "Independent review using scratch tests against HEAD caught invariant holes and CI regressions that the builder's green gate had not.",
+        "Gate commands were judged by exit code and written to a results file; sandbox network blocks required re-running `just fuzz-check` with crates.io allowed and running `just test` unsandboxed.",
+        "Bench baselines can be taken from a temporary detached worktree of origin/main."
+      ]
+    },
+    "friction": [
+      "Sandbox blocked index.crates.io, failing the first `just fuzz-check` run with exit 101.",
+      "Sandbox blocked registry.npmjs.org during bench runs, affecting foreign-tags release timings.",
+      "A `git stash` attempt for the bench baseline failed on the sandboxed index lock without changing anything.",
+      "A1 build bench showed some 200/500-package rows slower by up to about 170 ms; noise was suspected but not confirmed by a re-run, though Git process counts were identical.",
+      "Proving the #665 fix on old Git needs Docker running."
+    ],
+    "open_items": [
+      "Follow-up on #510: artifact slots (`ArtifactSlotId`), `GitHubAttestationPolicyV1` and release-PR types still have public fields that can undo constructor checks.",
+      "Merge #666 (prerelease history), #667 (A1) and #668 (D) when `CI passed` is green.",
+      "#665 (bounded Git argument lists): Git 2.20-compatible fix is committed locally, not pushed; needs Docker to verify on old Git or user approval to push on reasoning.",
+      "Release-gate fix (#490) is still running in its workflow.",
+      "After #668 merges: remove moon from dev setup (E), fix the `check-api` branch, and pin the Rust toolchain."
+    ]
+  }
+}
