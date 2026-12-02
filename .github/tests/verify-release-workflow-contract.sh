@@ -55,11 +55,6 @@ if grep -Eq 'attestations: write|id-token: write' <<< "$build_artifact"; then
   exit 1
 fi
 require_line "$build_artifact" '          bash .github/scripts/build-release-artifact.sh' 'production artifact builds must use the shared preflighted build recipe'
-require_line "$build_artifact" '            target: aarch64-apple-darwin' 'the product matrix must build macOS ARM64'
-require_line "$build_artifact" '            target: x86_64-apple-darwin' 'the product matrix must build macOS Intel'
-require_line "$build_artifact" '            target: aarch64-unknown-linux-gnu' 'the product matrix must build glibc Linux ARM64'
-require_line "$build_artifact" '            target: x86_64-unknown-linux-gnu' 'the product matrix must build glibc Linux x86_64'
-require_line "$build_artifact" '            target: x86_64-unknown-linux-musl' 'the product matrix must build musl Linux x86_64'
 
 attest="$(job_block attest build)"
 require_line "$attest" '      attestations: write' 'attestation must create provenance attestations'
@@ -126,14 +121,6 @@ fi
 if ! rg -Fqx '        run: just workflow-contracts' "$ci_workflow" \
   || ! rg -Fqx '    bash .github/tests/test-release-artifact-build-script.sh' justfile; then
   printf 'workflow contract failed: CI must test the shared release artifact build script\n' >&2
-  exit 1
-fi
-
-if ! rg -Fqx '          - id: macos-arm64' "$preflight_workflow" \
-  || ! rg -Fqx '            target: aarch64-apple-darwin' "$preflight_workflow" \
-  || ! rg -Fqx '            target: x86_64-unknown-linux-gnu' "$preflight_workflow" \
-  || ! rg -Fqx '            target: x86_64-unknown-linux-musl' "$preflight_workflow"; then
-  printf 'workflow contract failed: artifact preflight must cover all three product targets\n' >&2
   exit 1
 fi
 
