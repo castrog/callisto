@@ -522,16 +522,18 @@ impl GitAccess<'_> {
             return Ok(touches);
         }
         // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL; `--no-renames` makes a path's
-        // commits the same whichever other paths are asked about with it; an explicit `--diff-merges` ignores
-        // `log.diffMerges`.
+        // commits the same whichever other paths are asked about with it; the scoped `log.diffMerges` keeps a user's
+        // setting from hiding a merge's files, and Git before 2.31 ignores the key and reads `-m` as it always did.
         let format = LogEntry::format("%H");
         let head = [
+            "-c",
+            "log.diffMerges=first-parent",
             "log",
             "--no-show-signature",
             "--no-follow",
             "--no-renames",
             "--first-parent",
-            "--diff-merges=first-parent",
+            "-m",
             "--root",
             "-z",
             "--name-only",

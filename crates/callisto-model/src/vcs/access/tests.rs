@@ -942,7 +942,14 @@ fn first_parent_commits_by_path_reads_every_path_in_one_log() {
     assert_eq!(touches.touching(&[PathBuf::from("odd\u{1}name")]), ["c2"]);
     let calls = runner.calls.lock().unwrap();
     assert_eq!(calls.len(), 1, "{calls:?}");
-    assert!(calls[0].starts_with(&["log".to_owned()]), "{calls:?}");
+    assert!(
+        calls[0].starts_with(&[
+            "-c".to_owned(),
+            "log.diffMerges=first-parent".to_owned(),
+            "log".to_owned()
+        ]),
+        "{calls:?}"
+    );
 }
 
 #[test]

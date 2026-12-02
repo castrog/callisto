@@ -52,6 +52,15 @@ fn inheriting_workspace(root: &Path) -> String {
     commit_all(root, "workspace")
 }
 
+/// The git subcommand of `args`, past any leading `-c key=value` settings.
+fn subcommand<'a>(args: &[&'a str]) -> &'a str {
+    let mut rest = args;
+    while let ["-c", _, tail @ ..] = rest {
+        rest = tail;
+    }
+    rest.first().copied().unwrap_or_default()
+}
+
 /// Real git that records the subcommand of every call.
 struct Counting(std::sync::Mutex<Vec<String>>);
 
@@ -62,10 +71,7 @@ impl callisto_model::CommandRunner for Counting {
         args: &[&str],
         cwd: &Path,
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-        self.0
-            .lock()
-            .unwrap()
-            .push(args.first().copied().unwrap_or_default().to_owned());
+        self.0.lock().unwrap().push(subcommand(args).to_owned());
         RealGitRunner.run(program, args, cwd)
     }
 
@@ -76,10 +82,7 @@ impl callisto_model::CommandRunner for Counting {
         cwd: &Path,
         stdin: &[u8],
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
-        self.0
-            .lock()
-            .unwrap()
-            .push(args.first().copied().unwrap_or_default().to_owned());
+        self.0.lock().unwrap().push(subcommand(args).to_owned());
         RealGitRunner.run_with_stdin(program, args, cwd, stdin)
     }
 }
