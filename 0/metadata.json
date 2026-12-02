@@ -1,0 +1,153 @@
+{
+  "cli_version": "0.13.6-nightly.202612010623.ed6f8d34f",
+  "checkpoint_id": "01M8TRZ6VV3F1ZWG1TW5FTMXH9",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-02T07:02:24.210731Z",
+  "branch": "wp-prerelease-history-batched",
+  "checkpoints_count": 7,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "05704b8c4346",
+  "checkpoint_transcript_start": 28693,
+  "transcript_lines_at_start": 28693,
+  "compact_transcript_start": 2562,
+  "token_usage": {
+    "input_tokens": 66,
+    "cache_creation_tokens": 778146,
+    "cache_read_tokens": 20572624,
+    "output_tokens": 19037,
+    "api_call_count": 29,
+    "subagent_tokens": {
+      "input_tokens": 46,
+      "cache_creation_tokens": 151361,
+      "cache_read_tokens": 1227028,
+      "output_tokens": 6373,
+      "api_call_count": 23
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4660,
+    "cache_creation_tokens": 13671694,
+    "cache_read_tokens": 1002542789,
+    "output_tokens": 1270549,
+    "api_call_count": 2071,
+    "subagent_tokens": {
+      "input_tokens": 2717,
+      "cache_creation_tokens": 4594070,
+      "cache_read_tokens": 132692370,
+      "output_tokens": 856690,
+      "api_call_count": 1372
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 153,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 14,
+      "entropy": 121,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 480
+  },
+  "summary": {
+    "intent": "Get PR #657 unblocked by reverting a change and verifying it, resolve a merge conflict on #659, then apply merge-queue and review ruleset changes and start the follow-up work.",
+    "outcome": "#657 was reverted (`12ed00de5`), eventually verified locally and merged; #659's conflicts were resolved, and the user ran the prepared ruleset and auto-merge commands. A workflow with three parallel pipelines (two for #504, one CI follow-up for #490) was launched and was still running, with #659, #662 and #663 awaiting merge by the user.",
+    "learnings": {
+      "repo": [
+        "Pre-push hooks hang in moon, so the gate was run directly (zizmor, workflow contracts, release policy, fmt, lint, doc-check, test) with pre-push skipped.",
+        "#657 moved the target checks from `verify-release-workflow-contract.sh` into the policy checker, so #659's deletion of the script was safe to keep.",
+        "The `main` ruleset (id 22292852) was split into `main-merge` (no bypass, merge queue with HEADGREEN, required `CI passed` check, deletion/force-push/signature rules) and `main-review` (1 approval with owner bypass, since authors can't approve their own PRs). Prepared files live in the git-excluded `.claude/plans/ruleset/`.",
+        "With the merge queue, merges go through \"Merge when ready\" or `gh pr merge --auto`; owner bypass no longer skips CI. How Entire's merge button behaves with the queue is untested.",
+        "CI changes such as dropping CI re-runs on push to main must first confirm releases can still find a passing CI run for their commit and that main's cache stays warm."
+      ],
+      "code": [],
+      "workflow": [
+        "A background command's exit code 0 does not prove a gate passed: gate steps should write to a result file that must exist, be non-empty and show exit 0 for every step before pushing.",
+        "A shell loop that treats each full command as a single word makes every step return 127 (command not found); executing each through `bash -c` fixed it.",
+        "Ruleset changes were left to the user: the agent wrote JSON files and gave ordered `gh api` commands, creating the review ruleset first so main was never without review protection.",
+        "Larger follow-ups were run as parallel pipelines: build, gate, independent review plus Codex, fix, single push and trail link."
+      ]
+    },
+    "friction": [
+      "Pre-push hook hangs in moon and had to be skipped.",
+      "The first gate script for the #657 revert lost exit codes and pushed anyway, leaving the pushed commit unverified.",
+      "The second gate run was invalid because every step returned 127 due to the loop's command handling.",
+      "An earlier #657 CI run had failed on linter installation, and a security audit job had hit a moon download error.",
+      "#659 conflicted with main after #657 changes, in the workflow contract script, `callisto-ci.yml` and `CONTRIBUTING.md`."
+    ],
+    "open_items": [
+      "User to merge #659 (first, to test Entire's merge button with the queue), #662 and #663 via \"Merge when ready\".",
+      "Three running pipelines: bounded Git argument lists (#504, includes confirming the E2BIG failing test), prerelease history (#504, may stop if the measured gain isn't worth the code), and CI follow-up (#490: macOS tests only in merge queue, no full CI re-run on push to main).",
+      "D: consolidate to one test run and one lint job.",
+      "E: remove moon from the dev setup."
+    ]
+  }
+}
