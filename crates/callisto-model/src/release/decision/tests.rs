@@ -251,3 +251,22 @@ fn consumed_changesets_are_sorted_and_part_of_the_digest() {
     missing.as_object_mut().unwrap().remove("consumedChangesets");
     assert!(serde_json::from_value::<ReleaseDecisionV1>(missing).is_err());
 }
+
+#[test]
+fn a_decision_rejects_a_target_version_its_package_would_not_decode() {
+    let pypi = ReleasePackageId::new(Ecosystem::Pypi, "demo").unwrap();
+    for version in [
+        Version::semver(1, 2, 3),
+        Version::parse("1.2.3-alpha.beta", crate::VersionGrammar::SemVer).unwrap(),
+    ] {
+        let entry = ReleaseDecisionEntry {
+            package: pypi.clone(),
+            target_version: version,
+            reasons: vec![ReleaseInclusionReason::ExplicitSelection],
+        };
+        assert!(matches!(
+            ReleaseDecisionV1::new(vec![entry]),
+            Err(ReleaseDecisionError::ForeignVersion { .. })
+        ));
+    }
+}

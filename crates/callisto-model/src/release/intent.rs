@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     ArtifactSlotId, CanonicalTranscript, ExecutionTrustProfileV1, IntentDigest, ReleaseDecisionV1,
-    ReleaseInputSnapshotV1, ReleaseOperation, ReleaseOperationId, ReleaseOperationRole, SourceIdentity,
+    ReleaseInputSnapshotError, ReleaseInputSnapshotV1, ReleaseInputSnapshotV1Wire, ReleaseOperation,
+    ReleaseOperationId, ReleaseOperationRole, SourceIdentity,
 };
 
 /// An immutable, canonical authorization intent. Graph owns its construction.
@@ -34,7 +35,7 @@ pub struct ReleaseIntentV1 {
 pub struct ReleaseIntentV1Wire {
     schema_version: u8,
     decision: ReleaseDecisionV1,
-    snapshot: ReleaseInputSnapshotV1,
+    snapshot: ReleaseInputSnapshotV1Wire,
     trust_profile: ExecutionTrustProfileV1,
     operations: Vec<ReleaseOperation>,
     artifact_slots: Vec<ArtifactSlotId>,
@@ -51,19 +52,21 @@ impl ReleaseIntentV1 {
                 expected: Self::SCHEMA_VERSION,
             });
         }
-        if wire.snapshot.schema_version() != ReleaseInputSnapshotV1::SCHEMA_VERSION {
-            return Err(ReleaseIntentError::UnsupportedSchemaVersion {
-                type_name: "release intent snapshot",
-                found: wire.snapshot.schema_version(),
-                expected: ReleaseInputSnapshotV1::SCHEMA_VERSION,
-            });
-        }
-        if wire.snapshot.packages().windows(2).any(|pair| pair[0] >= pair[1]) {
-            return Err(ReleaseIntentError::PackagesNotCanonical);
-        }
+        let snapshot = ReleaseInputSnapshotV1::try_from(wire.snapshot).map_err(|error| match error {
+            ReleaseInputSnapshotError::UnsupportedSchemaVersion { found } => {
+                ReleaseIntentError::UnsupportedSchemaVersion {
+                    type_name: "release intent snapshot",
+                    found,
+                    expected: ReleaseInputSnapshotV1::SCHEMA_VERSION,
+                }
+            }
+            ReleaseInputSnapshotError::NotCanonical | ReleaseInputSnapshotError::DuplicatePackage => {
+                ReleaseIntentError::PackagesNotCanonical
+            }
+        })?;
         let intent = Self::new(
             wire.decision,
-            wire.snapshot,
+            snapshot,
             wire.trust_profile,
             wire.operations,
             wire.artifact_slots,

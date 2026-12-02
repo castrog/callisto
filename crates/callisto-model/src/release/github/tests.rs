@@ -43,3 +43,12 @@ fn github_repository_serializes_and_deserializes_as_its_slug_string() {
     assert_eq!(round_tripped, repo);
     assert!(serde_json::from_str::<GitHubRepository>("\"owner name/repo\"").is_err());
 }
+
+#[test]
+fn a_parsed_repository_parses_back_to_itself() {
+    for raw in ["orin-dx/demo.GIT", "orin-dx/demo.git.git", "Orin-DX/Demo.Git"] {
+        let parsed = GitHubRepository::parse(raw).unwrap();
+        assert_eq!(parsed.repo(), "demo", "{raw}");
+        assert_eq!(GitHubRepository::parse(&parsed.as_slug()).unwrap(), parsed, "{raw}");
+    }
+}

@@ -46,11 +46,40 @@ pub struct ReleasePackageInputV1 {
 /// Graph owns the projection and never puts raw endpoints, credentials,
 /// command lines, or environment values here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    try_from = "ReleaseInputSnapshotV1Wire",
+    rename_all = "camelCase",
+    deny_unknown_fields
+)]
 pub struct ReleaseInputSnapshotV1 {
     schema_version: u8,
     source: SourceIdentity,
     packages: Vec<ReleasePackageInputV1>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ReleaseInputSnapshotV1Wire {
+    schema_version: u8,
+    source: SourceIdentity,
+    packages: Vec<ReleasePackageInputV1>,
+}
+
+impl TryFrom<ReleaseInputSnapshotV1Wire> for ReleaseInputSnapshotV1 {
+    type Error = ReleaseInputSnapshotError;
+
+    /// Accepts only what `new` would build: this schema version, one input per package, sorted.
+    fn try_from(wire: ReleaseInputSnapshotV1Wire) -> Result<Self, Self::Error> {
+        if wire.schema_version != Self::SCHEMA_VERSION {
+            return Err(ReleaseInputSnapshotError::UnsupportedSchemaVersion {
+                found: wire.schema_version,
+            });
+        }
+        if wire.packages.windows(2).any(|pair| pair[0].package >= pair[1].package) {
+            return Err(ReleaseInputSnapshotError::NotCanonical);
+        }
+        Self::new(wire.source, wire.packages)
+    }
 }
 
 impl ReleaseInputSnapshotV1 {
@@ -105,4 +134,11 @@ impl ReleaseInputSnapshotV1 {
 pub enum ReleaseInputSnapshotError {
     #[error("release input snapshot repeats a package")]
     DuplicatePackage,
+    #[error("release input snapshot packages are not one per package in sorted order")]
+    NotCanonical,
+    #[error("unsupported release input snapshot schema version {found}")]
+    UnsupportedSchemaVersion { found: u8 },
 }
+
+#[cfg(test)]
+mod tests;

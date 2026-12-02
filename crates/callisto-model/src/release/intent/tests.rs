@@ -303,3 +303,49 @@ fn durable_intent_wire_rejects_forged_digest_unknown_fields_and_invalid_dag() {
         serde_json::Value::String("https://token@example.test/registry".to_string());
     assert!(serde_json::from_value::<ReleaseIntentV1>(bad_registry).is_err());
 }
+
+#[test]
+fn an_intent_reports_a_noncanonical_or_unsupported_snapshot_by_its_own_code() {
+    let operation = ReleaseOperation::tag(
+        ReleasePackageId::parse("cargo/alpha").unwrap(),
+        Version::semver(1, 0, 0),
+        vec![],
+    )
+    .unwrap();
+    let input = |name: &str, fingerprint: char| ReleasePackageInputV1 {
+        package: ReleasePackageId::parse(name).unwrap(),
+        fingerprint: SemanticInputDigest::parse(&fingerprint.to_string().repeat(64)).unwrap(),
+    };
+    let intent = test_intent(
+        ReleaseInputSnapshotV1::new(
+            SourceIdentity::git_commit("d".repeat(40)).unwrap(),
+            vec![input("cargo/alpha", 'a'), input("cargo/zeta", 'b')],
+        ),
+        ExecutionTrustProfileV1::GitCommit,
+        vec![operation],
+    )
+    .unwrap();
+    let value = serde_json::to_value(intent).unwrap();
+    let decode = |value: serde_json::Value| {
+        ReleaseIntentV1::from_wire(serde_json::from_value::<ReleaseIntentV1Wire>(value).unwrap())
+    };
+
+    let mut reordered = value.clone();
+    reordered["snapshot"]["packages"].as_array_mut().unwrap().reverse();
+    assert_eq!(decode(reordered), Err(ReleaseIntentError::PackagesNotCanonical));
+
+    let mut repeated = value.clone();
+    repeated["snapshot"]["packages"][1]["package"] = serde_json::Value::String("cargo/alpha".to_string());
+    assert_eq!(decode(repeated), Err(ReleaseIntentError::PackagesNotCanonical));
+
+    let mut unsupported = value;
+    unsupported["snapshot"]["schemaVersion"] = serde_json::Value::from(255);
+    assert!(matches!(
+        decode(unsupported),
+        Err(ReleaseIntentError::UnsupportedSchemaVersion {
+            type_name: "release intent snapshot",
+            found: 255,
+            ..
+        })
+    ));
+}

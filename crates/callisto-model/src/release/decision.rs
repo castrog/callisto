@@ -138,6 +138,12 @@ impl ReleaseDecisionV1 {
             return Err(ReleaseDecisionError::EmptyRoster);
         }
         for entry in &mut entries {
+            entry.package.check_version(&entry.target_version).map_err(|source| {
+                ReleaseDecisionError::ForeignVersion {
+                    package: entry.package.clone(),
+                    source,
+                }
+            })?;
             entry.reasons.sort();
             entry.reasons.dedup();
             if entry.reasons.is_empty() {
@@ -239,6 +245,11 @@ pub enum ReleaseDecisionError {
     DuplicatePackage,
     #[error("release decision entry for {package} has no inclusion reason")]
     MissingReason { package: ReleasePackageId },
+    #[error("release decision entry for {package}: {source}")]
+    ForeignVersion {
+        package: ReleasePackageId,
+        source: VersionParseError,
+    },
     #[error("release decision claims divergent target versions for group `{group_id}`: {left} vs {right}")]
     DivergentGroupTarget {
         group_id: String,

@@ -64,6 +64,12 @@ impl ArtifactSlotId {
         workflow_path: impl Into<String>,
         workflow_commit: CommitSha,
     ) -> Result<Self, ArtifactSlotError> {
+        package
+            .check_version(&version)
+            .map_err(|source| ArtifactSlotError::ForeignVersion {
+                package: package.clone(),
+                source,
+            })?;
         let platform = platform.into();
         let asset_name = asset_name.into();
         let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
@@ -389,6 +395,11 @@ fn validate_npm_set(set: &DistributionSetV1) -> Result<(), ArtifactManifestError
 pub enum ArtifactSlotError {
     #[error("artifact slot platform and asset name must be safe relative identifiers")]
     UnsafeSlotComponent,
+    #[error("artifact slot for {package}: {source}")]
+    ForeignVersion {
+        package: ReleasePackageId,
+        source: crate::VersionParseError,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

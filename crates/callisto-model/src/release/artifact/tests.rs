@@ -346,7 +346,7 @@ fn artifact_slot_ids_differing_only_by_version_grammar_stay_distinct_under_ord()
     assert_eq!(v_semver.render(), v_pep440.render());
 
     let slot_a = ArtifactSlotId::new(
-        package.clone(),
+        package,
         v_semver,
         "x86_64-unknown-linux-gnu",
         "demo.tar.gz",
@@ -355,16 +355,9 @@ fn artifact_slot_ids_differing_only_by_version_grammar_stay_distinct_under_ord()
         CommitSha::parse(&"a".repeat(40)).unwrap(),
     )
     .unwrap();
-    let slot_b = ArtifactSlotId::new(
-        package,
-        v_pep440,
-        "x86_64-unknown-linux-gnu",
-        "demo.tar.gz",
-        GitHubRepository::parse("orin-dx/callisto").unwrap(),
-        ".github/workflows/release.yml",
-        CommitSha::parse(&"a".repeat(40)).unwrap(),
-    )
-    .unwrap();
+    // `new` refuses a PEP 440 version for a Cargo package, so the second slot is edited in place.
+    let mut slot_b = slot_a.clone();
+    slot_b.version = v_pep440;
 
     assert_ne!(slot_a, slot_b, "distinct version grammars must stay Eq-distinct");
     assert_ne!(
@@ -726,4 +719,20 @@ fn artifact_slot_components_reject_dot_and_dot_dot() {
         );
     }
     assert!(slot("x86_64-unknown-linux-gnu", "callisto.tar.gz").is_ok());
+}
+
+#[test]
+fn an_artifact_slot_rejects_a_version_its_package_would_not_decode() {
+    assert!(matches!(
+        ArtifactSlotId::new(
+            ReleasePackageId::new(Ecosystem::Pypi, "demo").unwrap(),
+            Version::semver(1, 2, 3),
+            "linux-x64",
+            "demo.tar.gz",
+            GitHubRepository::parse("owner/repo").unwrap(),
+            RELEASE_COORDINATOR_WORKFLOW_PATH,
+            CommitSha::parse(&"b".repeat(40)).unwrap(),
+        ),
+        Err(ArtifactSlotError::ForeignVersion { .. })
+    ));
 }
