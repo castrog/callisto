@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 mod fixtures;
 use callisto_graph::cascade::{run_cascade, CascadeInput};
 use callisto_graph::config::groups::GroupTable;

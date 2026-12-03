@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! A Cargo workspace below the repository root is released like any other: members inherit from it, its lockfile is
 //! refreshed and staged beside it, and a release commit verifies against it.
 #[path = "common/release_harness.rs"]

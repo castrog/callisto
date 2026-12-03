@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! A private npm workspace root is a script container, not a release unit, unless `[[package]]` names it.
 #[path = "common/release_harness.rs"]
 mod release_harness;

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 /// Tests for the `--strict` flag on `callisto snapshot`.
 ///
 /// The command must abort with a `CliError` when `--strict` is passed and

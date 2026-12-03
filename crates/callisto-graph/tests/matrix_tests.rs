@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 mod fixtures;
 use callisto_graph::commands::{matrix, MatrixOptions};
 use callisto_model::PackageId;

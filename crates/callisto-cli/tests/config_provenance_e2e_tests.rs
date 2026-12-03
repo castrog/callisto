@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! End-to-end coverage for the ConfigProvenance rendering fix: before it,
 //! `render_version`'s text output never consulted `BumpRecord.governed_by`,
 //! so an operator running the real CLI had no way to see which

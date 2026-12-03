@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 use callisto_graph::commands::{plan_version, VersionOptions};
 use callisto_graph::infer::NoInference;
 use callisto_graph::locate::IgnoreWalkLocator;

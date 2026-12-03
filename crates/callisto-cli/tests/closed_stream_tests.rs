@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! A closed or failing output stream never changes a command's result: notes and error cards are best effort on

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `status` and `release --dry-run` render
 //! ANSI color and box-drawing tables through the one `NO_COLOR`/`CLICOLOR_FORCE`/
 //! `FORCE_COLOR` decision, driven through the compiled binary so the check

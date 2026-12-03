@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! A fixed group aligns its members after the cascade first visits them, so dependency rewrites and range rejections

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! The release workflow reads `callisto --format json release pending` with jq (`.pending[0].source`).
 //! A renamed key would read as "nothing pending" and skip a stuck release, so the real output is pinned here.
 #[path = "common/release_harness.rs"]

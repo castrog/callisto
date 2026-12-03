@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! The uniform `--dry-run` invariant, applied to every write-capable command.
 //!
 //! Each test below drives one command with `dry_run: true` inside

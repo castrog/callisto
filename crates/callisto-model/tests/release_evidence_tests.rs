@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 use callisto_model::*;
 
 fn sha(c: char) -> CommitSha {

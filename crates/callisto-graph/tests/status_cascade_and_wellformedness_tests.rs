@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Pending severity is `plan_version`'s own cascade/fixed-group computation, not a per-package changeset scan,
 //! and `status` covers every well-formedness diagnostic of the removed `validate`.
 

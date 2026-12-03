@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! E101 and E007: two identity errors that behaved correctly but had no test.
 #[path = "common/release_harness.rs"]
 mod release_harness;

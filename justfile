@@ -82,7 +82,6 @@ lint-affected:
     args=()
     for p in $projects; do args+=(-p "$p"); done
     cargo clippy "${args[@]}" --all-targets -- -D warnings
-    cargo clippy "${args[@]}" --lib --bins -- -D warnings -D clippy::unwrap_used
 
 # Check code formatting compliance via moon
 fmt-check:

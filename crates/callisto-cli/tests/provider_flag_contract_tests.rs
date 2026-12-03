@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! The provider contract tier: the release path's external commands are held

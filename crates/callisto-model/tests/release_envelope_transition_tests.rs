@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Structural invariants of the run envelope and the operation transition table.
 
 use callisto_model::*;

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box tests that `release plan --from-release-commit` refuses a release commit

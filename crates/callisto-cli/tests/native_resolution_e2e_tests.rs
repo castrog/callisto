@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! After `version`/`snapshot`, each ecosystem's locked install must still succeed against a real subprocess.
 
 use std::fs;

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! A whole prerelease cycle through the release pull request: each `release-pr decide` opens a PR only when the

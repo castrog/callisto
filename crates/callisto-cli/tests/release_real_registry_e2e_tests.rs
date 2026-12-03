@@ -1,5 +1,4 @@
 #![cfg(target_os = "linux")]
-#![allow(clippy::unwrap_used)]
 
 //! Real-registry e2e coverage. Linux only: CI installs the registries there.
 //!

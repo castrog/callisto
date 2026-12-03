@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! A repository whose root is one package (no workspace manifest) is a valid Callisto root.
 
 use std::fs;

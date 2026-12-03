@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! PyPI's own JSON simple index (PEP 691) answers a version query directly --
 //! 200 with the version present or absent, 404 for an unknown project -- so
 //! so durable release observes it over `curl`, never through `pip`, and `release plan` accepts a PyPI

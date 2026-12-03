@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Every path-valued flag of `release` and `release-pr` is classified in one table, and every output

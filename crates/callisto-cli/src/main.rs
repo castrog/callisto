@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 #![allow(clippy::result_large_err)]
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 

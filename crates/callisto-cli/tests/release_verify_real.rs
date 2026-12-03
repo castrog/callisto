@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Recovery rehearsals against real local registries, run by `just test-real-tools`.

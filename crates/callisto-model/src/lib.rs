@@ -2,6 +2,8 @@
 //! specs, and the versioned JSON report contract. [`format`](mod@format) reads and writes changeset files and
 //! `pre.json`; [`vcs`] is Git access through the git CLI.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
+
 pub mod atomic;
 
 pub mod strict_fs;

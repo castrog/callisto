@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Each error code names one condition: a user's mistake never reports the internal-defect code, and
 //! `callisto.toml` syntax errors, unknown keys and misfit values report different codes.
 #[path = "common/release_harness.rs"]

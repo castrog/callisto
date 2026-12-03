@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! An artifact slot names the package that built it, which need not be the product.
 #[path = "common/release_harness.rs"]
 mod release_harness;

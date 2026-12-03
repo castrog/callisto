@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! What `version` writes must be something Git will stage, and `add` never replaces a changeset another run created.
 #[path = "common/release_harness.rs"]
 mod release_harness;

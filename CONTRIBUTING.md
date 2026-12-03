@@ -36,7 +36,7 @@ just ci      # full local verification pipeline
 | `just build-release` | `cargo build --release -p callisto-cli` |
 | `just test` | `just nextest` (`cargo nextest run --workspace`) then `just doctest` (`cargo test --doc --workspace`); CI runs `nextest` on macOS with `NEXTEST_PROFILE=ci` |
 | `just test-moon` | Compatibility path via `moon run :test` for contributors without `cargo-nextest`; never used by CI |
-| `just lint` | `cargo clippy --workspace --all-targets --locked -- -D warnings`; `unwrap()` is denied outside tests (`clippy.toml` allows it in tests) |
+| `just lint` | `cargo clippy --workspace --all-targets --locked -- -D warnings`; `unwrap()` is denied in the shipped crates outside tests |
 | `just lint-affected` | Clippy scoped to crates affected since the base branch (via `moon query projects --affected`) |
 | `just fmt-check` / `just fmt` | Formatting check / apply, via `moon run :format-check` / `:format` |
 | `just audit` | `cargo deny check` (advisories, bans, licenses, sources); FSL is allowed only for Callisto's own FSL crates |

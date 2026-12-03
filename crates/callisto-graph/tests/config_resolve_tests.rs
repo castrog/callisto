@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 /// Tests that `[[linked-group]]` and `[[fixed-group]]` blocks in callisto.toml are
 /// resolved into the workspace's `config.groups` table.
 ///

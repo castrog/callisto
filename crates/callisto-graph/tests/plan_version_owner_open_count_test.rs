@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Regression test for redundant owner-manifest reads in `plan_version`'s platform-target loop.
 //!
 //! `plan_version` must open the OWNER's manifest at most once per run, through the read-only `manifest_cache`

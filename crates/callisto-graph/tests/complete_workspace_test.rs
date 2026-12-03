@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! A loaded workspace is complete or it is an error: a manifest the graph build cannot resolve must never shrink the
 //! release roster quietly.
 

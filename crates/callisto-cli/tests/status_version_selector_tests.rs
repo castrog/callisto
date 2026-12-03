@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `status` and `version` must attach a changeset entry to the same package for every selector kind.
 use std::collections::BTreeSet;
 use std::fs;

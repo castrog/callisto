@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! A changelog that exists but cannot be read stops release planning; an intact one plans as before.
 #[path = "common/release_harness.rs"]
 mod release_harness;

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `release-pr decide` against real workspaces: what opens a release PR and what fails before one.
 
 use std::path::Path;

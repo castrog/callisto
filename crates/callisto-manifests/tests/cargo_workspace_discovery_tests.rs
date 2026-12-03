@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Which Cargo workspace governs a package, checked against `cargo locate-project --workspace`.
 
 use std::fs;

@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `callisto add --package` writes a changeset that `status` reads back as the same package, or refuses the name
 //! before writing anything.
 

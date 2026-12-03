@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Regression tests for two ecosystem-related bugs:
 //!
 //! Bug 1 (Critical): Python workspaces crash at graph load time because

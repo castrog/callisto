@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Regression test for eager `TagIndex` construction.
 //!
 //! `Workspace::load` must not build the `TagIndex` eagerly: callers that never consult tags (e.g. `callisto add`'s

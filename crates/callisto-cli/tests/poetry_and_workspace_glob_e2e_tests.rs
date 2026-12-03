@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! End-to-end coverage for two silent-graph-corruption bugs fixed together:
 //! Poetry caret/tilde/wildcard specs being dropped from the dependency graph
 //! (`callisto-manifests/src/python.rs`), and npm/pnpm workspace glob

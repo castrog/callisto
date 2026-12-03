@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `init` with a missing or non-hosted `origin`, and without a terminal, through the real binary.
 use std::fs;
 use std::path::Path;

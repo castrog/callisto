@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `[release].forge-repository` is the one release destination; profiles are gone.
 
 use std::fs;

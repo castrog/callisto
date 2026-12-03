@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Usage errors exit 2 and runtime failures exit 1, for text and JSON output alike.
 #[path = "common/release_harness.rs"]
 mod release_harness;

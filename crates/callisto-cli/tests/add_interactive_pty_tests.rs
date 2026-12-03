@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `callisto add`'s wizard driven through a real pseudo-terminal: keys in, rendered output and exit status out.
 #![cfg(unix)]
 

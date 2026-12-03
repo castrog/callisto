@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! `status --check`'s well-formedness diagnostics, which cover what the removed `validate` reported.
 
 mod common;

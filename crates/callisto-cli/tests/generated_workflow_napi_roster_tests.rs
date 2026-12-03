@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! The generated build-matrix workflow's napi build and placement rosters come from the release

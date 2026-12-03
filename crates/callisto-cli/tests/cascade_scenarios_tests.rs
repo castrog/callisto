@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 #![cfg(unix)]
 
 //! Black-box cascade scenarios over the real `callisto` binary: dependencies a version bump

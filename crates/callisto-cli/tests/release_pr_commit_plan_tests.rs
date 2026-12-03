@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 //! Proves `release-pr commit-plan`'s output is byte-faithful to what Git
 //! itself would commit: applying the plan's additions/deletions onto a
 //! fresh checkout of `--base-commit` must reproduce the exact tree the
