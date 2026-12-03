@@ -1,0 +1,158 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M8T9N1YHNYAY8HYA2TZPHBKJ",
+  "session_id": "01a1eb3d-e60c-7e41-87b6-e06f93307a90",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-03T22:00:03.923924Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": null,
+  "agent": "Codex",
+  "model": "gpt-6.1-sol",
+  "turn_id": "16fb7ca3df5f",
+  "checkpoint_transcript_start": 8029,
+  "transcript_lines_at_start": 8029,
+  "compact_transcript_start": 1874,
+  "token_usage": {
+    "input_tokens": 337427,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 11353728,
+    "output_tokens": 31856,
+    "api_call_count": 41,
+    "subagent_tokens": {
+      "input_tokens": 275157,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 4015360,
+      "output_tokens": 26707,
+      "api_call_count": 63
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 5006327,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 214488832,
+    "output_tokens": 664362,
+    "api_call_count": 971,
+    "subagent_tokens": {
+      "input_tokens": 4638774,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 256533760,
+      "output_tokens": 689278,
+      "api_call_count": 1437
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 492,
+    "layers": {
+      "betterleaks": 89,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 45,
+      "credentialed_uri": 6,
+      "entropy": 391,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 24
+  },
+  "summary": {
+    "intent": "The user asked to have an Inkling model's architecture and semantic-model review of the Callisto repo checked against the code, then asked what system prompt to give \"inkling 2 mini\" for mostly-coding local work.",
+    "outcome": "The assistant validated the review against GitHub main 8a57c7c0 in a temporary snapshot, wrote a report and claim ledger under /tmp/callisto-inkling-validation-2026-12-01, found several claims overstated or refuted and no demonstrated high-severity release-execution defect, and left the user's checkout unchanged. It then supplied a compact coding-agent system prompt.",
+    "learnings": {
+      "repo": [
+        "The user's checkout (f5c770ca) was older than local origin/main (3d9393c3) and GitHub main (8a57c7c0), so reviews of the working tree may not reflect current main.",
+        "Production release execution decodes and validates durable input, then freshly derives and compares the intent before granting a private ValidatedReleaseIntent; this protects against gaps in the weaker model types.",
+        "Stable surfaces are promised only from 1.0, and hidden CI plumbing requires matching binary and action versions.",
+        "Intent schema is 6 at runtime, but docs/architecture/wire-compat.md and docs/specs/release.json still say 5.",
+        "AGENTS.md prohibits hand-maintained command/error mirrors and source-scanning tests as invariant enforcement, per the validation report.",
+        "The Kahn reference_sort is an intentional test-only differential oracle; group and cascade bumps share groups::versioned_bump."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "line": 86,
+          "finding": "ReleaseDecisionV1 exposes semantic fields and digest publicly (most ReleaseIntentV1 fields too), so Rust callers can mutate values, keep a stale digest and serialize something that fails to decode."
+        },
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "line": 141,
+          "end_line": 153,
+          "finding": "A digest-valid schema-1 decision accepts the later unreleasedVersion reason; the decoder still rejects digest tampering and noncanonical consumedChangesets."
+        },
+        {
+          "path": "crates/callisto-model/src/release_observation.rs",
+          "line": 155,
+          "end_line": 185,
+          "finding": "Public observation literals can mint AbsentProof/ExactEvidence without provider I/O, and same-role evidence can be reused across operations in model-only code."
+        },
+        {
+          "path": "crates/callisto-model/src/permit.rs",
+          "line": 38,
+          "end_line": 60,
+          "finding": "ApplyPermit forces explicit write-authorization plumbing but cannot prove the dry_run boolean came from the parsed CLI flag."
+        },
+        {
+          "path": "crates/callisto-model/src/release/artifact.rs",
+          "line": 249,
+          "end_line": 259,
+          "finding": "Standalone ArtifactManifestV1 decoding accepts unsupported schema numbers, but validate_for_intent rejects them before artifact/provider work."
+        },
+        {
+          "path": "crates/callisto-model/src/release/intent.rs",
+          "line": 61,
+          "end_line": 67,
+          "finding": "Intent decoding rejects an unsupported nested snapshot schema even though standalone snapshot decoding accepts it."
+        },
+        {
+          "path": "crates/callisto-model/src/version.rs",
+          "line": 7,
+          "end_line": 128,
+          "finding": "Generic Version/VersionReq decoding loses ecosystem context: PyPI 1.2.3 becomes SemVer, and npm exact 1.2.3 becomes a Cargo caret requirement matching 1.2.4. Durable release readers decode by ecosystem."
+        },
+        {
+          "path": "crates/callisto-graph/src/toposort.rs",
+          "line": 181,
+          "end_line": 283,
+          "finding": "reference_sort is under cfg(test) and used as a property-test oracle, not a second production sorter."
+        },
+        {
+          "path": "crates/callisto-graph/src/apply.rs",
+          "line": 389,
+          "end_line": 434,
+          "finding": "Paths with mixed manifest routing are excluded from both batchers and written individually; the six regression tests pass."
+        },
+        {
+          "path": "crates/callisto-graph/src/walk.rs",
+          "line": 337,
+          "end_line": 356,
+          "finding": "Old claiming-set helpers are test-only and do not exercise the production native_owner duplicate detection."
+        }
+      ],
+      "workflow": [
+        "Verify an external model review against the current remote revision and adjudicate each claim separately: reachable defect, compatibility decision, design tradeoff or unsupported.",
+        "Characterization probes in a disposable source copy can demonstrate both model gaps and protective boundaries without touching the user's checkout.",
+        "A system prompt for a local coding model can stay compact, with repo-specific rules kept in AGENTS.md; emphasize smallest complete change, sibling-path inspection and separating product defects from model weaknesses."
+      ]
+    },
+    "friction": [
+      "Entire Brain could not acquire its local lock, so source and recorded contracts were used directly.",
+      "The user's checkout was stale relative to current main, requiring a tarball snapshot.",
+      "The first snapshot script, run with a Python from an older /tmp venv, was followed by a retry using system python3 with manual safe extraction.",
+      "The first probe harness failed to compile because of a test-only CommitSha conversion and had to be corrected.",
+      "Full just ci, benchmarks, platform matrix, registry publication and CLI release end-to-end runs were not performed."
+    ],
+    "open_items": [
+      "Define a pre-v1 wire compatibility contract per consumer, with historical writer/reader fixtures for any promised cross-version support.",
+      "Fix the intent schema 5-vs-6 documentation drift and the schema-1 unreleasedVersion vocabulary mismatch.",
+      "Consider making canonical decision/intent fields private with borrowed accessors and validated transformations.",
+      "Use contextual ecosystem-aware version decoding; removing generic Deserialize requires migrating reports, nested reasons, DepSpec and evidence readers together.",
+      "Replace test-only claiming-set helper tests in walk.rs with production-path fixtures.",
+      "Optionally bind proof tokens to operation identity as hardening."
+    ]
+  }
+}
