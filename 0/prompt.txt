@@ -1,0 +1,13 @@
+<cross-session-message from="uds:/tmp/cc-socks/11696.sock" from-name="close-gap-for-alpha" from-mode="prompting">
+Lead: PR #659 now conflicts with main in .github/actions/callisto-action/tests/test_release_pr_contract.sh and .github/workflows/callisto-release.yml, because #658 (release verify job replaced by a CI-result check) merged. Merge origin/main and resolve keeping both: #658's new verify job and your deletions/behavioral test. Note #657 (still open) also removes .github/actions/install-workflow-linters and the contract check that grepped for it; don't touch those. Re-run the gate by exit code (pre-push, lint, doc-check, test, zizmor, workflow-contracts, release-workflow-behavior, policy), push once, report the sha.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>b04e64sy6</task-id>
+<tool-use-id>toolu_011MbkzQwC6Xr8n6KcuYgC95</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-gabe-Projects-callisto/8da34244-3cc9-4961-acd7-103d9253a76a/tasks/b04e64sy6.output</output-file>
+<status>completed</status>
+<summary>Background command "Run full gate on merged tree" completed (exit code 0)</summary>
+</task-notification>
