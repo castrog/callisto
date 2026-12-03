@@ -255,7 +255,9 @@ fn check_partial_run_propagates_fatal_staged_manifest_inspection_errors() {
 
     let locator = IgnoreWalkLocator::new(root);
     let runner = IndexInspectionFailureRunner {
-        failed_args: ["diff", "--cached", "--name-only", "-z"].map(str::to_string).to_vec(),
+        failed_args: ["diff", "--cached", "--no-renames", "--name-only", "-z"]
+            .map(str::to_string)
+            .to_vec(),
     };
     let ws = Workspace::load(root.to_path_buf(), &locator, &runner).expect("workspace must load");
     let error = check_partial_run(&ws).unwrap_err();

@@ -125,21 +125,21 @@ fn each_changeset_maps_to_the_pull_request_that_added_it() {
     assert_eq!(found.get("d"), None);
 }
 
-/// `log.diffMerges` and `diff.renames` in the user's config change neither which merge added a changeset nor
-/// whether a renamed changeset keeps the pull request that renamed it.
+/// A changeset added by the first commit, by a merge or by a rename keeps its pull request, by default and under
+/// `log.diffMerges=off` and `log.showRoot=false`.
 #[test]
-fn changeset_pull_requests_ignore_diff_merges_and_rename_config() {
+fn changeset_pull_requests_read_root_merge_and_rename_additions_under_log_config() {
     use callisto_fixtures::git::{init_repo, run_git, GitRunner};
 
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     init_repo(root);
     run_git(root, &["config", "log.diffMerges", "off"]);
-    run_git(root, &["config", "diff.renames", "true"]);
+    run_git(root, &["config", "log.showRoot", "false"]);
     std::fs::create_dir_all(root.join(".changeset")).unwrap();
-    std::fs::write(root.join("README.md"), "x\n").unwrap();
+    std::fs::write(root.join(".changeset/root.md"), "a long enough changeset body\n").unwrap();
     run_git(root, &["add", "."]);
-    run_git(root, &["commit", "-q", "-m", "init"]);
+    run_git(root, &["commit", "-q", "-m", "initial import (#12)"]);
     run_git(root, &["switch", "-q", "-c", "feature"]);
     std::fs::write(root.join(".changeset/one.md"), "a long enough changeset body\n").unwrap();
     run_git(root, &["add", "."]);
@@ -164,4 +164,5 @@ fn changeset_pull_requests_ignore_diff_merges_and_rename_config() {
 
     assert_eq!(found.get("renamed"), Some(&2));
     assert_eq!(found.get("one"), Some(&7));
+    assert_eq!(found.get("root"), Some(&12));
 }

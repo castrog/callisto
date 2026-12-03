@@ -17,14 +17,15 @@ pub fn changeset_pull_requests(
     // A Changesets v3 pre cycle's archive gains notes in version commits; their pull request is not the author's.
     let archive = Pathspec::excluded(&changesets_dir.join("pre"));
     let format = LogEntry::format("%s");
-    // Scoped, so `log.diffMerges` and `diff.renames` cannot hide a merge's files or turn an addition into a rename; Git
-    // before 2.31 ignores the `log.diffMerges` key and reads `-m` as it always did.
+    // Pinned, so `log.diffMerges`, `log.showRoot` and `diff.renames` cannot hide a merge's or the first commit's files or
+    // turn an addition into a rename; Git before 2.31 ignores the `log.diffMerges` key and reads `-m` as it always did.
     let args = [
         "-c",
         "log.diffMerges=first-parent",
         "log",
         "--no-show-signature",
         "--first-parent",
+        "--root",
         "-m",
         "--no-renames",
         "--diff-filter=A",

@@ -805,8 +805,16 @@ impl SourceChanges {
     ) -> Result<Self, GraphError> {
         let mut changed = BTreeSet::new();
         let mut staged = BTreeSet::new();
-        let working_tree = vec!["diff", "--name-only", "-z", "--relative", head];
-        let index = vec!["diff", "--cached", "--name-only", "-z", "--relative", head];
+        let working_tree = vec!["diff", "--no-renames", "--name-only", "-z", "--relative", head];
+        let index = vec![
+            "diff",
+            "--cached",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            "--relative",
+            head,
+        ];
         for (args, is_index) in [(working_tree, false), (index, true)] {
             let output = ws.runner.run("git", &args, &ws.root).map_err(GraphError::Command)?;
             let output = git_stdout(output)?;
