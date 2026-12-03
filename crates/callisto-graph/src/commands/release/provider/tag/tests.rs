@@ -45,6 +45,19 @@ impl CommandRunner for Scripted {
             _ => callisto_fixtures::git::GitRunner.run(program, args, cwd),
         }
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        match (callisto_fixtures::git::subcommand(args), &self.rev_parse) {
+            (Some("ls-remote"), _) | (Some("rev-parse"), Some(_)) => self.run(program, args, cwd),
+            _ => callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin),
+        }
+    }
 }
 
 /// A repository with one commit and `origin` at [`ORIGIN`].
@@ -402,6 +415,16 @@ impl CommandRunner for FailedPush {
             stdout: String::new(),
             stderr: self.0.to_owned(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 

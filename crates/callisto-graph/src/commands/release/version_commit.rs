@@ -34,7 +34,7 @@ pub(super) fn packages_moved_past_their_version<R: callisto_model::CommandRunner
 ) -> Result<Vec<MovedPast>, GraphError> {
     let git = workspace.git_access();
     let mut first_entry = BTreeMap::new();
-    for (position, entry) in decision.entries.iter().enumerate() {
+    for (position, entry) in decision.entries().iter().enumerate() {
         if !resumable.contains(&entry.package) {
             first_entry.entry(&entry.package).or_insert(position);
         }
@@ -45,7 +45,7 @@ pub(super) fn packages_moved_past_their_version<R: callisto_model::CommandRunner
         let Some(position) = ids.iter().filter_map(|id| first_entry.get(id)).min() else {
             continue;
         };
-        let entry = &decision.entries[*position];
+        let entry = &decision.entries()[*position];
         // A package with no manifest has no version to have been set.
         if let Some(manifest) = package.canonical_manifests().next() {
             candidates.push((package, entry, manifest));

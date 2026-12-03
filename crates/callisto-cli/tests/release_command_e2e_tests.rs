@@ -340,7 +340,7 @@ fn older_build_decision(schema_version: u8, entries: &[callisto_model::ReleaseDe
 fn a_committed_decision_from_an_older_build_is_refused() {
     let (dir, _) = release_commit_fixture();
     let root = dir.path();
-    let entries = committed_decision(root).entries;
+    let entries = committed_decision(root).into_entries();
     let mut unreleased = entries.clone();
     unreleased[0].reasons = vec![callisto_model::ReleaseInclusionReason::UnreleasedVersion];
     let external = tempfile::tempdir().unwrap();

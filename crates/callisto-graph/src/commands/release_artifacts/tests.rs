@@ -26,6 +26,16 @@ impl CommandRunner for RecordingRunner {
             stderr: String::new(),
         }))
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn intent_with_slot(slot: ArtifactSlotId) -> ReleaseIntentV1 {
@@ -53,7 +63,7 @@ fn intent_with_slot(slot: ArtifactSlotId) -> ReleaseIntentV1 {
 }
 
 fn manifest_for(intent: &ReleaseIntentV1, digest: ArtifactDigest, length: u64) -> ArtifactManifestV1 {
-    let slot = intent.artifact_slots[0].clone();
+    let slot = intent.artifact_slots()[0].clone();
     let attestation = GitHubArtifactAttestationV1 {
         repository: slot.attestation_policy.repository.clone(),
         workflow_path: slot.attestation_policy.workflow_path.clone(),

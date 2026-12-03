@@ -27,6 +27,48 @@ impl CommandRunner for SystemGit {
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        stdin: &[u8],
+    ) -> Result<CommandOutput, CommandError> {
+        let mut command = hermetic(program);
+        command.args(args).current_dir(cwd);
+        output_with_stdin(command, program, stdin)
+    }
+}
+
+/// Runs `command` with `stdin` written on its own thread, so a child that answers while it reads cannot deadlock.
+pub(super) fn output_with_stdin(
+    mut command: std::process::Command,
+    program: &str,
+    stdin: &[u8],
+) -> Result<CommandOutput, CommandError> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let io = |error: std::io::Error| CommandError::Io {
+        program: program.to_string(),
+        message: error.to_string(),
+    };
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(io)?;
+    let mut input = child.stdin.take().expect("stdin was piped");
+    let payload = stdin.to_vec();
+    let writer = std::thread::spawn(move || input.write_all(&payload));
+    let output = child.wait_with_output().map_err(io)?;
+    writer.join().expect("the writer thread does not panic").map_err(io)?;
+    Ok(CommandOutput {
+        exit_code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
 }
 
 /// A child that ignores global, system and command-line git config; the model crate cannot use the FSL fixtures helper.
@@ -665,7 +707,33 @@ fn files_containing_at_names_files_relative_to_the_workspace_whatever_the_grep_c
     git(root, &["config", "grep.fullName", "true"]);
     git(root, &["config", "color.grep", "always"]);
     let found = GitAccess::new(root.join("ws"), &SystemGit)
-        .files_containing_at("HEAD", "foo", &[crate::vcs::Pathspec::literal(Path::new("pkg"))])
+        .files_containing_at("HEAD", &["foo"], &[crate::vcs::Pathspec::literal(Path::new("pkg"))])
         .unwrap();
     assert_eq!(found, vec![PathBuf::from("pkg/package.json")]);
+}
+
+/// Needles reach git on stdin, so thousands fit, and one no line can hold leaves the others searched.
+#[test]
+fn files_containing_at_searches_any_number_of_needles_and_skips_those_no_line_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    init_repo(root);
+    commit_file(root, "a/Cargo.toml", b"[package]\nname = \"alpha\"\n", "add a");
+    commit_file(root, "b/Cargo.toml", b"[package]\nname = \"beta\"\n", "add b");
+    let removed: Vec<String> = (0..8_831)
+        .map(|i| format!("removed-{i:07}-{}", "a".repeat(170)))
+        .collect();
+    let mut needles: Vec<&str> = removed.iter().map(String::as_str).collect();
+    needles.extend(["nul\0byte", "line\nbreak", "", "BETA"]);
+    let git = GitAccess::new(root.to_path_buf(), &SystemGit);
+    let manifests = [crate::vcs::Pathspec::named_anywhere("Cargo.toml")];
+    assert_eq!(
+        git.files_containing_at("HEAD", &needles, &manifests).unwrap(),
+        [PathBuf::from("b/Cargo.toml")]
+    );
+    // Nothing left to search starts no git, so even a revision that does not exist is no error.
+    assert!(git
+        .files_containing_at("no-such-ref", &["", "nul\0byte"], &manifests)
+        .unwrap()
+        .is_empty());
 }

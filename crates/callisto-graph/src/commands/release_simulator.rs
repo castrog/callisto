@@ -336,7 +336,7 @@ struct SimWorld {
 impl SimWorld {
     fn new(intent: ReleaseIntentV1, scenario: Scenario, context: Rc<SimContext>, lying_provider: bool) -> Self {
         let remote = intent
-            .operations
+            .operations()
             .iter()
             .map(|operation| (operation.id().clone(), Remote::Absent))
             .collect();
@@ -485,7 +485,7 @@ impl SimWorld {
     }
 
     fn check_prerequisites(&self, id: &ReleaseOperationId) {
-        let Some(operation) = self.intent.operations.iter().find(|candidate| candidate.id() == id) else {
+        let Some(operation) = self.intent.operations().iter().find(|candidate| candidate.id() == id) else {
             return;
         };
         for prerequisite in operation.prerequisites() {
@@ -842,7 +842,7 @@ fn check_invariants(intent: &ReleaseIntentV1, run: &ScenarioRun) -> Result<Class
 
     // I1: a receipt is produced only when the world really holds every effect.
     if run.outcomes.last() == Some(&RunOutcome::Receipted) {
-        for operation in &intent.operations {
+        for operation in intent.operations() {
             if !world.already_landed(operation.id()) {
                 return Err(Violation::ReceiptWithoutLandedEffect {
                     operation: Box::new(operation.id().clone()),
@@ -863,7 +863,7 @@ fn check_receipt_matches_world(intent: &ReleaseIntentV1, run: &ScenarioRun) -> R
         return Err(Violation::ProviderCallAfterExecution { calls });
     }
     let receipt = run.receipt.as_ref();
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         let id = operation.id();
         let recorded = receipt.and_then(|receipt| receipt.observation(id)).cloned();
         let held = match run.world.remote.borrow().get(id) {
@@ -1077,14 +1077,18 @@ fn trace_lines(context: &SimContext) -> String {
 #[test]
 fn a_dependent_landing_after_a_conflict_is_a_violation() {
     let (intent, _) = simulator_intent();
-    let root = intent.operations.iter().find(|o| o.prerequisites().is_empty()).unwrap();
+    let root = intent
+        .operations()
+        .iter()
+        .find(|o| o.prerequisites().is_empty())
+        .unwrap();
     let child = intent
-        .operations
+        .operations()
         .iter()
         .find(|o| o.prerequisites().contains(root.id()))
         .unwrap();
     let grandchild = intent
-        .operations
+        .operations()
         .iter()
         .find(|o| o.prerequisites().contains(child.id()))
         .unwrap();
@@ -1132,7 +1136,7 @@ fn survives_every_scenario(deferring: bool) {
     println!(
         "RELEASE_SIM operations={} observations={} effects={} provider_calls={} scenarios={} \
          crash_singles={singles_crash} fault_singles={singles_fault} pairs={pairs}",
-        intent.operations.len(),
+        intent.operations().len(),
         dimensions.observations,
         dimensions.effects,
         dimensions.provider_calls,
@@ -1140,7 +1144,7 @@ fn survives_every_scenario(deferring: bool) {
     );
 
     // A regression that silently shrinks the enumeration must fail here.
-    assert_eq!(intent.operations.len(), 9, "the simulated intent lost an operation");
+    assert_eq!(intent.operations().len(), 9, "the simulated intent lost an operation");
     assert!(singles_crash >= 18, "crash points shrank to {singles_crash}");
     assert!(singles_fault >= 40, "fault points shrank to {singles_fault}");
     assert!(pairs >= 800, "the pair enumeration shrank to {pairs}");
@@ -1176,7 +1180,7 @@ fn a_rerun_after_a_crate_is_already_published_completes_with_a_receipt() {
     };
     let world = SimWorld::new(intent.clone(), scenario, Rc::clone(&context), false);
     let registry = intent
-        .operations
+        .operations()
         .iter()
         .find(|operation| {
             matches!(
@@ -1188,7 +1192,7 @@ fn a_rerun_after_a_crate_is_already_published_completes_with_a_receipt() {
         .id()
         .clone();
     for prerequisite in intent
-        .operations
+        .operations()
         .iter()
         .find(|operation| operation.id() == &registry)
         .unwrap()
@@ -1226,7 +1230,7 @@ fn rerun_of_a_fully_published_release_is_already_satisfied_everywhere() {
         fault: None,
     };
     let world = SimWorld::new(intent.clone(), scenario, Rc::clone(&context), false);
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         world.land(operation.id());
     }
 
@@ -1239,12 +1243,12 @@ fn rerun_of_a_fully_published_release_is_already_satisfied_everywhere() {
     );
     assert_eq!(
         run.world.landings.borrow().len(),
-        intent.operations.len(),
+        intent.operations().len(),
         "no operation may be dispatched again"
     );
     let receipt = serde_json::to_value(run.receipt.expect("a receipt")).unwrap();
     let outcomes = receipt["outcomes"].as_array().unwrap();
-    assert_eq!(outcomes.len(), intent.operations.len());
+    assert_eq!(outcomes.len(), intent.operations().len());
     for outcome in outcomes {
         assert_eq!(outcome["outcome"]["kind"], "alreadySatisfied", "{outcome}");
     }
@@ -1286,7 +1290,7 @@ fn the_checker_reports_an_effect_that_precedes_its_prerequisite() {
     let artifacts = VerifiedArtifactManifest::for_tests(&manifest, PathBuf::from("/simulated"));
     let proof = ProviderObservationV1::Absent.absent_proof().unwrap();
     // The tag depends on the registry publish, which has not landed.
-    drop(world.publish(&permit, &proof, intent.operations[1].id(), Some(&artifacts)));
+    drop(world.publish(&permit, &proof, intent.operations()[1].id(), Some(&artifacts)));
     let run = ScenarioRun {
         world,
         context,
@@ -1315,7 +1319,7 @@ fn the_checker_reports_a_receipt_whose_effects_never_landed() {
     run.world
         .remote
         .borrow_mut()
-        .insert(intent.operations[0].id().clone(), Remote::Absent);
+        .insert(intent.operations()[0].id().clone(), Remote::Absent);
 
     let violation = check_invariants(&intent, &run).unwrap_err();
     assert!(
@@ -1336,7 +1340,7 @@ fn the_checker_reports_a_receipt_whose_evidence_the_world_does_not_hold() {
     let run = run_scenario(&intent, &manifest, scenario);
     assert_eq!(run.outcomes, vec![RunOutcome::Receipted]);
     let tag = intent
-        .operations
+        .operations()
         .iter()
         .find(|operation| operation.id().role == callisto_model::ReleaseOperationRole::Tag)
         .unwrap()
@@ -1432,7 +1436,7 @@ fn a_registry_that_shows_a_version_late_is_waited_on_within_the_run() {
         false,
     )
     .deferring();
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         if is_registry(&operation.id().role) {
             world.lag.borrow_mut().insert(operation.id().clone(), LAG_SPAN);
         }
@@ -1466,7 +1470,7 @@ fn deferring_world(
         false,
     )
     .deferring();
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         if is_registry(&operation.id().role) {
             world
                 .lag
@@ -1594,7 +1598,7 @@ fn a_version_that_never_shows_stops_the_run_before_any_tag() {
     )
     .deferring();
     let alpha_registry = intent
-        .operations
+        .operations()
         .iter()
         .find(|operation| is_registry(&operation.id().role) && operation.id().package.name() == "alpha")
         .unwrap()

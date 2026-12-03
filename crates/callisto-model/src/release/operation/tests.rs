@@ -171,3 +171,16 @@ fn release_operation_orders_exactly_and_rejects_invalid_prerequisites() {
     )
     .is_err());
 }
+
+#[test]
+fn an_operation_rejects_a_version_its_package_would_not_decode() {
+    let pypi = ReleasePackageId::parse("pypi/demo").unwrap();
+    assert!(matches!(
+        ReleaseOperation::tag(pypi.clone(), Version::semver(1, 2, 3), vec![]),
+        Err(ReleaseOperationError::ForeignVersion { .. })
+    ));
+    assert!(matches!(
+        ReleaseOperation::registry_publish(pypi, Version::semver(1, 2, 3), registry_binding("pypi"), vec![]),
+        Err(ReleaseOperationError::ForeignVersion { .. })
+    ));
+}

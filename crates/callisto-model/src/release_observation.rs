@@ -158,9 +158,8 @@ impl ProviderObservationV1 {
         matches!(self, Self::Exact { .. })
     }
 
-    /// Mints the proof that no effect has happened yet. This is the only way
-    /// to obtain an [`AbsentProof`], so no code path can mark an operation
-    /// `Attempting` without having observed its absence first.
+    /// The only way to obtain an [`AbsentProof`]: marking an operation `Attempting` needs an `Absent` observation in
+    /// hand. That the observation came from querying the provider is up to the provider adapters.
     pub fn absent_proof(&self) -> Option<AbsentProof> {
         matches!(self, Self::Absent).then_some(AbsentProof(()))
     }
@@ -174,8 +173,7 @@ impl ProviderObservationV1 {
     }
 }
 
-/// Proof, obtainable only from [`ProviderObservationV1::Absent`], that a
-/// provider was queried and held nothing for this operation.
+/// Proof, obtainable only from [`ProviderObservationV1::Absent`], that an `Absent` observation was held.
 #[derive(Debug)]
 pub struct AbsentProof(());
 

@@ -248,6 +248,24 @@ impl CommandRunner for RealGit {
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        stdin: &[u8],
+    ) -> Result<CommandOutput, CommandError> {
+        let mut command = crate::vcs::tests::hermetic(program);
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd));
+        crate::vcs::tests::output_with_stdin(command, program, stdin)
+    }
 }
 
 fn real_git(dir: &Path, args: &[&str]) {
@@ -356,19 +374,22 @@ fn probes_tell_an_absent_answer_from_a_failure_against_real_git() {
     assert_eq!(git.read_at("HEAD", Path::new("nope.txt")).unwrap(), None);
     let named_a = [Pathspec::named_anywhere("a.txt")];
     assert_eq!(
-        git.files_containing_at("HEAD", "NEEDLE", &named_a).unwrap(),
+        git.files_containing_at("HEAD", &["NEEDLE"], &named_a).unwrap(),
         [PathBuf::from("a.txt")]
     );
-    assert!(git.files_containing_at("HEAD", "absent", &named_a).unwrap().is_empty());
     assert!(git
-        .files_containing_at("HEAD", "needle", &[Pathspec::named_anywhere("[a].txt")])
+        .files_containing_at("HEAD", &["absent"], &named_a)
+        .unwrap()
+        .is_empty());
+    assert!(git
+        .files_containing_at("HEAD", &["needle"], &[Pathspec::named_anywhere("[a].txt")])
         .unwrap()
         .is_empty());
     assert!(git.commit_adding(Path::new("a.txt")).unwrap().is_some());
     assert_eq!(git.commit_adding(Path::new("nope.txt")).unwrap(), None);
 
     // A searched revision that does not exist is a failure, not "no matches".
-    assert!(git.files_containing_at("no-such-ref", "needle", &named_a).is_err());
+    assert!(git.files_containing_at("no-such-ref", &["needle"], &named_a).is_err());
 }
 
 #[test]
@@ -381,7 +402,7 @@ fn probes_fail_loudly_outside_a_git_repository_against_real_git() {
     assert!(git.path_exists_at("HEAD", Path::new("a.txt")).is_err());
     assert!(git.read_at("HEAD", Path::new("a.txt")).is_err());
     assert!(git
-        .files_containing_at("HEAD", "x", &[Pathspec::named_anywhere("a")])
+        .files_containing_at("HEAD", &["x"], &[Pathspec::named_anywhere("a")])
         .is_err());
     assert!(git.commit_adding(Path::new("a.txt")).is_err());
     assert!(git.list_tags(None).is_err());

@@ -36,7 +36,7 @@ fn tag_evidence() -> ProviderEvidenceV1 {
 }
 fn done_state(i: &ReleaseIntentV1) -> ReleaseExecutionStateV1 {
     let mut st = ReleaseExecutionStateV1::new(i, envelope(i)).unwrap();
-    for o in &i.operations {
+    for o in i.operations() {
         st.apply(
             o.id(),
             &OperationEvent::Attempt {
@@ -114,7 +114,7 @@ fn receipt_records_the_evidence_in_state_and_needs_every_operation_terminal() {
     let i = intent();
     let st = done_state(&i);
     let receipt = ReleaseReceiptV1::from_state(&i, &st).unwrap();
-    for o in &i.operations {
+    for o in i.operations() {
         assert_eq!(
             receipt.observation(o.id()),
             Some(&ProviderObservationV1::Exact {

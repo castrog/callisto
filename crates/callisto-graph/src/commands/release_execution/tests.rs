@@ -297,6 +297,16 @@ impl callisto_model::CommandRunner for BrokenLocalGit {
             stderr: stderr.to_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 /// A local tag lookup that fails fatally must stop the run at the observation: no tag is created, nothing is
@@ -370,9 +380,9 @@ fn an_observation_that_errors_never_reaches_the_effect() {
 fn reconciliation_requires_transitive_exact_successes() {
     let intent = intent();
     let mut state = pending_state(&intent);
-    let publish = intent.operations[0].id().clone();
-    let tag = intent.operations[1].id().clone();
-    let forge = intent.operations[2].id().clone();
+    let publish = intent.operations()[0].id().clone();
+    let tag = intent.operations()[1].id().clone();
+    let forge = intent.operations()[2].id().clone();
 
     assert_eq!(eligible_operations(&intent, &state), std::slice::from_ref(&publish));
     publish_operation(&mut state, &publish);
@@ -384,8 +394,8 @@ fn reconciliation_requires_transitive_exact_successes() {
 #[test]
 fn non_successful_or_attempting_prerequisites_never_make_dependents_eligible() {
     let intent = intent();
-    let publish = intent.operations[0].id().clone();
-    let tag = intent.operations[1].id().clone();
+    let publish = intent.operations()[0].id().clone();
+    let tag = intent.operations()[1].id().clone();
     let mut state = pending_state(&intent);
     state.apply(&publish, &attempt_event()).unwrap();
     assert!(eligible_operations(&intent, &state).is_empty());
@@ -404,9 +414,9 @@ fn non_successful_or_attempting_prerequisites_never_make_dependents_eligible() {
 #[test]
 fn direct_success_cannot_hide_an_unsatisfied_transitive_prerequisite() {
     let intent = intent();
-    let publish = intent.operations[0].id().clone();
-    let tag = intent.operations[1].id().clone();
-    let forge = intent.operations[2].id().clone();
+    let publish = intent.operations()[0].id().clone();
+    let tag = intent.operations()[1].id().clone();
+    let forge = intent.operations()[2].id().clone();
     let mut state = pending_state(&intent);
 
     // The state machine does not own DAG policy; a tag recorded before its publish must still fail closed for the forge operation.
@@ -478,7 +488,7 @@ fn an_issued_registry_publish_unlocks_registry_publishes_but_not_the_tag() {
 fn quiescent_incomplete_state_is_never_successful() {
     let intent = intent();
     let mut state = pending_state(&intent);
-    state.apply(intent.operations[0].id(), &attempt_event()).unwrap();
+    state.apply(intent.operations()[0].id(), &attempt_event()).unwrap();
 
     assert!(matches!(
         require_terminal_success(&intent, &state),
@@ -490,7 +500,7 @@ fn quiescent_incomplete_state_is_never_successful() {
 fn every_verified_terminal_success_allows_completion() {
     let intent = intent();
     let mut state = pending_state(&intent);
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         state
             .apply(operation.id(), &already_satisfied_event(operation.id()))
             .unwrap();

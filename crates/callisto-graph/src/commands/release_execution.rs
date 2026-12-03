@@ -126,7 +126,7 @@ fn apply(
 /// success state.
 fn require_terminal_success(intent: &ReleaseIntentV1, state: &ReleaseExecutionStateV1) -> Result<(), GraphError> {
     let count = intent
-        .operations
+        .operations()
         .iter()
         .filter(|operation| {
             !state
@@ -148,7 +148,7 @@ fn require_verified_artifact_manifest(
     intent: &ReleaseIntentV1,
     artifacts: Option<&VerifiedArtifactManifest<'_>>,
 ) -> Result<(), GraphError> {
-    match (intent.artifact_slots.is_empty(), artifacts) {
+    match (intent.artifact_slots().is_empty(), artifacts) {
         (true, None) => Ok(()),
         (true, Some(artifacts)) if callisto_model::has_sealable_publishes(intent) => {
             require_artifact_manifest_matches_intent(intent, Some(artifacts.manifest()))
@@ -170,7 +170,7 @@ fn require_artifact_manifest_matches_intent(
     intent: &ReleaseIntentV1,
     artifacts: Option<&callisto_model::ArtifactManifestV1>,
 ) -> Result<(), GraphError> {
-    match (intent.artifact_slots.is_empty(), artifacts) {
+    match (intent.artifact_slots().is_empty(), artifacts) {
         (true, None) => Ok(()),
         (true, Some(manifest)) | (false, Some(manifest)) => manifest
             .validate_for_intent(intent)
@@ -186,7 +186,7 @@ fn require_artifact_manifest_matches_intent(
 pub(crate) fn operation_dag(intent: &ReleaseIntentV1) -> Result<Dag<ReleaseOperationId>, GraphError> {
     Dag::from_nodes(
         intent
-            .operations
+            .operations()
             .iter()
             .map(|operation| (operation.id().clone(), operation.prerequisites().to_vec())),
         Order::Key,

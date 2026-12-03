@@ -32,6 +32,19 @@ impl CommandRunner for Routed {
     fn run(&self, program: &str, args: &[&str], cwd: &Path) -> Result<CommandOutput, CommandError> {
         GitRunner.run_with_env(program, args, cwd, &[("GIT_SSH_COMMAND", self.ssh.as_str())])
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        if program == "git" && matches!(args.first(), Some(&("push" | "ls-remote"))) {
+            return self.run(program, args, cwd);
+        }
+        callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 /// A work repository with two commits and the bare repositories `fetch.git`, `push.git` and `wrong.git` beside it.

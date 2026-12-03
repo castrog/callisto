@@ -7,11 +7,11 @@ use crate::release::*;
 
 pub(super) fn test_envelope(intent: &ReleaseIntentV1) -> ReleaseRunEnvelopeV1 {
     let orchestration = intent
-        .artifact_slots
+        .artifact_slots()
         .first()
         .map(|slot| slot.attestation_policy.workflow_commit.clone())
         .unwrap_or_else(|| CommitSha::parse(&"b".repeat(40)).unwrap());
-    let manifest = (!intent.artifact_slots.is_empty()).then(|| ArtifactDigest::from_bytes(b"manifest"));
+    let manifest = (!intent.artifact_slots().is_empty()).then(|| ArtifactDigest::from_bytes(b"manifest"));
     ReleaseRunEnvelopeV1::new(orchestration, intent, manifest).unwrap()
 }
 

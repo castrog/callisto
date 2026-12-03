@@ -99,7 +99,7 @@ impl ReleaseRunEnvelopeV1 {
         intent: &ReleaseIntentV1,
         artifact_manifest_digest: Option<ArtifactDigest>,
     ) -> Result<Self, ReleaseRunEnvelopeError> {
-        let release_source_revision = match &intent.snapshot.source {
+        let release_source_revision = match intent.snapshot().source() {
             SourceIdentity::GitCommit { sha } => sha.clone(),
             SourceIdentity::HermeticContent { .. } => return Err(ReleaseRunEnvelopeError::NonGitReleaseSource),
         };
@@ -107,7 +107,7 @@ impl ReleaseRunEnvelopeV1 {
             schema_version: Self::SCHEMA_VERSION,
             orchestration_revision,
             release_source_revision,
-            intent_digest: intent.digest.clone(),
+            intent_digest: intent.digest().clone(),
             artifact_manifest_digest,
         };
         envelope.validate_for_intent(intent)?;
@@ -124,11 +124,11 @@ impl ReleaseRunEnvelopeV1 {
 
     /// Cross-field validity against the exact intent this run releases.
     pub fn validate_for_intent(&self, intent: &ReleaseIntentV1) -> Result<(), ReleaseRunEnvelopeError> {
-        if self.intent_digest != intent.digest {
+        if self.intent_digest != *intent.digest() {
             return Err(ReleaseRunEnvelopeError::MismatchedIntent);
         }
-        let sealable = !intent.artifact_slots.is_empty() || super::has_sealable_publishes(intent);
-        match (intent.artifact_slots.is_empty(), &self.artifact_manifest_digest) {
+        let sealable = !intent.artifact_slots().is_empty() || super::has_sealable_publishes(intent);
+        match (intent.artifact_slots().is_empty(), &self.artifact_manifest_digest) {
             (false, None) => return Err(ReleaseRunEnvelopeError::MissingArtifactManifest),
             (true, Some(_)) if !sealable => return Err(ReleaseRunEnvelopeError::UnexpectedArtifactManifest),
             _ => {}
@@ -136,12 +136,12 @@ impl ReleaseRunEnvelopeV1 {
         // The coordinator that built and attested the binaries is the same
         // revision the slots' attestation policy pins; a receipt must not be
         // able to name a coordinator that did not produce these artifacts.
-        for slot in &intent.artifact_slots {
+        for slot in intent.artifact_slots() {
             if slot.attestation_policy.workflow_commit != self.orchestration_revision {
                 return Err(ReleaseRunEnvelopeError::MismatchedOrchestrationRevision);
             }
         }
-        match &intent.snapshot.source {
+        match intent.snapshot().source() {
             SourceIdentity::GitCommit { sha } if sha == &self.release_source_revision => Ok(()),
             SourceIdentity::GitCommit { .. } => Err(ReleaseRunEnvelopeError::MismatchedReleaseSource),
             SourceIdentity::HermeticContent { .. } => Err(ReleaseRunEnvelopeError::NonGitReleaseSource),
@@ -206,10 +206,10 @@ impl ReleaseExecutionStateV1 {
             .validate_for_intent(intent)
             .map_err(ReleaseStateError::InvalidEnvelope)?;
         Ok(Self {
-            intent_digest: intent.digest.clone(),
+            intent_digest: intent.digest().clone(),
             envelope,
             operations: intent
-                .operations
+                .operations()
                 .iter()
                 .map(|operation| (operation.id.clone(), OperationState::Pending))
                 .collect(),
@@ -229,13 +229,17 @@ impl ReleaseExecutionStateV1 {
 
     /// Validates that this state belongs to this exact intent and operation roster.
     pub fn validate_for_intent(&self, intent: &ReleaseIntentV1) -> Result<(), ReleaseStateError> {
-        if self.intent_digest != intent.digest {
+        if self.intent_digest != *intent.digest() {
             return Err(ReleaseStateError::MismatchedIntent);
         }
         self.envelope
             .validate_for_intent(intent)
             .map_err(ReleaseStateError::InvalidEnvelope)?;
-        let expected: BTreeSet<_> = intent.operations.iter().map(|operation| operation.id.clone()).collect();
+        let expected: BTreeSet<_> = intent
+            .operations()
+            .iter()
+            .map(|operation| operation.id.clone())
+            .collect();
         let actual: BTreeSet<_> = self.operations.keys().cloned().collect();
         if actual != expected {
             return Err(ReleaseStateError::MismatchedOperationRoster);
@@ -457,13 +461,17 @@ impl ReleaseReceiptV1 {
 
     /// Validates exact intent and operation-roster binding before reconciliation.
     pub fn validate_for_intent(&self, intent: &ReleaseIntentV1) -> Result<(), ReleaseReceiptError> {
-        if self.intent_digest != intent.digest {
+        if self.intent_digest != *intent.digest() {
             return Err(ReleaseReceiptError::MismatchedIntent);
         }
         self.envelope
             .validate_for_intent(intent)
             .map_err(ReleaseReceiptError::InvalidEnvelope)?;
-        let expected: BTreeSet<_> = intent.operations.iter().map(|operation| operation.id.clone()).collect();
+        let expected: BTreeSet<_> = intent
+            .operations()
+            .iter()
+            .map(|operation| operation.id.clone())
+            .collect();
         let actual: BTreeSet<_> = self.outcomes.keys().cloned().collect();
         if actual != expected {
             return Err(ReleaseReceiptError::MismatchedOperationRoster);

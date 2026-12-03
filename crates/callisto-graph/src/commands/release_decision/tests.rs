@@ -28,8 +28,8 @@ fn decision_is_canonical_and_ecosystem_qualified() {
         },
     ])
     .unwrap();
-    assert_eq!(first.entries[0].package.to_string(), "cargo/demo");
-    assert_ne!(first.entries[0].package, first.entries[1].package);
+    assert_eq!(first.entries()[0].package.to_string(), "cargo/demo");
+    assert_ne!(first.entries()[0].package, first.entries()[1].package);
 }
 
 #[test]
@@ -99,6 +99,16 @@ impl CommandRunner for FixedBlobRunner {
             stdout: self.0.to_string(),
             stderr: String::new(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -727,7 +737,7 @@ fn selecting_one_fixed_group_member_retains_its_lockstep_siblings() {
 
     let decision = derive_selected_release_decision(&workspace, &plan, &[cli]).unwrap();
 
-    let released: Vec<String> = decision.entries.iter().map(|e| e.package.to_string()).collect();
+    let released: Vec<String> = decision.entries().iter().map(|e| e.package.to_string()).collect();
     assert!(
         released.iter().any(|p| p.ends_with("plugin")),
         "fixed sibling dropped: {released:?}"
@@ -851,8 +861,8 @@ fn selection_matches_exact_ecosystem_and_name_only() {
     let exact = ReleasePackageId::new(Ecosystem::Cargo, "pkg-a").unwrap();
     let decision =
         derive_selected_release_decision(&workspace, &plan_bumping("pkg-a"), std::slice::from_ref(&exact)).unwrap();
-    assert_eq!(decision.entries.len(), 1);
-    assert_eq!(decision.entries[0].package, exact);
+    assert_eq!(decision.entries().len(), 1);
+    assert_eq!(decision.entries()[0].package, exact);
 }
 
 /// A package that names its workspace with `package.workspace` can move from one workspace to another in a release

@@ -779,3 +779,52 @@ fn a_changeset_with_an_unresolved_entry_applies_nothing_on_any_run() {
         assert!(root.join(".changeset/typo.md").exists());
     }
 }
+
+/// The version `callisto version` gives Cargo `foo`, which entered a pre cycle under the bare key `foo` beside `extra`
+/// keys, then moved and was joined by an npm `foo`: the shared key is attributed from the commit that added `pre.json`.
+fn moved_cargo_foo_version_beside_pre_keys(extra: &[String]) -> String {
+    let dir = empty_repo();
+    let root = dir.path();
+    let workspace = |member: &str| format!("[workspace]\nmembers = [\"{member}\"]\nresolver = \"2\"\n");
+    fs::write(root.join("Cargo.toml"), workspace("old/foo")).unwrap();
+    write_manifest(root, "old/foo/Cargo.toml", cargo_manifest("foo", "1.0.0"));
+    fs::write(root.join("old/foo/lib.rs"), "\n").unwrap();
+    let mut keys = serde_json::Map::new();
+    keys.insert("foo".to_owned(), "1.0.0".into());
+    for key in extra {
+        keys.insert(key.clone(), "1.0.0".into());
+    }
+    let pre = serde_json::json!({"mode": "pre", "tag": "alpha", "initialVersions": keys, "changesets": []});
+    fs::write(root.join(".changeset/pre.json"), format!("{pre}\n")).unwrap();
+    commit(root, "enter pre with cargo foo");
+    fs::create_dir_all(root.join("new")).unwrap();
+    git(root, &["mv", "old/foo", "new/foo"]);
+    fs::write(root.join("Cargo.toml"), workspace("new/foo")).unwrap();
+    write_manifest(root, "packages/foo/package.json", npm_manifest("foo", "3.0.0"));
+    commit(root, "move cargo foo and add an npm foo");
+    add_changeset(root, "fix", "cargo/foo", "patch");
+
+    run_ok(root, &["version", "--no-refresh-lockfiles"]);
+    let manifest = fs::read_to_string(root.join("new/foo/Cargo.toml")).unwrap();
+    manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("version = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_shared_baseline_key_is_attributed_beside_thousands_of_removed_package_keys() {
+    let removed: Vec<String> = (0..8_831)
+        .map(|i| format!("removed-{i:07}-{}", "a".repeat(170)))
+        .collect();
+    assert_eq!(moved_cargo_foo_version_beside_pre_keys(&[]), "1.0.1-alpha.0");
+    assert_eq!(moved_cargo_foo_version_beside_pre_keys(&removed), "1.0.1-alpha.0");
+}
+
+#[test]
+fn a_junk_baseline_key_does_not_block_a_valid_package() {
+    let junk = ["\0", "foo\0", "line\nbreak", "foo\r", "-e", "--", " "].map(String::from);
+    assert_eq!(moved_cargo_foo_version_beside_pre_keys(&junk), "1.0.1-alpha.0");
+}

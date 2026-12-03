@@ -423,15 +423,28 @@ impl GitAccess<'_> {
         Err(probe_failed(&args, &self.root, &output))
     }
 
-    /// Files in `rev`'s tree matching one of `pathspecs` whose text contains `needle`, ignoring case.
+    /// Files in `rev`'s tree matching one of `pathspecs` with a line containing any of `needles`, ignoring case, from
+    /// one `git grep` that reads the needles on stdin, so their number is not bound by the argument list.
     ///
-    /// No match is an empty list; a revision that cannot be searched is an error.
+    /// git reads one needle per line and drops a trailing carriage return; a needle no line can hold (empty, or with a
+    /// line break or NUL) matches nothing. No match is an empty list; a revision that cannot be searched is an error.
     pub fn files_containing_at(
         &self,
         rev: &str,
-        needle: &str,
+        needles: &[&str],
         pathspecs: &[Pathspec],
     ) -> Result<Vec<PathBuf>, VcsError> {
+        let mut patterns = String::new();
+        for needle in needles
+            .iter()
+            .filter(|needle| !needle.is_empty() && !needle.contains(['\n', '\0']))
+        {
+            patterns.push_str(needle);
+            patterns.push('\n');
+        }
+        if patterns.is_empty() {
+            return Ok(Vec::new());
+        }
         // A user's `color.grep=always` would color the names, and `grep.fullName=true` make them repository-relative.
         let mut args = vec![
             "grep",
@@ -441,13 +454,15 @@ impl GitAccess<'_> {
             "-z",
             "-F",
             "-i",
-            "-e",
-            needle,
+            "-f",
+            "-",
             rev,
             "--",
         ];
         args.extend(pathspecs.iter().map(Pathspec::as_str));
-        let output = self.runner.run("git", &args, &self.root)?;
+        let output = self
+            .runner
+            .run_with_stdin("git", &args, &self.root, patterns.as_bytes())?;
         if output.exit_code == Some(1) {
             return Ok(Vec::new());
         }

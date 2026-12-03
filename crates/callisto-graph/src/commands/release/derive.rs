@@ -112,12 +112,12 @@ pub(crate) fn derive_release_intent_with_prepared<R: CommandRunner, D: Dependenc
 }
 
 pub(crate) fn artifact_policy_from_intent(intent: &ReleaseIntentV1) -> Result<Option<ArtifactBuildPolicy>, GraphError> {
-    let Some(first) = intent.artifact_slots.first() else {
+    let Some(first) = intent.artifact_slots().first() else {
         return Ok(None);
     };
     let policy = &first.attestation_policy;
     if intent
-        .artifact_slots
+        .artifact_slots()
         .iter()
         .any(|slot| slot.attestation_policy != *policy)
     {
@@ -271,19 +271,19 @@ fn select_packages<'w, R: CommandRunner, D: DependencyResolver>(
         let ids = crate::commands::release_decision::release_package_ids(&workspace.identity, package)?;
         if let Some(owner) = ids
             .iter()
-            .find(|id| decision.entries.iter().any(|entry| &entry.package == *id))
+            .find(|id| decision.entries().iter().any(|entry| &entry.package == *id))
         {
             owners.insert(package.id.clone(), owner.clone());
         }
         // Dedup: `release_package_ids` maps every canonical manifest, so two sharing an ecosystem would repeat an identity.
         for id in ids.into_iter().collect::<BTreeSet<_>>() {
-            if let Some(entry) = decision.entries.iter().find(|entry| entry.package == id) {
+            if let Some(entry) = decision.entries().iter().find(|entry| entry.package == id) {
                 selected.insert(id.clone(), (package, entry.target_version.clone()));
                 package_ids.entry(package.id.clone()).or_default().push(id);
             }
         }
     }
-    for entry in &decision.entries {
+    for entry in decision.entries() {
         let id = &entry.package;
         if !selected.contains_key(id) {
             return Err(GraphError::ReleasePackageNotSelected { package: id.clone() });

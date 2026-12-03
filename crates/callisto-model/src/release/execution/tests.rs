@@ -15,7 +15,7 @@ fn durable_native_receipts_preserve_bound_registry_evidence_and_roster() {
     for (ecosystem, raw) in native_versions() {
         let intent = native_intent_with_slot(ecosystem, raw);
         let mut state = pending_state(&intent);
-        for operation in &intent.operations {
+        for operation in intent.operations() {
             publish_operation(&mut state, operation.id());
         }
         let receipt = ReleaseReceiptV1::from_state(&intent, &state).unwrap();
@@ -24,7 +24,7 @@ fn durable_native_receipts_preserve_bound_registry_evidence_and_roster() {
         assert_eq!(decoded, receipt);
         decoded.validate_for_intent(&intent).unwrap();
         assert_eq!(serde_json::to_vec(&decoded).unwrap(), serialized);
-        let observation = decoded.observation(intent.operations[0].id()).unwrap();
+        let observation = decoded.observation(intent.operations()[0].id()).unwrap();
         let ProviderObservationV1::Exact {
             evidence: ProviderEvidenceV1::RegistryVersion { version, .. },
         } = observation
@@ -40,7 +40,7 @@ fn durable_native_receipts_preserve_bound_registry_evidence_and_roster() {
 fn native_receipts_reject_tampered_evidence_and_unsupported_schema() {
     let intent = native_intent_with_slot(Ecosystem::Pypi, "1.2.3");
     let mut state = pending_state(&intent);
-    for operation in &intent.operations {
+    for operation in intent.operations() {
         publish_operation(&mut state, operation.id());
     }
     let receipt = ReleaseReceiptV1::from_state(&intent, &state).unwrap();
