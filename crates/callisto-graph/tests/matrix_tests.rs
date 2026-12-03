@@ -18,6 +18,16 @@ impl callisto_model::CommandRunner for DummyRunner {
             stderr: String::new(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn napi_manifest_decl(name: &str) -> callisto_model::ManifestDecl {

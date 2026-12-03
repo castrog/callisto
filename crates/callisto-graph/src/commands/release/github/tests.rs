@@ -14,6 +14,16 @@ fn a_timed_out_gh_api_call_retries_and_settles() {
             assert_eq!(program, "gh");
             self.0.lock().unwrap().pop_front().expect("script exhausted")
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
     let runner = FlakyGh(std::sync::Mutex::new(
         vec![

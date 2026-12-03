@@ -60,6 +60,16 @@ fn no_objects_ask_nothing() {
         fn run(&self, _: &str, _: &[&str], _: &Path) -> Result<CommandOutput, CommandError> {
             panic!("no process for no objects");
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     assert!(batch_blobs(&Never, Path::new("."), &[]).unwrap().is_empty());

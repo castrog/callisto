@@ -41,6 +41,16 @@ impl CommandRunner for FakeGitToplevel {
             }),
         }
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn find(start: &Path) -> Result<PathBuf, LocateError> {
@@ -180,6 +190,16 @@ fn integrates_with_a_real_git_repository() {
                 stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
                 stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             })
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
         }
     }
 

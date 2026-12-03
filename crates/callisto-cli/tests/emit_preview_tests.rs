@@ -332,6 +332,17 @@ impl callisto_model::CommandRunner for RecordingRunner {
         self.programs.lock().unwrap().push(program.to_owned());
         callisto_cli::runner::CliCommandRunner.run(program, args, cwd)
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.programs.lock().unwrap().push(program.to_owned());
+        callisto_cli::runner::CliCommandRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 /// A package that has never been released has no last release to differ from, so a new project's first release PR does

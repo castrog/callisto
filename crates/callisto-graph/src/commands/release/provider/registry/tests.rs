@@ -235,6 +235,16 @@ impl CommandRunner for CargoFixtureRunner {
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        callisto_fixtures::git::GitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 fn exact_without_checksum(version: &str) -> ProviderObservationV1 {
@@ -448,6 +458,16 @@ impl CommandRunner for ScriptedNpm {
         assert_eq!(program, "npm");
         Ok(self.0.clone())
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn npm_output(exit_code: Option<i32>, stdout: &str, stderr: &str) -> CommandOutput {
@@ -511,6 +531,16 @@ impl CommandRunner for SequencedNpm {
         } else {
             outputs.front().expect("a scripted output").clone()
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -945,6 +975,16 @@ fn a_timed_out_curl_call_retries_and_settles() {
             assert_eq!(program, "curl");
             self.0.lock().unwrap().pop_front().expect("script exhausted")
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
     let runner = FlakyCurl(std::sync::Mutex::new(
         vec![
@@ -1065,6 +1105,16 @@ impl callisto_model::CommandRunner for RecordingRunner {
             stderr: String::new(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 struct EnvironmentFilterRunner(std::sync::Mutex<Vec<String>>);
@@ -1093,6 +1143,16 @@ impl callisto_model::CommandRunner for EnvironmentFilterRunner {
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
         *self.0.lock().unwrap() = removed.iter().map(|name| (*name).to_owned()).collect();
         self.run("", &[], Path::new(""))
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -1287,6 +1347,16 @@ impl callisto_model::CommandRunner for PackingRunner {
         _removed: &[&str],
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
         self.credential_free.lock().unwrap().push(program.to_owned());
+        self.run(program, args, cwd)
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
         self.run(program, args, cwd)
     }
 }
