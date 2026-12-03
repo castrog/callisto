@@ -389,20 +389,20 @@ fn validate_intent<'a, L: ProjectLocator, R: CommandRunner>(
 ) -> Result<ValidatedReleaseIntent<'a>, GraphError> {
     let root = canonical_root(root)?;
     let workspace = Workspace::load(root.clone(), locator, runner)?;
-    let trust = observe_git_trust(&workspace, received.trust_profile, checkout)?;
+    let trust = observe_git_trust(&workspace, received.trust_profile(), checkout)?;
     let source = source_from_trust(&trust);
     let artifact_policy = artifact_policy_from_intent(&received)?;
     // This is an integrity re-derivation, not a fresh plan: any diagnostic it would
     // raise was already surfaced when `received` was first derived.
     let (expected, prepared) = derive_release_intent_with_prepared(
         &workspace,
-        &received.decision,
+        received.decision(),
         source.clone(),
-        received.trust_profile,
+        received.trust_profile(),
         artifact_policy.as_ref(),
         &mut Vec::new(),
     )?;
-    let final_trust = observe_git_trust(&workspace, received.trust_profile, checkout)?;
+    let final_trust = observe_git_trust(&workspace, received.trust_profile(), checkout)?;
     if expected != received || final_trust != trust {
         return Err(GraphError::ReleaseIntentStale {
             reason: StaleReason::intent_differs_from_fresh_derivation(),

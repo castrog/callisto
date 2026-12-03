@@ -24,7 +24,7 @@ string_json_schema!(GitHubRepository);
 impl GitHubRepository {
     /// Parses an exact `owner/repo` GitHub repository identity.
     ///
-    /// A trailing `.git` on the repository is dropped and both parts are
+    /// Every trailing `.git` on the repository is dropped and both parts are
     /// lowercased. Both `owner` and `repo` must be non-empty, ASCII alphanumeric plus
     /// `-`, `_`, and `.`, and must not start or end with `-`. This is
     /// deliberately one charset rule applied uniformly to both parts,
@@ -39,7 +39,12 @@ impl GitHubRepository {
         if repo.contains('/') {
             return Err(GitHubRepositoryParseError::TooManyParts { raw: s.to_string() });
         }
-        let repo = repo.strip_suffix(".git").unwrap_or(repo);
+        // Lowercase before dropping `.git`, and drop every one, so the stored name parses back to itself.
+        let mut repo = repo.to_ascii_lowercase();
+        while let Some(stripped) = repo.strip_suffix(".git") {
+            repo.truncate(stripped.len());
+        }
+        let repo = repo.as_str();
         if matches!(owner, "." | "..") || matches!(repo, "." | "..") {
             return Err(GitHubRepositoryParseError::DotComponent { raw: s.to_string() });
         }

@@ -411,6 +411,12 @@ impl ReleaseOperation {
         id: ReleaseOperationId,
         mut prerequisites: Vec<ReleaseOperationId>,
     ) -> Result<Self, ReleaseOperationError> {
+        id.package
+            .check_version(&id.version)
+            .map_err(|source| ReleaseOperationError::ForeignVersion {
+                package: id.package.clone(),
+                source,
+            })?;
         id.validate_artifact_slot()?;
         prerequisites.sort();
         if prerequisites.iter().any(|prerequisite| prerequisite == &id) {
@@ -445,6 +451,11 @@ pub enum ReleaseOperationError {
     MismatchedArtifactSlot,
     #[error("platform package must be an npm name with a safe relative directory")]
     UnsafePlatformPackage,
+    #[error("release operation for {package}: {source}")]
+    ForeignVersion {
+        package: ReleasePackageId,
+        source: crate::VersionParseError,
+    },
 }
 
 /// A registry key from `[registries.<name>]`, `publish-to` or a durable intent. It reaches argv (`cargo publish

@@ -234,7 +234,7 @@ fn release(
     if let Some(receipt) = &receipt {
         receipt.probe()?;
     }
-    let callisto_model::SourceIdentity::GitCommit { sha } = &intent.snapshot.source else {
+    let callisto_model::SourceIdentity::GitCommit { sha } = intent.snapshot().source() else {
         return Err(CliError::ReleaseEnvelopeInvalid {
             detail: "a local release source must be a Git commit".to_owned(),
         });
@@ -263,7 +263,7 @@ fn release(
             global.dry_run,
         )?,
         OutputFormat::Text => {
-            let released = capability.intent().decision.entries.len();
+            let released = capability.intent().decision().entries().len();
             match &receipt_path {
                 Some(path) => emit_line(&format!(
                     "Released {released} package(s); receipt saved to {}",
@@ -390,9 +390,9 @@ fn render_release_plan(intent: &ReleaseIntentV1, use_color: bool) -> String {
         out.push_str(&render_release_plan_table(intent));
         return out;
     }
-    for entry in &intent.decision.entries {
+    for entry in intent.decision().entries() {
         out.push_str(&format!("  {} {}\n", entry.package, entry.target_version));
-        for operation in intent.operations.iter().filter(|op| op.id().package == entry.package) {
+        for operation in intent.operations().iter().filter(|op| op.id().package == entry.package) {
             out.push_str(&format!("    - {}\n", describe_operation(operation)));
         }
     }
@@ -408,9 +408,9 @@ fn render_release_plan_table(intent: &ReleaseIntentV1) -> String {
     table.force_no_tty().enforce_styling();
     table.load_style(UTF8_FULL);
     table.set_header(vec!["Package", "Version", "Operations"]);
-    for entry in &intent.decision.entries {
+    for entry in intent.decision().entries() {
         let steps: Vec<String> = intent
-            .operations
+            .operations()
             .iter()
             .filter(|op| op.id().package == entry.package)
             .map(describe_operation)
@@ -614,7 +614,7 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
     if args.seal_npm && callisto_model::npm_publishes(&intent).is_empty() {
         return Err(CliError::ReleaseNoSealablePublishes { ecosystem: "npm" });
     }
-    if intent.artifact_slots.is_empty() && !args.seal_python && !args.seal_npm {
+    if intent.artifact_slots().is_empty() && !args.seal_python && !args.seal_npm {
         return Err(CliError::ReleaseNoArtifactSlots);
     }
     let artifact_dir = global.resolve_file_arg(&args.artifact_dir);
@@ -622,11 +622,14 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
         source,
         path: Some(artifact_dir.clone()),
     })?;
-    if !matches!(intent.snapshot.source, callisto_model::SourceIdentity::GitCommit { .. }) {
+    if !matches!(
+        intent.snapshot().source(),
+        callisto_model::SourceIdentity::GitCommit { .. }
+    ) {
         return Err(CliError::ReleaseManifestSourceNotGit);
     }
-    let mut entries = Vec::with_capacity(intent.artifact_slots.len());
-    for slot in &intent.artifact_slots {
+    let mut entries = Vec::with_capacity(intent.artifact_slots().len());
+    for slot in intent.artifact_slots() {
         let path = root.join(&slot.asset_name);
         let metadata = std::fs::symlink_metadata(&path).map_err(|source| CliError::Io {
             source,
@@ -909,7 +912,7 @@ fn execute(args: ReleaseExecuteArgs, global: &GlobalArgs) -> Result<ExitCode, Cl
     let sealed_files = manifest
         .as_ref()
         .is_some_and(|manifest| !manifest.distributions.is_empty());
-    let needs_artifacts = sealed_files || !intent.artifact_slots.is_empty();
+    let needs_artifacts = sealed_files || !intent.artifact_slots().is_empty();
     let artifact_dir = args.artifact_dir.as_deref().map(|dir| global.resolve_file_arg(dir));
     let verified_artifacts = match (manifest.as_ref(), artifact_dir.as_deref()) {
         (None, None) if !needs_artifacts => None,
@@ -942,7 +945,7 @@ fn execute(args: ReleaseExecuteArgs, global: &GlobalArgs) -> Result<ExitCode, Cl
         .as_ref()
         .and_then(|release| release.forge_repository.as_ref())
         && let Some(slot) = intent
-            .artifact_slots
+            .artifact_slots()
             .iter()
             .find(|slot| slot.attestation_policy.repository != *configured)
     {

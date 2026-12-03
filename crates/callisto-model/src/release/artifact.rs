@@ -64,6 +64,12 @@ impl ArtifactSlotId {
         workflow_path: impl Into<String>,
         workflow_commit: CommitSha,
     ) -> Result<Self, ArtifactSlotError> {
+        package
+            .check_version(&version)
+            .map_err(|source| ArtifactSlotError::ForeignVersion {
+                package: package.clone(),
+                source,
+            })?;
         let platform = platform.into();
         let asset_name = asset_name.into();
         let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
@@ -197,14 +203,14 @@ impl ArtifactManifestV1 {
         mut entries: Vec<ArtifactManifestEntryV1>,
         mut distributions: Vec<DistributionSetV1>,
     ) -> Result<Self, ArtifactManifestError> {
-        let SourceIdentity::GitCommit { sha } = &intent.snapshot.source else {
+        let SourceIdentity::GitCommit { sha } = intent.snapshot().source() else {
             return Err(ArtifactManifestError::NonGitSource);
         };
         entries.sort_by(|left, right| left.slot.cmp(&right.slot));
         if entries.windows(2).any(|pair| pair[0].slot == pair[1].slot) {
             return Err(ArtifactManifestError::DuplicateSlot);
         }
-        let expected = &intent.artifact_slots;
+        let expected = intent.artifact_slots();
         if entries.iter().map(|entry| &entry.slot).ne(expected.iter()) {
             return Err(ArtifactManifestError::MismatchedSlotRoster);
         }
@@ -224,7 +230,7 @@ impl ArtifactManifestV1 {
         validate_distributions(intent, &entries, &distributions)?;
         Ok(Self {
             schema_version: Self::SCHEMA_VERSION,
-            intent_digest: intent.digest.clone(),
+            intent_digest: intent.digest().clone(),
             source_commit: sha.clone(),
             entries,
             distributions,
@@ -238,10 +244,10 @@ impl ArtifactManifestV1 {
     }
 
     pub fn validate_for_intent(&self, intent: &ReleaseIntentV1) -> Result<(), ArtifactManifestError> {
-        if self.schema_version != Self::SCHEMA_VERSION || self.intent_digest != intent.digest {
+        if self.schema_version != Self::SCHEMA_VERSION || self.intent_digest != *intent.digest() {
             return Err(ArtifactManifestError::MismatchedIntent);
         }
-        match &intent.snapshot.source {
+        match intent.snapshot().source() {
             SourceIdentity::GitCommit { sha } if sha == &self.source_commit => {}
             SourceIdentity::GitCommit { .. } => return Err(ArtifactManifestError::MismatchedSourceCommit),
             SourceIdentity::HermeticContent { .. } => return Err(ArtifactManifestError::NonGitSource),
@@ -253,7 +259,7 @@ impl ArtifactManifestV1 {
 /// The versions the intent publishes to a Python registry.
 pub fn python_publishes(intent: &ReleaseIntentV1) -> Vec<(&ReleasePackageId, String)> {
     let mut publishes: Vec<_> = intent
-        .operations
+        .operations()
         .iter()
         .map(|operation| operation.id())
         .filter(|id| id.package.ecosystem() == Ecosystem::Pypi)
@@ -268,7 +274,7 @@ pub fn python_publishes(intent: &ReleaseIntentV1) -> Vec<(&ReleasePackageId, Str
 /// The versions the intent publishes to a Cargo registry.
 pub fn cargo_publishes(intent: &ReleaseIntentV1) -> Vec<(&ReleasePackageId, String)> {
     let mut publishes: Vec<_> = intent
-        .operations
+        .operations()
         .iter()
         .map(|operation| operation.id())
         .filter(|id| id.package.ecosystem() == Ecosystem::Cargo)
@@ -284,7 +290,7 @@ pub fn cargo_publishes(intent: &ReleaseIntentV1) -> Vec<(&ReleasePackageId, Stri
 /// a registry publish, or the platform package of a platform publish.
 pub fn npm_publishes(intent: &ReleaseIntentV1) -> Vec<(&ReleasePackageId, String)> {
     let mut publishes: Vec<_> = intent
-        .operations
+        .operations()
         .iter()
         .map(|operation| operation.id())
         .filter_map(|id| {
@@ -389,6 +395,11 @@ fn validate_npm_set(set: &DistributionSetV1) -> Result<(), ArtifactManifestError
 pub enum ArtifactSlotError {
     #[error("artifact slot platform and asset name must be safe relative identifiers")]
     UnsafeSlotComponent,
+    #[error("artifact slot for {package}: {source}")]
+    ForeignVersion {
+        package: ReleasePackageId,
+        source: crate::VersionParseError,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

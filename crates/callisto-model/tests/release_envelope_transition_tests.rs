@@ -241,7 +241,7 @@ fn envelope_rejects_each_cross_field_mismatch() {
 #[test]
 fn observation_rejects_evidence_that_does_not_match_the_operation_role() {
     let intent = tag_intent();
-    let tag = intent.operations[0].id().clone();
+    let tag = intent.operations()[0].id().clone();
     assert!(ReleaseOperationObservationV1::new(
         tag.clone(),
         ProviderObservationV1::Exact {
@@ -270,7 +270,7 @@ fn an_operation_can_never_be_marked_attempting_without_observing_absence() {
     let intent = tag_intent();
     let envelope = ReleaseRunEnvelopeV1::new(sha('b'), &intent, None).unwrap();
     let mut state = ReleaseExecutionStateV1::new(&intent, envelope).unwrap();
-    let operation = intent.operations[0].id().clone();
+    let operation = intent.operations()[0].id().clone();
 
     // The only constructor of an AbsentProof is an Absent observation.
     assert!(ProviderObservationV1::Exact {
@@ -292,4 +292,18 @@ fn an_operation_can_never_be_marked_attempting_without_observing_absence() {
         state.apply(&operation, &OperationEvent::Attempt { proof: absent_proof() }),
         Err(ReleaseStateError::InvalidTransition { .. })
     ));
+}
+
+/// `new` and `consuming` are the only ways to build or change a decision, so every decision decodes back to itself.
+#[test]
+fn a_built_decision_always_decodes_back() {
+    let entries = tag_intent().decision().entries().to_vec();
+    let mut renamed = entries.clone();
+    renamed[0].target_version = Version::semver(9, 9, 9);
+    let built = ReleaseDecisionV1::new(renamed).unwrap();
+    let consumed = built.clone().consuming([".changeset/a.md".to_string()]);
+    for decision in [built, consumed] {
+        let wire = serde_json::to_value(&decision).unwrap();
+        assert_eq!(serde_json::from_value::<ReleaseDecisionV1>(wire).unwrap(), decision);
+    }
 }

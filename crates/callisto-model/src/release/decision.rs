@@ -73,11 +73,11 @@ impl TryFrom<ReleaseDecisionEntryWire> for ReleaseDecisionEntry {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseDecisionV1 {
-    pub schema_version: u8,
-    pub entries: Vec<ReleaseDecisionEntry>,
+    schema_version: u8,
+    entries: Vec<ReleaseDecisionEntry>,
     /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted.
-    pub consumed_changesets: Vec<String>,
-    pub digest: DecisionDigest,
+    consumed_changesets: Vec<String>,
+    digest: DecisionDigest,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +138,12 @@ impl ReleaseDecisionV1 {
             return Err(ReleaseDecisionError::EmptyRoster);
         }
         for entry in &mut entries {
+            entry.package.check_version(&entry.target_version).map_err(|source| {
+                ReleaseDecisionError::ForeignVersion {
+                    package: entry.package.clone(),
+                    source,
+                }
+            })?;
             entry.reasons.sort();
             entry.reasons.dedup();
             if entry.reasons.is_empty() {
@@ -185,6 +191,29 @@ impl ReleaseDecisionV1 {
             digest,
         })
     }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    /// The approved roster, sorted by package.
+    pub fn entries(&self) -> &[ReleaseDecisionEntry] {
+        &self.entries
+    }
+
+    /// The roster, for building another decision from it.
+    pub fn into_entries(self) -> Vec<ReleaseDecisionEntry> {
+        self.entries
+    }
+
+    /// Workspace-relative, `/`-separated changeset paths the version commit deletes, sorted.
+    pub fn consumed_changesets(&self) -> &[String] {
+        &self.consumed_changesets
+    }
+
+    pub fn digest(&self) -> &DecisionDigest {
+        &self.digest
+    }
 }
 
 pub(super) fn decision_digest(entries: &[ReleaseDecisionEntry], consumed: &[String]) -> DecisionDigest {
@@ -216,6 +245,11 @@ pub enum ReleaseDecisionError {
     DuplicatePackage,
     #[error("release decision entry for {package} has no inclusion reason")]
     MissingReason { package: ReleasePackageId },
+    #[error("release decision entry for {package}: {source}")]
+    ForeignVersion {
+        package: ReleasePackageId,
+        source: VersionParseError,
+    },
     #[error("release decision claims divergent target versions for group `{group_id}`: {left} vs {right}")]
     DivergentGroupTarget {
         group_id: String,

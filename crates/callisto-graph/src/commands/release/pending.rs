@@ -86,7 +86,7 @@ pub fn pending_releases<R: CommandRunner, D: DependencyResolver>(
         pending.push(PendingRelease {
             source,
             packages: decision
-                .entries
+                .entries()
                 .iter()
                 .map(|entry| (entry.package.clone(), entry.target_version.clone()))
                 .collect(),
