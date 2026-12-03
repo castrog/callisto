@@ -323,6 +323,16 @@ fn test_snapshot_resolves_head_sha_through_the_command_runner() {
                 other => panic!("unexpected git invocation: {other:?}"),
             }
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     let head_sha = "b".repeat(40);

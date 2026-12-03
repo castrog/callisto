@@ -1323,6 +1323,16 @@ impl CommandRunner for StubRemoteHead {
         }
         RealGitRunner.run_with_timeout(program, args, cwd, timeout)
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        RealGitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 // Local `origin/HEAD` wins over everything else, including a live remote answer.
@@ -1550,6 +1560,16 @@ impl CommandRunner for FakeLsRemote {
             stderr: String::new(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 // An annotated tag resolves to its peeled (dereferenced) commit,
@@ -1606,6 +1626,16 @@ impl CommandRunner for NoGit {
         Err(CommandError::NotFound {
             program: program.to_owned(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -1987,6 +2017,16 @@ fn refreshed_programs(root: &Path, manifest: &str) -> Vec<String> {
                 stdout: String::new(),
                 stderr: String::new(),
             })
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &Path,
+            _stdin: &[u8],
+        ) -> Result<CommandOutput, CommandError> {
+            self.run(program, args, cwd)
         }
     }
     let version = |text| Version::parse(text, callisto_model::VersionGrammar::SemVer).unwrap();

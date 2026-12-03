@@ -247,6 +247,16 @@ fn stage_pre_json_failure_redacts_credential_from_error() {
                 stderr: "fatal: unable to access 'https://x-access-token:ghs_leaked_secret@github.com/org/repo.git/': The requested URL returned error: 403".to_string(),
             })
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     let err = stage_pre_json(&LeakyGitRunner, Path::new("."), Path::new(".changeset/pre.json"))

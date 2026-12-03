@@ -15,6 +15,16 @@ impl CommandRunner for ScriptedCommand {
     fn run(&self, _program: &str, _args: &[&str], _cwd: &std::path::Path) -> Result<CommandOutput, CommandError> {
         self.0.lock().unwrap().pop_front().expect("no more scripted results")
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn ok_output() -> CommandOutput {

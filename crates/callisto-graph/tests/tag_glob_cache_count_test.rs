@@ -93,14 +93,19 @@ impl CommandRunner for FakeGitTagRunner {
         &self,
         program: &str,
         args: &[&str],
-        cwd: &Path,
-        _stdin: &[u8],
-    ) -> Result<CommandOutput, CommandError> {
-        // The history search pipes its needles; batched reads stay unsupported, so lookups read one at a time.
-        if args.first() != Some(&"grep") {
-            return Err(CommandError::Unsupported {
-                program: program.to_owned(),
-                reason: "only the history search is scripted".to_owned(),
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        // No tag's commit holds a manifest, as the probes above find.
+        if args.first() == Some(&"cat-file") {
+            let stdout = String::from_utf8_lossy(stdin)
+                .lines()
+                .map(|object| format!("{object} missing\n"))
+                .collect();
+            return Ok(callisto_model::CommandOutput {
+                exit_code: Some(0),
+                stdout,
+                stderr: String::new(),
             });
         }
         self.run(program, args, cwd)
