@@ -9,6 +9,7 @@ import json, os, re, shutil, subprocess, sys
 DEFAULT = ".github/workflows/callisto-release.yml"
 CONFIG = "callisto.toml"
 PREFLIGHT_WORKFLOW = ".github/workflows/callisto-release-preflight.yml"
+HOLD_WORKFLOW = ".github/workflows/callisto-hold-release-pr.yml"
 BUILD_SCRIPT = ".github/scripts/build-release-artifact.sh"
 INSTALLER = ".github/actions/setup-callisto/scripts/install-callisto.sh"
 COORDINATOR_CONST_SRC = "crates/callisto-model/src/release/github.rs"
@@ -22,6 +23,9 @@ ALLOWED_WRITES = {
 }
 # The only secrets the publishing job may reference.
 EXECUTE_SECRETS = {"CARGO_REGISTRY_TOKEN"}
+RELEASE_SOURCE_REF = "${{ needs.release-candidate.outputs.release_source_sha }}"
+SOURCE_ROOT = '--source-root "$GITHUB_WORKSPACE/release-source"'
+HANDOFF_CMP = 'cmp "$intent_dir/release-intent.json" "$build_dir/release-intent/release-intent.json"'
 
 
 def load(path):
@@ -82,6 +86,34 @@ def check(path):
                 keep = name == "execute" and w.get("path") == "release-source"
                 if w.get("persist-credentials") is not keep:
                     errs.append(f"{name}: checkout persist-credentials must be {str(keep).lower()}")
+                if w.get("path") == "release-source" and w.get("ref") != RELEASE_SOURCE_REF:
+                    errs.append(f"{name}: the release-source checkout must be release_source_sha")
+            # Without --source-root the command reads the orchestration checkout, not the release source.
+            run = str(step.get("run", ""))
+            if re.search(r"callisto release (plan|execute)\b", run) and SOURCE_ROOT not in run:
+                errs.append(f"{name}: callisto release plan/execute must pass {SOURCE_ROOT}")
+
+    # Publishing and the release-PR refresh wait for the verification gate.
+    for name in ("version-pr", "execute"):
+        needs = jobs.get(name, {}).get("needs", [])
+        if "gate" not in ([needs] if isinstance(needs, str) else needs):
+            errs.append(f"{name} must need the gate job")
+    # Every matrix target's build is attested and assembled, so a new target cannot be left out.
+    for name in ("attest", "build"):
+        if not any(
+            (s.get("with") or {}).get("pattern") == "release-build-*" and (s.get("with") or {}).get("merge-multiple") is True
+            for s in jobs.get(name, {}).get("steps", [])
+        ):
+            errs.append(f"{name} must download every target build by the release-build-* pattern into one directory")
+    # Hold runs share one concurrency group, so two never both create the state comment.
+    hold_group = str((load(HOLD_WORKFLOW).get("concurrency") or {}).get("group", ""))
+    if not hold_group or "${{" in hold_group:
+        errs.append(f"{HOLD_WORKFLOW}: concurrency group must be one fixed name")
+    # The published artifacts are built by the recipe the preflight workflow proves on main.
+    preflight = load(PREFLIGHT_WORKFLOW)["jobs"].get("release-artifact-preflight", {})
+    for label, job in (("build-artifact", jobs.get("build-artifact", {})), (PREFLIGHT_WORKFLOW, preflight)):
+        if not any(BUILD_SCRIPT in str(s.get("run", "")) for s in job.get("steps", [])):
+            errs.append(f"{label} must build with {BUILD_SCRIPT}")
 
     # Only a GitHub-verified merge commit of the managed release PR on main is released.
     rc = jobs.get("release-candidate", {})
@@ -116,8 +148,11 @@ def check(path):
         s for s in ex.get("steps", [])
         if str(s.get("uses", "")).startswith("actions/checkout@") and (s.get("with") or {}).get("path") == "release-source"
     ]
-    if len(src) != 1 or src[0]["with"].get("ref") != "${{ needs.release-candidate.outputs.release_source_sha }}":
+    if len(src) != 1 or src[0]["with"].get("ref") != RELEASE_SOURCE_REF:
         errs.append("execute must check out release_source_sha")
+    # The build handoff carries the intent it was built for; it must be the one planning produced.
+    if not any(HANDOFF_CMP in str(s.get("run", "")) for s in ex.get("steps", [])):
+        errs.append("execute must compare the build handoff's intent with the planned intent")
     return errs
 
 

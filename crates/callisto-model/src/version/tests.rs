@@ -1,5 +1,5 @@
 use super::*;
-use crate::identity::assert_string_wire_schema;
+use crate::identity::assert_string_wire_encoding;
 use std::hash::Hash as _;
 
 #[test]
@@ -24,8 +24,6 @@ fn contextual_versions_use_native_grammar_without_fallback() {
     let error = Version::parse_for_ecosystem("1.2.3", Ecosystem::Maven).unwrap_err();
     assert_eq!(error.grammar, VersionGrammar::Maven);
     assert!(error.message.contains("no versioning implementation"));
-    let generic: Version = serde_json::from_str(r#""1.2.3""#).unwrap();
-    assert_eq!(generic.grammar(), VersionGrammar::SemVer);
 }
 
 #[test]
@@ -36,7 +34,7 @@ fn version_schema_describes_semver_and_pep440_strings() {
         ("1!2.3.post1.dev2", VersionGrammar::Pep440, "1!2.3.post1.dev2"),
     ] {
         let version = Version::parse(raw, grammar).unwrap();
-        assert_string_wire_schema(&version, "Version", wire);
+        assert_string_wire_encoding(&version, "Version", wire);
     }
 }
 
@@ -49,7 +47,7 @@ fn version_req_schema_describes_native_requirement_strings() {
         ("~=1.4.2", Ecosystem::Pypi, "~=1.4.2"),
     ] {
         let requirement = VersionReq::parse(raw, ecosystem).unwrap();
-        assert_string_wire_schema(&requirement, "VersionReq", wire);
+        assert_string_wire_encoding(&requirement, "VersionReq", wire);
     }
 }
 
@@ -107,15 +105,6 @@ fn parses_valid_semver_and_exposes_components() {
     assert_eq!(v.minor(), Some(2));
     assert_eq!(v.patch(), Some(3));
     assert!(!v.is_prerelease());
-}
-
-#[test]
-fn serde_version_roundtrips() {
-    let v = Version::parse("1.2.3", VersionGrammar::SemVer).unwrap();
-    let json = serde_json::to_string(&v).unwrap();
-    assert_eq!(json, "\"1.2.3\"");
-    let deserialized: Version = serde_json::from_str(&json).unwrap();
-    assert_eq!(v, deserialized);
 }
 
 #[test]
@@ -203,28 +192,6 @@ fn semver_whitespace_padded_input_is_rejected() {
     assert!(result.is_err());
 }
 
-/// `Version::deserialize` now mirrors
-/// `VersionReq::deserialize`'s multi-grammar fallback (see the doc comment
-/// on the `Deserialize` impl): SemVer is tried first since it is the
-/// strictest, most unambiguous grammar, and PEP 440 is tried only if
-/// SemVer parsing fails. A PEP-440-only version string (e.g. `1.2.3a1`,
-/// which SemVer rejects because of the bare `a1` suffix) now round-trips
-/// through `Version`'s serde impls and is recovered with
-/// `VersionGrammar::Pep440`.
-#[test]
-fn version_deserialize_falls_back_to_pep440_for_pep440_only_strings() {
-    // Valid under PEP 440, but not valid SemVer.
-    let pep440_only = Version::parse("1.2.3a1", VersionGrammar::Pep440).unwrap();
-    assert_eq!(pep440_only.grammar(), VersionGrammar::Pep440);
-
-    let json = serde_json::to_string(&pep440_only).unwrap();
-    assert_eq!(json, "\"1.2.3a1\"");
-
-    let round_tripped: Version = serde_json::from_str(&json).unwrap();
-    assert_eq!(round_tripped, pep440_only);
-    assert_eq!(round_tripped.grammar(), VersionGrammar::Pep440);
-}
-
 #[test]
 fn pep440_post_dev_version_is_not_prerelease() {
     // PEP 440 orders 1.2.3.post1.dev1 above 1.2.3, so it is not a prerelease; treating it as one
@@ -245,28 +212,6 @@ fn pep440_version_req_non_canonical_normalizes_for_eq() {
         upper, lower,
         ">=1.0.0A1 and >=1.0.0a1 are the same PEP 440 specifier and must be equal"
     );
-}
-
-/// A string that a genuinely malformed value under both grammars still
-/// produces a clear parse error, not a panic, and the error surfaces
-/// after both attempts have failed.
-#[test]
-fn version_deserialize_rejects_strings_invalid_under_both_grammars() {
-    let json = "\"not-a-version-at-all!!!\"";
-    let result: Result<Version, _> = serde_json::from_str(json);
-    assert!(result.is_err());
-}
-
-/// Residual ambiguity, documented on the `Deserialize` impl: a string
-/// that parses successfully under both grammars (e.g. plain
-/// `major.minor.patch`) always resolves to `VersionGrammar::SemVer`,
-/// since SemVer is tried first. This mirrors the same tradeoff already
-/// accepted by `VersionReq::deserialize`'s Cargo/Npm/Pypi fallback chain.
-#[test]
-fn version_deserialize_prefers_semver_when_string_is_valid_under_both_grammars() {
-    let json = "\"1.2.3\"";
-    let v: Version = serde_json::from_str(json).unwrap();
-    assert_eq!(v.grammar(), VersionGrammar::SemVer);
 }
 
 #[test]
@@ -324,29 +269,26 @@ fn version_req_ecosystem_returns_the_parsing_ecosystem() {
     assert_eq!(req.ecosystem(), Ecosystem::Npm);
 }
 
+/// The wire string carries no grammar, so a version or requirement is only ever read back with its ecosystem.
 #[test]
-fn version_req_serializes_and_round_trips_through_deserialize() {
-    let req = VersionReq::parse("^1.0", Ecosystem::Cargo).unwrap();
-    let json = serde_json::to_string(&req).unwrap();
-    assert_eq!(json, "\"^1.0\"");
+fn reading_a_version_back_with_its_ecosystem_keeps_its_grammar_and_requirement_meaning() {
+    let python = Version::parse_for_ecosystem("1.2.3", Ecosystem::Pypi).unwrap();
+    let wire = serde_json::to_value(&python).unwrap();
+    let read = Version::parse_for_ecosystem(wire.as_str().unwrap(), Ecosystem::Pypi).unwrap();
+    assert_eq!(read, python);
+    assert_eq!(read.grammar(), VersionGrammar::Pep440);
 
-    let reparsed: VersionReq = serde_json::from_str(&json).unwrap();
-    assert_eq!(reparsed.render(), "^1.0");
-}
-
-#[test]
-fn version_req_deserialize_falls_back_through_npm_and_pypi_when_not_valid_cargo_semver() {
-    // A range using PEP 440's compatible-release operator is not valid
-    // Cargo/Npm SemVer syntax, exercising VersionReq::deserialize's
-    // fallback all the way to its final Pypi attempt.
-    let json = "\"~=1.4.2\"";
-    let req: VersionReq = serde_json::from_str(json).unwrap();
-    assert_eq!(req.ecosystem(), Ecosystem::Pypi);
-}
-
-#[test]
-fn version_req_deserialize_rejects_strings_invalid_under_every_ecosystem() {
-    let json = "\"not a version requirement!!!\"";
-    let result: Result<VersionReq, _> = serde_json::from_str(json);
-    assert!(result.is_err());
+    let exact = VersionReq::parse("1.2.3", Ecosystem::Npm).unwrap();
+    let wire = serde_json::to_value(&exact).unwrap();
+    let read = VersionReq::parse(wire.as_str().unwrap(), Ecosystem::Npm).unwrap();
+    assert_eq!(read, exact);
+    let next_patch = Version::parse_for_ecosystem("1.2.4", Ecosystem::Npm).unwrap();
+    assert!(
+        !read.matches(&next_patch).unwrap(),
+        "an npm exact requirement does not admit 1.2.4"
+    );
+    assert!(VersionReq::parse("1.2.3", Ecosystem::Cargo)
+        .unwrap()
+        .matches(&next_patch)
+        .unwrap());
 }

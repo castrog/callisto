@@ -104,6 +104,40 @@ fn only_the_last_limit_release_commits_are_considered() {
     assert_eq!(sources(&pending(root, 1, None).unwrap()), [&newest]);
 }
 
+/// Commits a decision releasing `version` as an older build wrote it: another schema, no consumed changesets.
+fn older_build_release_commit(root: &Path, version: &str) -> CommitSha {
+    release_commit(root, version);
+    let path = root.join(DECISION);
+    let mut decision: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    decision["schemaVersion"] = serde_json::json!(2);
+    decision.as_object_mut().unwrap().remove("consumedChangesets");
+    std::fs::write(&path, serde_json::to_string_pretty(&decision).unwrap()).unwrap();
+    git(root, &["commit", "-q", "-a", "--amend", "--no-edit"]);
+    CommitSha::parse(&git(root, &["rev-parse", "HEAD"])).unwrap()
+}
+
+#[test]
+fn a_finished_release_an_older_build_made_ends_the_scan() {
+    let (dir, _) = fixture();
+    let root = dir.path();
+    older_build_release_commit(root, "1.0.0");
+    tag(root, "1.0.0");
+    let newest = release_commit(root, "1.1.0");
+    assert_eq!(sources(&pending(root, 10, None).unwrap()), [&newest]);
+}
+
+#[test]
+fn an_unfinished_release_an_older_build_made_is_refused() {
+    let (dir, _) = fixture();
+    let root = dir.path();
+    older_build_release_commit(root, "1.0.0");
+    let error = pending(root, 10, None).unwrap_err();
+    assert!(
+        matches!(error, GraphError::ReleaseDecisionDecode { ref message, .. } if message.contains("schema version 2")),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn a_repository_with_no_release_commits_has_nothing_pending() {
     let (dir, _) = fixture();

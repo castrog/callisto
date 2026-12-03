@@ -431,3 +431,59 @@ fn preview_serializes_with_a_schema_version_and_tagged_change_kinds() {
     assert_eq!(json["changes"][0]["kind"]["kind"], "fallback");
     assert_eq!(json["findings"][0]["id"], "compatible");
 }
+
+/// The preview is read back without the dependency's ecosystem, so a cascade target is kept as the text it renders.
+#[test]
+fn a_cascade_target_reads_back_as_the_version_text_it_was_written_with() {
+    let plan = VersionPlan {
+        bumps: vec![PlannedBump {
+            trigger: Some(BumpReason::Cascade {
+                via: PackageId::parse("pypi/core").unwrap(),
+                dep_kind: callisto_model::DepKind::Runtime,
+                spec: ">=1.0".to_owned(),
+                dependency_to: Version::parse_for_ecosystem("1.0.0-rc1", callisto_model::Ecosystem::Pypi).unwrap(),
+            }),
+            ..bump(Severity::Patch)
+        }],
+        rewrites: vec![],
+        platform_writes: vec![],
+        optional_dep_updates: vec![],
+        changelog_writes: vec![],
+        consumed_changesets: vec![],
+        archived_changesets: Vec::new(),
+        inferred: Default::default(),
+        pre_state_update: None,
+        pre_json_path: std::path::PathBuf::new(),
+        pre_json_original_text: None,
+        delete_pre_json: None,
+        diagnostics: vec![],
+    };
+    let preview = build_release_preview(&plan);
+    let read = ReleasePreview::from_json(&serde_json::to_string(&preview).unwrap()).unwrap();
+    assert_eq!(read, preview);
+    let Some(BumpReason::Cascade { dependency_to, .. }) = &read.packages[0].reason else {
+        panic!("expected a cascade reason");
+    };
+    assert_eq!(dependency_to, "1.0.0rc1");
+}
+
+#[test]
+fn preview_rejects_a_cascade_target_that_is_not_a_version() {
+    let reason = r#"{"kind":"cascade","via":"pypi/core","depKind":"runtime","spec":">=1.0","dependencyTo":"TARGET"}"#;
+    let package = r#"{"name":"app","releaseId":null,"ecosystem":"pypi","from":"1.0.0","to":"1.0.1","severity":"patch","reason":REASON}"#
+        .replace("REASON", reason);
+    let fallback = r#"{"kind":{"kind":"fallback","reason":REASON},"members":[]}"#.replace("REASON", reason);
+    for (packages, changes) in [(package.as_str(), ""), ("", fallback.as_str())] {
+        let json = format!(
+            r#"{{"schemaVersion":{RELEASE_PREVIEW_SCHEMA_VERSION},"packages":[{packages}],"changes":[{changes}],"bystanders":[],"findings":[]}}"#
+        );
+        assert!(
+            ReleasePreview::from_json(&json.replace("TARGET", "1.0.0rc1")).is_ok(),
+            "{json}"
+        );
+        assert!(
+            ReleasePreview::from_json(&json.replace("TARGET", "not a version")).is_err(),
+            "{json}"
+        );
+    }
+}

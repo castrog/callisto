@@ -1,5 +1,5 @@
 use schemars::JsonSchema;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::identity::string_json_schema;
 use crate::Ecosystem;
@@ -168,32 +168,6 @@ impl Serialize for Version {
     }
 }
 
-impl<'de> Deserialize<'de> for Version {
-    /// Generic (grammar-unaware) deserialization. `Version`'s serialized
-    /// form is just its raw string, carrying no grammar info, so this can
-    /// only guess by trying grammars in turn -- same as
-    /// `VersionReq::deserialize` does for Cargo/Npm/Pypi.
-    ///
-    /// SemVer is tried first (strictest, most unambiguous); PEP 440 only
-    /// if that fails. A string valid under both (e.g. `1.2.3`) always
-    /// resolves to `VersionGrammar::SemVer`, never `Pep440` -- same
-    /// residual-ambiguity tradeoff `VersionReq::deserialize` accepts.
-    ///
-    /// Callers who know the intended grammar ahead of time (a sibling
-    /// field names it, or the value's from a known-SemVer-only source
-    /// like a git tag) should use [`Version::parse`] with an explicit
-    /// [`VersionGrammar`] instead.
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        Version::parse(&s, VersionGrammar::SemVer)
-            .or_else(|_| Version::parse(&s, VersionGrammar::Pep440))
-            .map_err(serde::de::Error::custom)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ParsedVersionReq {
     SemVer(Vec<semver::VersionReq>),
@@ -345,19 +319,6 @@ impl Serialize for VersionReq {
         S: Serializer,
     {
         serializer.serialize_str(self.render())
-    }
-}
-
-impl<'de> Deserialize<'de> for VersionReq {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let s = String::deserialize(deserializer)?;
-        VersionReq::parse(&s, Ecosystem::Cargo)
-            .or_else(|_| VersionReq::parse(&s, Ecosystem::Npm))
-            .or_else(|_| VersionReq::parse(&s, Ecosystem::Pypi))
-            .map_err(serde::de::Error::custom)
     }
 }
 

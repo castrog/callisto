@@ -535,8 +535,7 @@ fn require_version_commit_shape<R: CommandRunner, D: DependencyResolver>(
     Ok(())
 }
 
-/// The commit deletes exactly the changesets the decision recorded. A decision from before that record must delete at
-/// least one, since every release then started from a changeset.
+/// The commit deletes exactly the changesets the decision recorded.
 fn require_recorded_changesets_consumed<R: CommandRunner, D: DependencyResolver>(
     workspace: &Workspace<'_, R, D>,
     release_commit: &CommitSha,
@@ -549,11 +548,12 @@ fn require_recorded_changesets_consumed<R: CommandRunner, D: DependencyResolver>
         .filter(|(status, path)| status == "D" && is_changeset_path(path, &changeset_dir))
         .map(|(_, path)| path.as_str())
         .collect();
-    let consumed_as_recorded = match &decision.consumed_changesets {
-        Some(recorded) => recorded.iter().map(String::as_str).eq(deleted.iter().copied()),
-        None => !deleted.is_empty(),
-    };
-    if !consumed_as_recorded {
+    if !decision
+        .consumed_changesets
+        .iter()
+        .map(String::as_str)
+        .eq(deleted.iter().copied())
+    {
         return Err(GraphError::ReleaseCommitVerificationFailed {
             commit: release_commit.clone(),
             reason: CommitVerificationFailure::ConsumedChangesetsDiffer,

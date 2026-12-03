@@ -302,50 +302,78 @@ fn legacy_publish_commands_fail_to_parse() {
     }
 }
 
-/// Rewrites the release commit's committed decision to `schema_version` and returns the new commit.
-fn release_commit_with_decision_schema(root: &Path, schema_version: u8) -> String {
-    let path = root.join(DECISION_PATH);
-    let decision: callisto_model::ReleaseDecisionV1 = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let mut decision = match schema_version {
-        1 | 2 => serde_json::to_value(decision.older_schema(schema_version)).unwrap(),
-        _ => serde_json::to_value(decision).unwrap(),
-    };
-    decision["schemaVersion"] = serde_json::json!(schema_version);
-    fs::write(&path, serde_json::to_string_pretty(&decision).unwrap() + "\n").unwrap();
+/// Commits `decision` as the release commit's decision and returns the new commit.
+fn release_commit_with_decision(root: &Path, decision: &serde_json::Value) -> String {
+    fs::write(
+        root.join(DECISION_PATH),
+        serde_json::to_string_pretty(decision).unwrap() + "\n",
+    )
+    .unwrap();
     git(root, &["add", DECISION_PATH]);
     git(root, &["commit", "-q", "--amend", "--no-edit"]);
     git(root, &["rev-parse", "HEAD"])
 }
 
-/// A release PR opened by an earlier build commits a schema-1 decision; it must still plan and execute.
+fn committed_decision(root: &Path) -> callisto_model::ReleaseDecisionV1 {
+    serde_json::from_slice(&fs::read(root.join(DECISION_PATH)).unwrap()).unwrap()
+}
+
+/// `entries` as a build before `consumedChangesets` committed them, under that build's digest.
+fn older_build_decision(schema_version: u8, entries: &[callisto_model::ReleaseDecisionEntry]) -> serde_json::Value {
+    let mut transcript = callisto_model::CanonicalTranscript::decision_v1();
+    for entry in entries {
+        transcript.push_str("package", &entry.package.to_string());
+        transcript.push_str("target-version", entry.target_version.render());
+        for reason in &entry.reasons {
+            transcript.push_str("reason", &serde_json::to_string(reason).unwrap());
+        }
+    }
+    serde_json::json!({
+        "schemaVersion": schema_version,
+        "entries": entries,
+        "digest": callisto_model::DecisionDigest::from_transcript(&transcript),
+    })
+}
+
+/// A decision an older build committed is refused, and the help names the command that writes it again.
 #[test]
-fn a_committed_v1_decision_still_plans_and_executes() {
+fn a_committed_decision_from_an_older_build_is_refused() {
     let (dir, _) = release_commit_fixture();
     let root = dir.path();
-    let release_commit = release_commit_with_decision_schema(root, 1);
-    let rig = Rig::new(&release_commit);
-
-    let intent = plan_intent(root, rig.external.path(), &release_commit);
-    let value: serde_json::Value = serde_json::from_slice(&fs::read(&intent).unwrap()).unwrap();
-    assert_eq!(
-        value["decision"]["schemaVersion"], 1,
-        "the decision keeps the schema it was committed with"
-    );
-
-    let receipt = rig.external.path().join("receipt.json");
-    let out = execute(
-        root,
-        &intent,
-        &receipt,
-        FakePublishers {
-            bin: &rig.bin,
-            log: &rig.log,
-            forge_marker: &rig.forge_marker,
-            git_trace: &rig.git_trace,
-        },
-    );
-    assert!(out.status.success(), "{}", stderr(&out));
-    assert!(receipt.is_file());
+    let entries = committed_decision(root).entries;
+    let mut unreleased = entries.clone();
+    unreleased[0].reasons = vec![callisto_model::ReleaseInclusionReason::UnreleasedVersion];
+    let external = tempfile::tempdir().unwrap();
+    for (case, decision) in [
+        ("schema 1", older_build_decision(1, &entries)),
+        ("schema 2", older_build_decision(2, &entries)),
+        ("schema 1 with unreleasedVersion", older_build_decision(1, &unreleased)),
+    ] {
+        let release_commit = release_commit_with_decision(root, &decision);
+        let intent = external.path().join("intent.json");
+        let out = callisto(
+            root,
+            &[
+                "release",
+                "plan",
+                "--from-release-commit",
+                &release_commit,
+                "--decision",
+                DECISION_PATH,
+                "--out",
+                intent.to_str().unwrap(),
+            ],
+        );
+        let err = stderr(&out);
+        assert!(!out.status.success(), "{case}: an older decision was accepted");
+        assert!(err.contains("E166"), "{case}: {err}");
+        assert!(err.contains("release-PR workflow"), "{case}: {err}");
+        assert!(
+            err.contains(&format!("schema version {}", decision["schemaVersion"])),
+            "{case}: {err}"
+        );
+        assert!(!intent.exists(), "{case}");
+    }
 }
 
 /// An unknown decision schema is refused and the error names the version found.
@@ -353,7 +381,9 @@ fn a_committed_v1_decision_still_plans_and_executes() {
 fn an_unknown_decision_schema_is_rejected_by_version() {
     let (dir, _) = release_commit_fixture();
     let root = dir.path();
-    let release_commit = release_commit_with_decision_schema(root, 4);
+    let mut decision = serde_json::to_value(committed_decision(root)).unwrap();
+    decision["schemaVersion"] = serde_json::json!(4);
+    let release_commit = release_commit_with_decision(root, &decision);
     let external = tempfile::tempdir().unwrap();
     let out = callisto(
         root,
