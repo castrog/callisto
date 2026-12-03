@@ -24,6 +24,16 @@ fn test_compose_pr_body_custom_branch_flag() {
                 stderr: "".to_string(),
             })
         }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
+        }
     }
 
     let runner = DummyRunner;
@@ -83,6 +93,16 @@ fn test_apply_version_plan_reports_git_add_failure() {
                 stdout: String::new(),
                 stderr: String::new(),
             })
+        }
+
+        fn run_with_stdin(
+            &self,
+            program: &str,
+            args: &[&str],
+            cwd: &std::path::Path,
+            _stdin: &[u8],
+        ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+            self.run(program, args, cwd)
         }
     }
 

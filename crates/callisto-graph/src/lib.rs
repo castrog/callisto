@@ -368,7 +368,7 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
     };
     let keys: Vec<String> = initial_versions.keys().cloned().collect();
     let mut owners = BTreeMap::new();
-    let mut rosters = history::Rosters::default();
+    let mut rosters = history::Rosters::new(graph, identity);
     let mut added = None;
     for key in &keys {
         if let Some(owner) = graph.packages().find(|p| pre_json_key(&p.id) == *key) {

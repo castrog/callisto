@@ -238,6 +238,16 @@ impl CommandRunner for PypiRunner {
     ) -> Result<CommandOutput, CommandError> {
         self.handle(program, args)
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 fn pep440() -> Version {

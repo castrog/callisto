@@ -471,6 +471,19 @@ impl CommandRunner for PackFake {
     ) -> Result<CommandOutput, CommandError> {
         self.run(program, args, cwd)
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        if program != "git" {
+            return self.run(program, args, cwd);
+        }
+        RealGitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
 }
 
 /// The pack job packs each npm publish of the plan, an owner and its platform packages each once, and nothing else.
@@ -664,6 +677,19 @@ impl CommandRunner for CargoPackageRecorder {
         _removed: &[&str],
     ) -> Result<CommandOutput, CommandError> {
         self.run(program, args, cwd)
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        if program != "git" {
+            return self.run(program, args, cwd);
+        }
+        RealGitRunner.run_with_stdin(program, args, cwd, stdin)
     }
 }
 

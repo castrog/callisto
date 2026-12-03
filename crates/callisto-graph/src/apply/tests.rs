@@ -42,6 +42,16 @@ impl CommandRunner for NoopRunner {
             stderr: String::new(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 type CallLog = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
@@ -63,6 +73,16 @@ impl CommandRunner for RecordingRunner {
             stdout: String::new(),
             stderr: String::new(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -259,6 +279,16 @@ impl CommandRunner for LeakyGitRunner {
                 stdout: String::new(),
                 stderr: "fatal: unable to access 'https://x-access-token:ghs_leaked_secret@github.com/org/repo.git/': The requested URL returned error: 403".to_string(),
             })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -739,6 +769,16 @@ impl CommandRunner for FailingGitRmRunner {
             },
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 impl CommandRunner for FailingProgramRunner {
@@ -755,6 +795,16 @@ impl CommandRunner for FailingProgramRunner {
             stdout: String::new(),
             stderr: String::new(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 
@@ -2636,6 +2686,16 @@ impl CommandRunner for CwdRunner {
             stdout: String::new(),
             stderr: String::new(),
         })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
     }
 }
 

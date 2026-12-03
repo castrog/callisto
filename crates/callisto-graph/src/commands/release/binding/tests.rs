@@ -78,6 +78,16 @@ impl callisto_model::CommandRunner for NoRemote {
     ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
         Ok(Self::failing_output())
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 #[test]

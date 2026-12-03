@@ -297,6 +297,16 @@ impl callisto_model::CommandRunner for BrokenLocalGit {
             stderr: stderr.to_owned(),
         })
     }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &std::path::Path,
+        _stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        self.run(program, args, cwd)
+    }
 }
 
 /// A local tag lookup that fails fatally must stop the run at the observation: no tag is created, nothing is
