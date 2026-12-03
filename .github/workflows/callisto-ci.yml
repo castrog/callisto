@@ -93,8 +93,7 @@ jobs:
       - run: just lint
       - run: just doc-check
       - run: just fuzz-check
-      # Advisories change without a commit, so the weekly advisories workflow checks them instead.
-      - run: cargo deny check bans licenses sources
+      - run: just audit
       - run: just machete
       - run: just features-boundary
       # A version only moves on the release PR, so that is where the public API is compared with the published one.
@@ -116,7 +115,7 @@ jobs:
         with:
           tool: cargo-hack
       # Installs each package's declared rust-version through rustup and checks against it.
-      - run: cargo hack check --rust-version --workspace --all-targets --locked
+      - run: cargo hack check --rust-version --workspace --workspace-behavior=cargo --all-targets --locked
 
   test:
     name: Test Suite & Coverage (Linux)
@@ -142,7 +141,7 @@ jobs:
         uses: $/.github/actions/install-workflow-linters
       - name: Install registry test tools
         uses: $/.github/actions/install-registry-test-tools
-      # One instrumented nextest run is the Linux test run: it writes lcov.info and the JUnit report.
+      # One instrumented nextest run is the Linux test run.
       - run: just coverage 90
       # A few large crates dominate the line count, so each crate is held to the same floor as the total.
       - run: just coverage-per-crate 90
@@ -151,14 +150,6 @@ jobs:
         run: bash .github/actions/callisto-action/tests/test_release_pr_decide_binary_contract.sh
       - name: Verify the problem matcher against the real callisto error
         run: bash .github/tests/test-problem-matcher.sh
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-reports
-          path: |
-            lcov.info
-            target/nextest/ci/junit.xml
-          if-no-files-found: warn
 
   test-macos:
     name: Test Suite (macOS)
@@ -183,7 +174,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install workflow linters
         uses: $/.github/actions/install-workflow-linters
-      - run: just nextest
+      - run: just test
       - name: Verify Release-PR action against the real callisto binary
         run: bash .github/actions/callisto-action/tests/test_release_pr_decide_binary_contract.sh
       - name: Verify the problem matcher against the real callisto error

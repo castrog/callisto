@@ -23,7 +23,7 @@ bench:
 # Unit, integration and E2E tests through nextest, then doctests, which nextest cannot run.
 test: nextest doctest
 
-# CI runs this on macOS with `NEXTEST_PROFILE=ci`; on Linux `coverage` runs the same tests instrumented.
+# On Linux CI `coverage` runs the same tests instrumented.
 nextest:
     {{isolated_git}} cargo nextest run --workspace
 
@@ -45,11 +45,6 @@ test-release-action-binary:
 # Compiles callisto and feeds its real error output through the CI problem matcher.
 test-problem-matcher:
     bash .github/tests/test-problem-matcher.sh
-
-# The release lifecycle at the real CLI boundary with fake registry, Git, forge and attestation providers.
-# `just test` and CI run the same suite; this runs it alone.
-release-workflow-behavior:
-    bash .github/tests/release-workflow-behavior/run.sh
 
 # Re-captures the real provider responses under testing/fixtures/providers with
 # read-only network GETs. Manual: review the diff and update PROVENANCE.md.
@@ -91,9 +86,17 @@ fmt-check:
 fmt:
     moon run :format
 
-# Advisories, bans, licenses and sources via cargo-deny. CI checks all but advisories on every run, advisories weekly.
-audit:
+# Security advisory, ban, license & source check via cargo-deny (workspace root, one pass)
+audit: license-boundary
     cargo deny check
+
+# callisto-model is MIT: nothing it depends on at build or run time, directly or not, may be FSL-licensed or a Callisto FSL crate.
+license-boundary:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tree=$(cargo tree -p callisto-model -e normal,build --prefix none --format '{p} {l}')
+    if [ -z "$tree" ]; then echo "cargo tree printed nothing" >&2; exit 1; fi
+    if grep -E 'FSL|callisto-(manifests|graph|cli|fixtures)' <<<"$tree"; then exit 1; fi
 
 # Compile the fuzz targets so they cannot rot (running them needs nightly and cargo-fuzz)
 fuzz-check:

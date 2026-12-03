@@ -47,13 +47,6 @@ codegen-units = 1
 # Ship without the symbol table: ~15% smaller binaries, no debug info either way.
 strip = true
 
-# Line tables keep backtraces readable at a fraction of full debug info; dependencies need none.
-[profile.dev]
-debug = "line-tables-only"
-
-[profile.dev.package."*"]
-debug = false
-
 # Centralized workspace lints (stable since Rust 1.74)
 [workspace.lints.rust]
 unsafe_code = "forbid"
