@@ -82,7 +82,7 @@ fn declares(
     format: ManifestFormat,
     file_name: &str,
 ) -> Result<bool, GraphError> {
-    for path in git.files_containing_at(rev, name, &Pathspec::named_anywhere(file_name))? {
+    for path in git.files_containing_at(rev, name, &[Pathspec::named_anywhere(file_name)])? {
         let Some(text) = git.read_at(rev, &path)? else {
             continue;
         };

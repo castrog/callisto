@@ -354,14 +354,14 @@ fn probes_tell_an_absent_answer_from_a_failure_against_real_git() {
         Some("hello needle")
     );
     assert_eq!(git.read_at("HEAD", Path::new("nope.txt")).unwrap(), None);
-    let named_a = Pathspec::named_anywhere("a.txt");
+    let named_a = [Pathspec::named_anywhere("a.txt")];
     assert_eq!(
         git.files_containing_at("HEAD", "NEEDLE", &named_a).unwrap(),
         [PathBuf::from("a.txt")]
     );
     assert!(git.files_containing_at("HEAD", "absent", &named_a).unwrap().is_empty());
     assert!(git
-        .files_containing_at("HEAD", "needle", &Pathspec::named_anywhere("[a].txt"))
+        .files_containing_at("HEAD", "needle", &[Pathspec::named_anywhere("[a].txt")])
         .unwrap()
         .is_empty());
     assert!(git.commit_adding(Path::new("a.txt")).unwrap().is_some());
@@ -381,7 +381,7 @@ fn probes_fail_loudly_outside_a_git_repository_against_real_git() {
     assert!(git.path_exists_at("HEAD", Path::new("a.txt")).is_err());
     assert!(git.read_at("HEAD", Path::new("a.txt")).is_err());
     assert!(git
-        .files_containing_at("HEAD", "x", &Pathspec::named_anywhere("a"))
+        .files_containing_at("HEAD", "x", &[Pathspec::named_anywhere("a")])
         .is_err());
     assert!(git.commit_adding(Path::new("a.txt")).is_err());
     assert!(git.list_tags(None).is_err());
@@ -967,97 +967,23 @@ fn first_parent_commits_by_path_without_paths_runs_nothing() {
     assert!(touches.touching(&[PathBuf::from("Cargo.toml")]).is_empty());
 }
 
-/// Paths whose literal pathspecs together exceed every platform's `ARG_MAX`; none of them exists.
-fn paths_over_arg_max() -> Vec<PathBuf> {
-    let dir = "d".repeat(199);
-    (0..5000)
-        .map(|i| PathBuf::from(format!("{dir}/{dir}/{dir}/{i:0>99}")))
-        .collect()
-}
-
-fn commit_at(root: &Path, date: &str, file: &str) {
-    std::fs::write(root.join(file), date).unwrap();
-    real_git(root, &["add", file]);
-    let status = crate::vcs::tests::hermetic("git")
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.com",
-        ])
-        .args(["commit", "-q", "-m", date])
-        .env("GIT_AUTHOR_DATE", date)
-        .env("GIT_COMMITTER_DATE", date)
-        .current_dir(root)
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
-/// A history whose commits to `a.txt` and `b.txt` interleave by date across a merge, so path lists split across
-/// several runs must be merged back into git's own order.
-fn interleaved_history() -> (tempfile::TempDir, PathBuf) {
+/// `a.txt` added in the root commit, and `b.txt` landed on `main` by a merge commit.
+fn merge_history() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(dir.path()).unwrap();
     real_git(&root, &["init", "-q", "-b", "main"]);
-    commit_at(&root, "1000000000 +0000", "a.txt");
-    real_git(&root, &["checkout", "-q", "-b", "side"]);
-    commit_at(&root, "1000003000 +0000", "b.txt");
-    real_git(&root, &["checkout", "-q", "main"]);
-    commit_at(&root, "1000002000 +0000", "a.txt");
-    commit_at(&root, "1000004000 +0000", "b.txt");
-    let status = crate::vcs::tests::hermetic("git")
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.com",
-        ])
-        .args(["merge", "-q", "--no-ff", "-X", "theirs", "-m", "merge", "side"])
-        .env("GIT_AUTHOR_DATE", "1000005000 +0000")
-        .env("GIT_COMMITTER_DATE", "1000005000 +0000")
-        .current_dir(&root)
-        .status()
-        .unwrap();
-    assert!(status.success());
+    std::fs::write(root.join("a.txt"), "1\n").unwrap();
+    real_git(&root, &["add", "a.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "a"]);
+    real_git(&root, &["switch", "-q", "-c", "side"]);
+    std::fs::write(root.join("b.txt"), "1\n").unwrap();
+    real_git(&root, &["add", "b.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "b"]);
+    real_git(&root, &["switch", "-q", "main"]);
+    std::fs::write(root.join("a.txt"), "2\n").unwrap();
+    real_git(&root, &["commit", "-q", "-am", "a again"]);
+    real_git(&root, &["merge", "-q", "--no-ff", "-m", "merge", "side"]);
     (dir, root)
-}
-
-/// Path lists too long for one command line are split, and the commits come back as one run would list them.
-#[test]
-fn commits_since_answers_a_path_list_longer_than_one_command_line() {
-    let (_dir, root) = interleaved_history();
-    let git = GitAccess::new(root, &RealGit);
-    let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
-    let mut long = vec![real[0].clone()];
-    long.extend(paths_over_arg_max());
-    long.push(real[1].clone());
-
-    let expected = git.commits_since(None, &real).unwrap();
-    assert_eq!(expected.len(), 4, "{expected:?}");
-    assert_eq!(git.commits_since(None, &long).unwrap(), expected);
-}
-
-/// Path lists too long for one command line are split, and each path's commits come back newest first.
-#[test]
-fn first_parent_commits_by_path_answers_a_path_list_longer_than_one_command_line() {
-    let (_dir, root) = interleaved_history();
-    let git = GitAccess::new(root, &RealGit);
-    let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
-    let mut long = vec![real[0].clone()];
-    long.extend(paths_over_arg_max());
-    long.push(real[1].clone());
-
-    let expected = git.first_parent_commits_by_path(&real).unwrap();
-    let touches = git.first_parent_commits_by_path(&long).unwrap();
-    assert_eq!(expected.touching(&real).len(), 4);
-    for paths in [&real[..1], &real[1..], &real[..]] {
-        assert_eq!(touches.touching(paths), expected.touching(paths), "{paths:?}");
-    }
 }
 
 /// A rename's history: `old.txt` created, renamed to `new.txt`, then `new.txt` changed, in a repository whose
@@ -1105,7 +1031,7 @@ fn path_histories_ignore_log_follow_and_rename_pairing() {
         [change.clone(), rename.clone()]
     );
     assert_eq!(
-        git.first_parent_commits_touching(&new).unwrap(),
+        git.first_parent_commits_touching(std::slice::from_ref(&new)).unwrap(),
         [change.clone(), rename.clone()]
     );
     assert_eq!(git.commit_adding(&new).unwrap().as_deref(), Some(rename.as_str()));
@@ -1125,32 +1051,10 @@ fn path_histories_ignore_log_follow_and_rename_pairing() {
     );
 }
 
-/// A file named `HEAD` in the workspace does not make a split path list's revision walk ambiguous.
-#[test]
-fn split_path_lists_read_history_beside_a_file_named_head() {
-    let (_dir, root) = interleaved_history();
-    std::fs::write(root.join("HEAD"), "not a revision").unwrap();
-    let git = GitAccess::new(root, &RealGit);
-    let real = [PathBuf::from("a.txt"), PathBuf::from("b.txt")];
-    let mut long = vec![real[0].clone()];
-    long.extend(paths_over_arg_max());
-    long.push(real[1].clone());
-
-    assert_eq!(
-        git.commits_since(None, &long).unwrap(),
-        git.commits_since(None, &real).unwrap()
-    );
-    let expected = git.first_parent_commits_by_path(&real).unwrap();
-    assert_eq!(
-        git.first_parent_commits_by_path(&long).unwrap().touching(&real),
-        expected.touching(&real)
-    );
-}
-
 /// A configured `log.diffMerges` does not hide the files a first-parent merge changed.
 #[test]
 fn first_parent_history_ignores_diff_merges_config() {
-    let (_dir, root) = interleaved_history();
+    let (_dir, root) = merge_history();
     let git = GitAccess::new(root.clone(), &RealGit);
     let b = [PathBuf::from("b.txt")];
     let expected: Vec<String> = git
@@ -1160,7 +1064,7 @@ fn first_parent_history_ignores_diff_merges_config() {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    assert_eq!(expected.len(), 2, "{expected:?}");
+    assert_eq!(expected.len(), 1, "{expected:?}");
 
     real_git(&root, &["config", "log.diffMerges", "off"]);
     assert_eq!(git.first_parent_commits_by_path(&b).unwrap().touching(&b), expected);
@@ -1169,7 +1073,7 @@ fn first_parent_history_ignores_diff_merges_config() {
 /// A configured `log.showRoot=false` does not hide a file the initial commit added.
 #[test]
 fn commit_adding_ignores_show_root_config() {
-    let (_dir, root) = interleaved_history();
+    let (_dir, root) = merge_history();
     let git = GitAccess::new(root.clone(), &RealGit);
     let expected = git.commit_adding(Path::new("a.txt")).unwrap();
     assert!(expected.is_some());

@@ -564,7 +564,9 @@ fn a_directory_named_with_a_glob_selects_only_its_own_history() {
     let git = GitAccess::new(root, &SystemGit);
 
     assert_eq!(summaries(root, None, &["packages/odd*"]), ["feat: odd"]);
-    let touching = git.first_parent_commits_touching(Path::new("packages/odd*")).unwrap();
+    let touching = git
+        .first_parent_commits_touching(&[PathBuf::from("packages/odd*")])
+        .unwrap();
     assert_eq!(touching.len(), 1);
     commit_file(root, "packages/odd-other/b.txt", b"1\n", "feat: sibling adds");
     assert_eq!(
@@ -663,7 +665,7 @@ fn files_containing_at_names_files_relative_to_the_workspace_whatever_the_grep_c
     git(root, &["config", "grep.fullName", "true"]);
     git(root, &["config", "color.grep", "always"]);
     let found = GitAccess::new(root.join("ws"), &SystemGit)
-        .files_containing_at("HEAD", "foo", &crate::vcs::Pathspec::literal(Path::new("pkg")))
+        .files_containing_at("HEAD", "foo", &[crate::vcs::Pathspec::literal(Path::new("pkg"))])
         .unwrap();
     assert_eq!(found, vec![PathBuf::from("pkg/package.json")]);
 }

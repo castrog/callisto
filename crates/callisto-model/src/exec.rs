@@ -291,29 +291,5 @@ pub fn check_git_version(reported: &str) -> Result<(), CommandError> {
     }
 }
 
-/// Argument bytes one command line carries at most: the smallest `ARG_MAX` Linux has had, which leaves the environment
-/// room under every supported platform's limit.
-const COMMAND_LINE_BUDGET: usize = 128 * 1024;
-
-/// `tail` split into consecutive runs that each fit on one command line after `head`, `arg` naming each item's
-/// argument: one run, possibly empty, when all of it fits. An item too long for any command line gets a run of its own.
-pub fn command_line_chunks<'t, T>(head: &[&str], tail: &'t [T], arg: impl Fn(&T) -> &str) -> Vec<&'t [T]> {
-    // The kernel counts each argument's bytes, its terminating NUL and its pointer.
-    let cost = |text: &str| text.len() + 1 + std::mem::size_of::<usize>();
-    let head_cost: usize = head.iter().map(|text| cost(text)).sum();
-    let mut chunks = Vec::new();
-    let (mut start, mut used) = (0, head_cost);
-    for (index, item) in tail.iter().enumerate() {
-        let item_cost = cost(arg(item));
-        if index > start && used + item_cost > COMMAND_LINE_BUDGET {
-            chunks.push(&tail[start..index]);
-            (start, used) = (index, head_cost);
-        }
-        used += item_cost;
-    }
-    chunks.push(&tail[start..]);
-    chunks
-}
-
 #[cfg(test)]
 mod tests;

@@ -163,13 +163,5 @@ pub fn configure_repo(root: &Path) {
     run_git(root, &["config", "maintenance.auto", "false"]);
 }
 
-/// Relative paths, each about 700 bytes, whose total exceeds every platform's `ARG_MAX`; none of them exists.
-pub fn paths_over_arg_max() -> Vec<std::path::PathBuf> {
-    let dir = "d".repeat(199);
-    (0..5000)
-        .map(|i| std::path::PathBuf::from(format!("{dir}/{dir}/{dir}/{i:0>99}")))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests;

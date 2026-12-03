@@ -1,32 +1,5 @@
 use super::*;
 
-/// A list that fits is one run; a longer one is split in order into runs within the budget, the head counted in
-/// each, and an item longer than the budget runs alone.
-#[test]
-fn command_line_chunks_split_only_what_does_not_fit() {
-    let head = ["log", "--"];
-    let short = ["a".to_owned(), "b".to_owned()];
-    assert_eq!(command_line_chunks(&head, &short, String::as_str), [&short[..]]);
-    assert_eq!(
-        command_line_chunks(&head, &[] as &[String], String::as_str),
-        [&[] as &[String]]
-    );
-
-    let mut long: Vec<String> = (0..1000).map(|i| format!("{i:0>500}")).collect();
-    long.insert(500, "x".repeat(COMMAND_LINE_BUDGET));
-    let chunks = command_line_chunks(&head, &long, String::as_str);
-    assert!(chunks.len() > 2, "{}", chunks.len());
-    assert_eq!(chunks.concat(), long);
-    for chunk in &chunks {
-        let bytes: usize = head
-            .iter()
-            .copied()
-            .chain(chunk.iter().map(String::as_str))
-            .map(|a| a.len() + 1 + std::mem::size_of::<usize>())
-            .sum();
-        assert!(bytes <= COMMAND_LINE_BUDGET || chunk.len() == 1, "{bytes}");
-    }
-}
 #[test]
 fn parses_git_version() {
     assert!(check_git_version("git version 2.39.5").is_ok());

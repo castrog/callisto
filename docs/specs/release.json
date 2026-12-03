@@ -340,7 +340,7 @@
     },
     {
       "id": "REL-RERUN-08",
-      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on every `origin` push URL (`git ls-remote` per push URL for all of them, split only when they overflow one command line), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
+      "criterion": "`callisto release` and `callisto release --dry-run` print a warning on stderr for each package's last tag that exists in the repository but not on every `origin` push URL (one `git ls-remote` per push URL for all of them), saying its release may not have finished. The warning does not change the plan or the exit status, and nothing is printed when there is no `origin`, no tag, or the remote cannot be read."
     },
     {
       "id": "REL-RERUN-09",
