@@ -197,7 +197,7 @@ fn dual_identity_package_release_ids_agree_between_decision_and_intent_derivatio
     };
     let decision = crate::commands::release_decision::derive_release_decision(&workspace, &plan).unwrap();
     let decided_ids: std::collections::BTreeSet<_> =
-        decision.entries.iter().map(|entry| entry.package.clone()).collect();
+        decision.entries().iter().map(|entry| entry.package.clone()).collect();
     assert_eq!(
         decided_ids,
         std::collections::BTreeSet::from([
@@ -218,8 +218,8 @@ fn dual_identity_package_release_ids_agree_between_decision_and_intent_derivatio
     .unwrap()
     .0;
     let intent_ids: std::collections::BTreeSet<_> = intent
-        .snapshot
-        .packages
+        .snapshot()
+        .packages()
         .iter()
         .map(|input| input.package.clone())
         .collect();
@@ -339,7 +339,7 @@ fn platform_packages_publish_by_directory_before_their_owner() {
 
     let role_of = |operation: &callisto_model::ReleaseOperation| operation.id().role.clone();
     let platforms: Vec<_> = intent
-        .operations
+        .operations()
         .iter()
         .filter(|operation| {
             matches!(
@@ -350,7 +350,7 @@ fn platform_packages_publish_by_directory_before_their_owner() {
         .collect();
     assert_eq!(platforms.len(), 2);
     let publish = intent
-        .operations
+        .operations()
         .iter()
         .find(|operation| {
             matches!(
@@ -375,7 +375,7 @@ fn platform_packages_publish_by_directory_before_their_owner() {
     }
     assert_eq!(
         intent
-            .operations
+            .operations()
             .iter()
             .filter(|operation| operation.id().role == callisto_model::ReleaseOperationRole::Tag)
             .count(),
@@ -383,7 +383,7 @@ fn platform_packages_publish_by_directory_before_their_owner() {
         "only the owner is tagged"
     );
     assert_eq!(
-        intent.operations.len(),
+        intent.operations().len(),
         4,
         "two platforms, the owner publish, the owner tag"
     );
@@ -1030,7 +1030,7 @@ fn prepared_tag_adapter_accepts_only_the_exact_intended_target() {
     .0;
     let validated = validate_release_intent(dir.path(), &locator, &runner, intent).unwrap();
     let tag_id = ReleaseProviderSet::intent(&validated)
-        .operations
+        .operations()
         .iter()
         .find(|operation| matches!(operation.id().role, callisto_model::ReleaseOperationRole::Tag))
         .expect("tag operation")
@@ -1087,7 +1087,7 @@ fn prepared_tag_adapter_rejects_conflicting_existing_target() {
     .0;
     let validated = validate_release_intent(dir.path(), &locator, &runner, intent).unwrap();
     let tag_id = ReleaseProviderSet::intent(&validated)
-        .operations
+        .operations()
         .iter()
         .find(|operation| matches!(operation.id().role, callisto_model::ReleaseOperationRole::Tag))
         .expect("tag operation")

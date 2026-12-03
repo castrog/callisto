@@ -159,7 +159,7 @@ fn preview_without_origin_leaves_tags_unbound_and_the_run_refuses() {
     assert_eq!(preview.tags_unbound, Some(crate::error::OriginRefusal::NoPushUrl));
     assert!(preview
         .intent
-        .operations
+        .operations()
         .iter()
         .any(|operation| operation.id().role == callisto_model::ReleaseOperationRole::Tag));
     assert!(matches!(
@@ -286,8 +286,8 @@ fn untagged_current_version_is_selected_as_unreleased() {
     let intent = plan(dir.path(), &[], LocalReleaseSource::Preview)
         .unwrap()
         .expect("unreleased");
-    assert_eq!(intent.decision.entries.len(), 1);
-    let entry = &intent.decision.entries[0];
+    assert_eq!(intent.decision().entries().len(), 1);
+    let entry = &intent.decision().entries()[0];
     assert_eq!(entry.package, fixture_id());
     assert_eq!(entry.target_version.render(), "1.2.3");
     assert_eq!(entry.reasons, vec![ReleaseInclusionReason::UnreleasedVersion]);
@@ -320,7 +320,7 @@ fn a_tag_on_head_without_the_rest_of_the_release_is_still_a_release() {
         let plan = plan_offline(dir.path(), &[], mode)
             .unwrap()
             .expect("the tag alone does not finish the release");
-        assert_eq!(plan.intent.decision.entries[0].package, fixture_id(), "{mode:?}");
+        assert_eq!(plan.intent.decision().entries()[0].package, fixture_id(), "{mode:?}");
     }
 }
 
@@ -420,8 +420,8 @@ fn plan_offline(
 
 fn released_names(plan: &LocalReleasePlan) -> Vec<String> {
     plan.intent
-        .decision
-        .entries
+        .decision()
+        .entries()
         .iter()
         .map(|entry| entry.package.name().to_owned())
         .collect()
@@ -451,7 +451,7 @@ fn trusted_run_accepts_a_branch_and_records_head() {
         .unwrap()
         .expect("unreleased");
     assert_eq!(
-        intent.snapshot.source,
+        *intent.snapshot().source(),
         SourceIdentity::GitCommit {
             sha: callisto_model::CommitSha::parse(&head(dir.path())).unwrap()
         }
@@ -592,7 +592,7 @@ fn package_selection_must_name_an_unreleased_package() {
     let selected = plan(dir.path(), &[fixture_id()], LocalReleaseSource::Preview)
         .unwrap()
         .unwrap();
-    assert_eq!(selected.decision.entries[0].package, fixture_id());
+    assert_eq!(selected.decision().entries()[0].package, fixture_id());
 
     let unknown = ReleasePackageId::new(Ecosystem::Cargo, "nope").unwrap();
     assert!(matches!(
@@ -663,8 +663,8 @@ fn package_selection_expands_fixed_and_linked_groups() {
             .unwrap()
             .unwrap();
         let packages: Vec<_> = intent
-            .decision
-            .entries
+            .decision()
+            .entries()
             .iter()
             .map(|entry| entry.package.clone())
             .collect();

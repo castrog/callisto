@@ -401,7 +401,7 @@ pub fn publish_outlook(planned: Result<Option<LocalReleasePlan>, GraphError>) ->
         }
     };
 
-    let releases = group_operations(plan.intent.operations.iter().map(|operation| operation.id()));
+    let releases = group_operations(plan.intent.operations().iter().map(|operation| operation.id()));
 
     let mut notes: Vec<String> = Vec::new();
     if let Some(refusal) = &plan.tags_unbound {

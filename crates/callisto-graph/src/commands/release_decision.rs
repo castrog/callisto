@@ -119,7 +119,7 @@ pub fn derive_selected_release_decision<R: callisto_model::CommandRunner, D: Dep
     let selected = selections.iter().collect::<std::collections::BTreeSet<_>>();
     let owners = ReleaseOwners::of(workspace);
     let released = complete
-        .entries
+        .entries()
         .iter()
         .map(|entry| &entry.package)
         .collect::<std::collections::BTreeSet<_>>();
@@ -147,7 +147,7 @@ pub fn derive_selected_release_decision<R: callisto_model::CommandRunner, D: Dep
         });
     }
 
-    let entries = expand_selection(workspace, &owners, complete.entries, &selected);
+    let entries = expand_selection(workspace, &owners, complete.into_entries(), &selected);
     ReleaseDecisionV1::new(entries).map_err(GraphError::from)
 }
 
@@ -176,7 +176,7 @@ pub fn pending_version_work<R: CommandRunner, D: DependencyResolver>(
         return Ok(Vec::new());
     }
     let owners = ReleaseOwners::of(workspace);
-    let mut entries = derive_release_decision(workspace, &plan)?.entries;
+    let mut entries = derive_release_decision(workspace, &plan)?.into_entries();
     entries.retain(|entry| owners.get(&entry.package).is_some_and(Package::is_release_point));
     if !selections.is_empty() {
         entries = expand_selection(workspace, &owners, entries, &selections.iter().collect());
@@ -549,7 +549,7 @@ fn require_recorded_changesets_consumed<R: CommandRunner, D: DependencyResolver>
         .map(|(_, path)| path.as_str())
         .collect();
     if !decision
-        .consumed_changesets
+        .consumed_changesets()
         .iter()
         .map(String::as_str)
         .eq(deleted.iter().copied())
@@ -591,7 +591,7 @@ fn require_manifests_match_decision<R: CommandRunner, D: DependencyResolver>(
     decision: &ReleaseDecisionV1,
 ) -> Result<(), GraphError> {
     let claimed = decision
-        .entries
+        .entries()
         .iter()
         .map(|entry| (entry.package.clone(), entry.target_version.clone()))
         .collect::<std::collections::BTreeMap<_, _>>();

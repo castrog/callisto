@@ -207,7 +207,7 @@ fn first_release_packages<R: CommandRunner, D: DependencyResolver>(
     let tags = workspace.tags()?;
     let owners = crate::commands::release_decision::ReleaseOwners::of(workspace);
     Ok(decision
-        .entries
+        .entries()
         .iter()
         .filter(|entry| {
             owners
@@ -456,7 +456,7 @@ fn plan_release<R: CommandRunner, D: DependencyResolver>(
     )?;
     let tags_unbound = if mode == LocalReleaseSource::Preview
         && intent
-            .operations
+            .operations()
             .iter()
             .any(|operation| operation.id().role == callisto_model::ReleaseOperationRole::Tag)
     {

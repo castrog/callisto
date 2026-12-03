@@ -239,8 +239,8 @@ fn derivation_neither_adds_nor_drops_selected_packages() {
     for names in [vec!["a"], vec!["a", "c"], vec!["a", "b", "c"]] {
         let decision = cargo_release(&names);
         let (snapshot, operations, _, _, _) = derive(&dir, &decision).unwrap();
-        let derived: Vec<_> = snapshot.packages.iter().map(|input| input.package.clone()).collect();
-        let decided: Vec<_> = decision.entries.iter().map(|entry| entry.package.clone()).collect();
+        let derived: Vec<_> = snapshot.packages().iter().map(|input| input.package.clone()).collect();
+        let decided: Vec<_> = decision.entries().iter().map(|entry| entry.package.clone()).collect();
         assert_eq!(derived, decided);
         assert!(operations
             .iter()
@@ -339,7 +339,7 @@ fn unselected_unreleased_platform_dependency_is_rejected() {
 fn released_platform_dependency_need_not_be_selected() {
     let dir = npm_platform_repo(true);
     let (snapshot, _, _, _, _) = derive(&dir, &release(&[(Ecosystem::Npm, "main", "1.0.0")])).unwrap();
-    assert_eq!(snapshot.packages.len(), 1);
+    assert_eq!(snapshot.packages().len(), 1);
 }
 
 fn npm_registry_repo(registry: &str) -> tempfile::TempDir {
@@ -708,7 +708,8 @@ fn derived_text(dir: &tempfile::TempDir, decision: &ReleaseDecisionV1, artifact_
     };
     let text = format!(
         "packages:\n{:#?}\n\noperations:\n{:#?}\n\nprepared:\n{prepared:#?}\n\nslots:\n{slots:#?}\n",
-        snapshot.packages, operations
+        snapshot.packages(),
+        operations
     );
     let root = super::super::capability::canonical_root(dir.path()).unwrap();
     let text = text.replace(root.to_str().unwrap(), "<root>");
@@ -1074,7 +1075,7 @@ fn planned_publishes_of(
     let plan = super::super::local::plan_workspace_release_offline(&workspace, selections)?.unwrap();
     Ok(plan
         .intent
-        .operations
+        .operations()
         .iter()
         .filter(|operation| {
             matches!(
@@ -1331,7 +1332,7 @@ fn a_dual_owners_shared_tag_and_release_wait_for_both_registry_publishes() {
     .unwrap();
     let publish_of = |ecosystem| {
         intent
-            .operations
+            .operations()
             .iter()
             .map(|operation| operation.id().clone())
             .find(|id| matches!(id.role, RegistryPublish { .. }) && id.package.ecosystem() == ecosystem)

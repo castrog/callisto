@@ -5,7 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::identity::string_json_schema;
-use crate::{Ecosystem, PackageId};
+use crate::{Ecosystem, PackageId, Version, VersionParseError};
 
 /// An exact, ecosystem-qualified package identity for durable release operations.
 ///
@@ -76,6 +76,23 @@ impl ReleasePackageId {
     /// Returns the package name without the ecosystem prefix.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Fails unless `version` is what this package's ecosystem grammar reads back from its rendering.
+    pub(crate) fn check_version(&self, version: &Version) -> Result<(), VersionParseError> {
+        let read = Version::parse_for_ecosystem(version.render(), self.ecosystem)?;
+        if read != *version {
+            return Err(VersionParseError {
+                raw: version.render().to_string(),
+                grammar: read.grammar(),
+                message: format!(
+                    "{self} versions use the {:?} grammar, not {:?}",
+                    read.grammar(),
+                    version.grammar()
+                ),
+            });
+        }
+        Ok(())
     }
 }
 

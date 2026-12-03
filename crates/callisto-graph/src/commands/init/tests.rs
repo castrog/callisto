@@ -451,8 +451,8 @@ fn preview_matches_release_dry_run_without_writing() {
     assert!(!dir.path().join("callisto.toml").exists());
     let released: Vec<String> = preview
         .intent
-        .decision
-        .entries
+        .decision()
+        .entries()
         .iter()
         .map(|entry| entry.package.to_string())
         .collect();
@@ -477,7 +477,7 @@ fn preview_includes_artifact_uploads() {
         .unwrap()
         .0
         .unwrap();
-    assert!(plan.intent.operations.iter().any(|operation| matches!(
+    assert!(plan.intent.operations().iter().any(|operation| matches!(
         operation.id().role,
         callisto_model::ReleaseOperationRole::ArtifactUpload { .. }
     )));
