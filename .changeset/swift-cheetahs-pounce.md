@@ -6,4 +6,4 @@ callisto-cli: patch
 
 - pnpm and Bun use the version `packageManager` or `devEngines.packageManager` pins, else a pinned default; yarn comes from Corepack.
 
-**Action:** delete `.github/workflows/callisto-release.yml` and run `callisto init --workflow` to regenerate it.
+**Action:** If you release a pnpm, yarn or Bun workspace with the generated workflow, delete `.github/workflows/callisto-release.yml` and run `callisto init --workflow` to regenerate it.
