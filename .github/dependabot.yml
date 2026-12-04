@@ -31,3 +31,9 @@ updates:
       security-crates:
         applies-to: security-updates
         patterns: ["*"]
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
