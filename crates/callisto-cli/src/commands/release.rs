@@ -374,7 +374,7 @@ fn describe_operation(operation: &callisto_model::ReleaseOperation) -> String {
         callisto_model::ReleaseOperationRole::Tag => "create git tag".to_owned(),
         callisto_model::ReleaseOperationRole::ForgeRelease => "create GitHub release draft".to_owned(),
         callisto_model::ReleaseOperationRole::ArtifactUpload { slot } => {
-            format!("upload {}", slot.asset_name)
+            format!("upload {}", slot.asset_name())
         }
         callisto_model::ReleaseOperationRole::ForgePublish => "publish GitHub release".to_owned(),
     }
@@ -630,14 +630,14 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
     }
     let mut entries = Vec::with_capacity(intent.artifact_slots().len());
     for slot in intent.artifact_slots() {
-        let path = root.join(&slot.asset_name);
+        let path = root.join(slot.asset_name());
         let metadata = std::fs::symlink_metadata(&path).map_err(|source| CliError::Io {
             source,
             path: Some(path.clone()),
         })?;
         if metadata.file_type().is_symlink() || !metadata.is_file() {
             return Err(CliError::ReleaseArtifactNotRegularFile {
-                asset: slot.asset_name.to_string(),
+                asset: slot.asset_name().to_string(),
                 dir: root.display().to_string(),
             });
         }
@@ -647,7 +647,7 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
         })?;
         if !canonical.starts_with(&root) {
             return Err(CliError::ReleaseArtifactEscapesDirectory {
-                asset: slot.asset_name.to_string(),
+                asset: slot.asset_name().to_string(),
                 dir: root.display().to_string(),
             });
         }
@@ -665,7 +665,7 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
             byte_length,
             attestation: GitHubArtifactAttestationV1 {
                 repository: slot.attestation_policy.repository.clone(),
-                workflow_path: slot.attestation_policy.workflow_path.clone(),
+                workflow_path: slot.attestation_policy.workflow_path().to_owned(),
                 workflow_commit: slot.attestation_policy.workflow_commit.clone(),
                 subject_digest: digest,
                 source_commit: slot.attestation_policy.workflow_commit.clone(),

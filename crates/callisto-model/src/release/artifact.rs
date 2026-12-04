@@ -16,10 +16,10 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactSlotId {
-    pub package: ReleasePackageId,
-    pub version: Version,
-    pub platform: String,
-    pub asset_name: String,
+    package: ReleasePackageId,
+    version: Version,
+    platform: String,
+    asset_name: String,
     pub attestation_policy: GitHubAttestationPolicyV1,
 }
 
@@ -41,14 +41,12 @@ impl<'de> Deserialize<'de> for ArtifactSlotId {
         let wire = ArtifactSlotIdWire::deserialize(deserializer)?;
         let version =
             Version::parse_for_ecosystem(&wire.version, wire.package.ecosystem()).map_err(serde::de::Error::custom)?;
-        Self::new(
+        Self::with_policy(
             wire.package,
             version,
             wire.platform,
             wire.asset_name,
-            wire.attestation_policy.repository,
-            wire.attestation_policy.workflow_path,
-            wire.attestation_policy.workflow_commit,
+            wire.attestation_policy,
         )
         .map_err(serde::de::Error::custom)
     }
@@ -64,15 +62,23 @@ impl ArtifactSlotId {
         workflow_path: impl Into<String>,
         workflow_commit: CommitSha,
     ) -> Result<Self, ArtifactSlotError> {
+        let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
+        Self::with_policy(package, version, platform.into(), asset_name.into(), policy)
+    }
+
+    fn with_policy(
+        package: ReleasePackageId,
+        version: Version,
+        platform: String,
+        asset_name: String,
+        attestation_policy: GitHubAttestationPolicyV1,
+    ) -> Result<Self, ArtifactSlotError> {
         package
             .check_version(&version)
             .map_err(|source| ArtifactSlotError::ForeignVersion {
                 package: package.clone(),
                 source,
             })?;
-        let platform = platform.into();
-        let asset_name = asset_name.into();
-        let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
         if !is_safe_artifact_component(&platform) || !is_safe_artifact_component(&asset_name) {
             return Err(ArtifactSlotError::UnsafeSlotComponent);
         }
@@ -81,8 +87,24 @@ impl ArtifactSlotId {
             version,
             platform,
             asset_name,
-            attestation_policy: policy,
+            attestation_policy,
         })
+    }
+
+    pub fn package(&self) -> &ReleasePackageId {
+        &self.package
+    }
+
+    pub fn version(&self) -> &Version {
+        &self.version
+    }
+
+    pub fn platform(&self) -> &str {
+        &self.platform
+    }
+
+    pub fn asset_name(&self) -> &str {
+        &self.asset_name
     }
 }
 
@@ -101,7 +123,7 @@ impl Ord for ArtifactSlotId {
             &self.platform,
             &self.asset_name,
             &self.attestation_policy.repository,
-            &self.attestation_policy.workflow_path,
+            self.attestation_policy.workflow_path(),
             &self.attestation_policy.workflow_commit,
         )
             .cmp(&(
@@ -110,7 +132,7 @@ impl Ord for ArtifactSlotId {
                 &other.platform,
                 &other.asset_name,
                 &other.attestation_policy.repository,
-                &other.attestation_policy.workflow_path,
+                other.attestation_policy.workflow_path(),
                 &other.attestation_policy.workflow_commit,
             ))
     }
@@ -218,7 +240,7 @@ impl ArtifactManifestV1 {
             entry.digest != entry.attestation.subject_digest
                 || entry.attestation.source_commit != entry.slot.attestation_policy.workflow_commit
                 || entry.attestation.repository != entry.slot.attestation_policy.repository
-                || entry.attestation.workflow_path != entry.slot.attestation_policy.workflow_path
+                || entry.attestation.workflow_path != entry.slot.attestation_policy.workflow_path()
                 || entry.attestation.workflow_commit != entry.slot.attestation_policy.workflow_commit
         }) {
             return Err(ArtifactManifestError::MismatchedAttestation);

@@ -127,7 +127,7 @@ pub(crate) fn artifact_policy_from_intent(intent: &ReleaseIntentV1) -> Result<Op
     }
     Ok(Some(ArtifactBuildPolicy {
         repository: policy.repository.clone(),
-        workflow_path: policy.workflow_path.clone(),
+        workflow_path: policy.workflow_path().to_owned(),
         workflow_commit: policy.workflow_commit.clone(),
     }))
 }

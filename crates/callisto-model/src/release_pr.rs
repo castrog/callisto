@@ -25,10 +25,10 @@ use crate::{CommitSha, GitHubRepository};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrConfigWireV1", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrConfigV1 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub repository: GitHubRepository,
-    pub base_branch: String,
-    pub release_branch: String,
+    base_branch: String,
+    release_branch: String,
 }
 
 impl ReleasePrConfigV1 {
@@ -92,11 +92,11 @@ impl TryFrom<ReleasePrConfigWireV1> for ReleasePrConfigV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrSnapshotWireV2", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrSnapshotV2 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub repository: GitHubRepository,
-    pub base_branch: String,
+    base_branch: String,
     pub base_commit: CommitSha,
-    pub open_pull_requests: Vec<ReleasePrPullRequestV2>,
+    open_pull_requests: Vec<ReleasePrPullRequestV2>,
 }
 
 impl ReleasePrSnapshotV2 {
@@ -227,7 +227,7 @@ pub enum ReleasePrNoopReasonV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrDecisionWireV2", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrDecisionV2 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub config: ReleasePrConfigV1,
     pub snapshot: ReleasePrSnapshotV2,
     pub action: ReleasePrActionV2,

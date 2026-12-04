@@ -168,7 +168,7 @@ fn manifest_entry(slot: ArtifactSlotId) -> ArtifactManifestEntryV1 {
     ArtifactManifestEntryV1 {
         attestation: GitHubArtifactAttestationV1 {
             repository: slot.attestation_policy.repository.clone(),
-            workflow_path: slot.attestation_policy.workflow_path.clone(),
+            workflow_path: slot.attestation_policy.workflow_path().to_owned(),
             workflow_commit: slot.attestation_policy.workflow_commit.clone(),
             subject_digest: digest.clone(),
             source_commit: CommitSha::parse(&"b".repeat(40)).unwrap(),
@@ -1043,7 +1043,7 @@ fn label(id: &ReleaseOperationId) -> String {
         callisto_model::ReleaseOperationRole::Tag => "tag".to_owned(),
         callisto_model::ReleaseOperationRole::ForgeRelease => "draft".to_owned(),
         callisto_model::ReleaseOperationRole::ForgePublish => "publish".to_owned(),
-        callisto_model::ReleaseOperationRole::ArtifactUpload { slot } => format!("upload({})", slot.asset_name),
+        callisto_model::ReleaseOperationRole::ArtifactUpload { slot } => format!("upload({})", slot.asset_name()),
         callisto_model::ReleaseOperationRole::PlatformPublish { platform, .. } => {
             format!("platform({})", platform.name().name())
         }

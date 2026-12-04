@@ -22,8 +22,11 @@ fn durable_native_intents_preserve_operation_prerequisites_slots_and_digest() {
                 assert_eq!(prerequisite.version.grammar(), ecosystem.version_grammar());
             }
         }
-        assert_eq!(decoded.artifact_slots[0].version.render(), raw);
-        assert_eq!(decoded.artifact_slots[0].version.grammar(), ecosystem.version_grammar());
+        assert_eq!(decoded.artifact_slots[0].version().render(), raw);
+        assert_eq!(
+            decoded.artifact_slots[0].version().grammar(),
+            ecosystem.version_grammar()
+        );
     }
 }
 

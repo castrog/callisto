@@ -183,7 +183,7 @@ fn artifact_manifest_rejects_attestation_source_that_is_not_the_coordinator_revi
         byte_length: 5,
         attestation: GitHubArtifactAttestationV1 {
             repository: slot.attestation_policy.repository.clone(),
-            workflow_path: slot.attestation_policy.workflow_path.clone(),
+            workflow_path: slot.attestation_policy.workflow_path().to_owned(),
             workflow_commit: slot.attestation_policy.workflow_commit.clone(),
             subject_digest: digest.clone(),
             source_commit: source,
@@ -230,7 +230,7 @@ fn red_c6_manifest_with_forged_source_commit_is_rejected() {
         byte_length: 5,
         attestation: GitHubArtifactAttestationV1 {
             repository: slot.attestation_policy.repository.clone(),
-            workflow_path: slot.attestation_policy.workflow_path.clone(),
+            workflow_path: slot.attestation_policy.workflow_path().to_owned(),
             workflow_commit: slot.attestation_policy.workflow_commit.clone(),
             subject_digest: digest.clone(),
             source_commit: sha('b'),

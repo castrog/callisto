@@ -150,9 +150,7 @@ fn observe_artifact_upload(
         })?;
     let matching: Vec<_> = assets
         .iter()
-        .filter(|asset| {
-            asset.get("name").and_then(serde_json::Value::as_str) == Some(operation.slot.asset_name.as_str())
-        })
+        .filter(|asset| asset.get("name").and_then(serde_json::Value::as_str) == Some(operation.slot.asset_name()))
         .collect();
     match matching.as_slice() {
         [] => Ok(ProviderObservationV1::Absent),

@@ -116,12 +116,12 @@ impl ReleaseIntentV1 {
             !decision
                 .entries()
                 .iter()
-                .any(|entry| entry.package == slot.package && entry.target_version == slot.version)
+                .any(|entry| &entry.package == slot.package() && &entry.target_version == slot.version())
         }) {
             return Err(ReleaseIntentError::ArtifactSlotOutsideDecision {
-                package: slot.package.to_string(),
-                version: slot.version.to_string(),
-                asset: slot.asset_name.clone(),
+                package: slot.package().to_string(),
+                version: slot.version().to_string(),
+                asset: slot.asset_name().to_owned(),
             });
         }
         validate_artifact_upload_roster(&operations, &artifact_slots)?;
@@ -193,15 +193,15 @@ fn digest_intent(
         }
     }
     for slot in artifact_slots {
-        transcript.push_str("artifact-slot.package", &slot.package.to_string());
-        transcript.push_str("artifact-slot.version", slot.version.render());
-        transcript.push_str("artifact-slot.platform", &slot.platform);
-        transcript.push_str("artifact-slot.asset", &slot.asset_name);
+        transcript.push_str("artifact-slot.package", &slot.package().to_string());
+        transcript.push_str("artifact-slot.version", slot.version().render());
+        transcript.push_str("artifact-slot.platform", slot.platform());
+        transcript.push_str("artifact-slot.asset", slot.asset_name());
         transcript.push_str(
             "artifact-slot.repository",
             &slot.attestation_policy.repository.as_slug(),
         );
-        transcript.push_str("artifact-slot.workflow-path", &slot.attestation_policy.workflow_path);
+        transcript.push_str("artifact-slot.workflow-path", slot.attestation_policy.workflow_path());
         transcript.push_str(
             "artifact-slot.workflow-commit",
             slot.attestation_policy.workflow_commit.as_str(),
@@ -254,12 +254,12 @@ pub(super) fn operation_id_text(id: &ReleaseOperationId) -> String {
         ReleaseOperationRole::ForgeRelease => "forge-release".to_string(),
         ReleaseOperationRole::ArtifactUpload { slot } => format!(
             "artifact-upload:{}:{}:{}:{}:{}:{}",
-            slot.platform,
-            slot.asset_name,
+            slot.platform(),
+            slot.asset_name(),
             slot.attestation_policy.repository,
-            slot.attestation_policy.workflow_path,
+            slot.attestation_policy.workflow_path(),
             slot.attestation_policy.workflow_commit.as_str(),
-            slot.version.render(),
+            slot.version().render(),
         ),
         ReleaseOperationRole::ForgePublish => "forge-publish".to_string(),
         ReleaseOperationRole::PlatformPublish { registry, platform } => format!(

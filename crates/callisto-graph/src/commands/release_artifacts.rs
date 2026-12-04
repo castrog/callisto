@@ -140,7 +140,7 @@ impl<'a> VerifiedArtifactManifest<'a> {
     }
 
     pub(crate) fn path_for(&self, slot: &callisto_model::ArtifactSlotId) -> Result<PathBuf, GraphError> {
-        resolve_asset_path(&self.root, &slot.asset_name)
+        resolve_asset_path(&self.root, slot.asset_name())
     }
 
     /// The sealed files of one release, or `None` when the manifest seals none.
@@ -177,7 +177,7 @@ impl<'a> VerifiedArtifactManifest<'a> {
             .iter()
             .find(|entry| entry.slot == *slot)
             .ok_or_else(|| GraphError::ReleaseInvariant {
-                detail: format!("verified artifact manifest has no entry for `{}`", slot.asset_name),
+                detail: format!("verified artifact manifest has no entry for `{}`", slot.asset_name()),
             })
     }
 }
@@ -203,7 +203,7 @@ pub fn verify_artifact_manifest<'a, R: CommandRunner>(
 
     let root = canonical_artifact_root(artifact_root)?;
     for entry in &manifest.entries {
-        let path = resolve_asset_path(&root, &entry.slot.asset_name)?;
+        let path = resolve_asset_path(&root, entry.slot.asset_name())?;
         let file = File::open(&path).map_err(|error| GraphError::ArtifactRead {
             path: path.clone(),
             message: error.to_string(),
@@ -299,7 +299,7 @@ fn verify_github_attestation<R: CommandRunner>(
 ) -> Result<(), GraphError> {
     let attestation_policy = &entry.slot.attestation_policy;
     let repository_slug = attestation_policy.repository.as_slug();
-    let workflow = format!("{repository_slug}/{}", attestation_policy.workflow_path);
+    let workflow = format!("{repository_slug}/{}", attestation_policy.workflow_path());
     let path_argument = path.to_string_lossy();
     let source_commit = entry.attestation.source_commit.as_str();
     let args = [
