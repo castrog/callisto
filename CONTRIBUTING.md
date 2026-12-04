@@ -16,7 +16,6 @@ Agent-specific rules (invariants, fixing-bugs workflow, specs/plans, crate/licen
 - [`just`](https://github.com/casey/just): command runner for all workspace recipes.
 - Cargo tools the recipes call: `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `cargo-machete` and `cargo-semver-checks`.
 - Workflow linters `zizmor` and `actionlint`: tests that lint the workflow `callisto init` generates run them. A missing one skips the check on your machine and fails the test under CI.
-- [`moon`](https://moonrepo.dev): a few recipes (`build`, `fmt`, `fmt-check`, `lint-affected`) delegate to it; installed like any other tool via [proto](https://moonrepo.dev/proto) (`proto/callisto.toml` shows the same pattern for installing `callisto` itself).
 
 ```bash
 git clone https://github.com/orin-dx/callisto.git
@@ -32,13 +31,11 @@ just ci      # full local verification pipeline
 | Command | Runs |
 | :--- | :--- |
 | `just ci` | Everything CI runs except Docker-based actionlint and the binary-dependent release-PR/artifact-preflight jobs: `fmt-check lint fuzz-check doctest audit doc-check zizmor workflow-contracts coverage 90`, where `coverage 90` is the test run |
-| `just build` | Debug workspace binaries, via `moon run :build` |
+| `just build` | `cargo build --workspace` |
 | `just build-release` | `cargo build --release -p callisto-cli` |
 | `just test` | `just nextest` (`cargo nextest run --workspace`) then `just doctest` (`cargo test --doc --workspace`); CI runs it on macOS |
-| `just test-moon` | Compatibility path via `moon run :test` for contributors without `cargo-nextest`; never used by CI |
 | `just lint` | `cargo clippy --workspace --all-targets --locked -- -D warnings`; `unwrap()` is denied in the shipped crates outside tests |
-| `just lint-affected` | Clippy scoped to crates affected since the base branch (via `moon query projects --affected`) |
-| `just fmt-check` / `just fmt` | Formatting check / apply, via `moon run :format-check` / `:format` |
+| `just fmt-check` / `just fmt` | `cargo fmt --all -- --check` / `cargo fmt --all` |
 | `just audit` | `just license-boundary` then `cargo deny check` (advisories, bans, licenses, sources); FSL is allowed only for Callisto's own FSL crates |
 | `just doc-check` | `cargo doc --no-deps --workspace` with warnings as errors |
 | `just coverage [threshold]` | `cargo llvm-cov nextest` over the workspace, report to `lcov.info`; `just coverage 90` is what CI's Linux `test` job and `just ci` both call, so a coverage failure always reproduces locally |
@@ -51,9 +48,9 @@ just ci      # full local verification pipeline
 | `just zizmor` | Static security audit of workflow/action YAML, including hash-pinned actions (requires `zizmor`); runs the online audits when `GH_TOKEN` is set, as CI does |
 | `just workflow-contracts` | Release-workflow policy and script tests, one commit per action, installer tests — what the CI `workflow-contracts` job runs besides actionlint |
 | `just pre-commit` | `fmt-check` only — fast, runs on every local commit via the installed hook |
-| `just pre-push` | `fmt-check` + `lint-affected` — runs on every local push via the installed hook |
+| `just pre-push` | `fmt-check` + `lint` — runs on every local push via the installed hook |
 | `just hooks` | Installs the native `pre-commit`/`pre-push` git hooks above |
-| `just clean` | Clears moon task caches, `cargo clean`, removes `lcov.info` / `callisto-schema.json` |
+| `just clean` | `cargo clean`, removes `lcov.info` / `callisto-schema.json` |
 
 Maintainer-only recipes not part of the normal PR loop: `mutants` (mutation testing), `fuzz` (runs a fuzz target; needs nightly and `cargo-fuzz`), `provider-fixtures`/`provider-contract` (re-capture/verify the real-provider test fixtures under `testing/fixtures/`).
 
