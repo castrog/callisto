@@ -485,65 +485,6 @@ fn primary_ecosystems_records_the_actual_primary_not_an_arbitrary_set_member() {
 }
 
 #[test]
-fn is_promoted_when_multiple_paths_claim_same_bare_name_with_disjoint_ecosystems() {
-    let p1 = PathBuf::from("crates/native-core");
-    let p2 = PathBuf::from("packages/native-core");
-    let mut claiming = std::collections::BTreeMap::new();
-    let mut eco1 = std::collections::BTreeSet::new();
-    eco1.insert(Ecosystem::Cargo);
-    let mut eco2 = std::collections::BTreeSet::new();
-    eco2.insert(Ecosystem::Npm);
-    claiming.insert(p1.clone(), eco1);
-    claiming.insert(p2.clone(), eco2);
-    let paths = vec![p1, p2];
-    assert!(is_promoted_bare_name(&paths, &claiming));
-}
-
-#[test]
-fn is_not_promoted_when_single_path_claims_bare_name() {
-    let p1 = PathBuf::from("crates/native-core");
-    let mut claiming = std::collections::BTreeMap::new();
-    let mut eco1 = std::collections::BTreeSet::new();
-    eco1.insert(Ecosystem::Cargo);
-    claiming.insert(p1.clone(), eco1);
-    let paths = vec![p1];
-    assert!(!is_promoted_bare_name(&paths, &claiming));
-}
-
-#[test]
-fn is_not_promoted_when_multiple_paths_have_overlapping_ecosystems() {
-    let p1 = PathBuf::from("crates/native-core");
-    let p2 = PathBuf::from("crates/other-core");
-    let mut claiming = std::collections::BTreeMap::new();
-    let mut eco1 = std::collections::BTreeSet::new();
-    eco1.insert(Ecosystem::Cargo);
-    let mut eco2 = std::collections::BTreeSet::new();
-    eco2.insert(Ecosystem::Cargo);
-    claiming.insert(p1.clone(), eco1);
-    claiming.insert(p2.clone(), eco2);
-    let paths = vec![p1, p2];
-    assert!(
-        !is_promoted_bare_name(&paths, &claiming),
-        "overlapping ecosystem sets must NOT trigger promotion; duplicate check handles it"
-    );
-}
-
-#[test]
-fn promotion_predicate_is_disjointness_not_inequality() {
-    let mut cargo_npm = BTreeSet::new();
-    cargo_npm.insert(Ecosystem::Cargo);
-    cargo_npm.insert(Ecosystem::Npm);
-    let mut npm_only = BTreeSet::new();
-    npm_only.insert(Ecosystem::Npm);
-    let mut pypi_only = BTreeSet::new();
-    pypi_only.insert(Ecosystem::Pypi);
-
-    assert!(!claiming_sets_disjoint(&cargo_npm, &npm_only));
-    assert!(claiming_sets_disjoint(&cargo_npm, &pypi_only));
-    assert!(claiming_sets_disjoint(&npm_only, &pypi_only));
-}
-
-#[test]
 fn same_ecosystem_collision_still_errors_unchanged() {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path();

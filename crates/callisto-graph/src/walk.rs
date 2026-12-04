@@ -124,39 +124,6 @@ fn compute_claiming_ecosystems_and_native_keys(
     (claiming, native_keys)
 }
 
-/// Disjointness test for two paths' name-scoped claiming-ecosystem sets --
-/// {Cargo,Npm} and {Npm} are unequal but not disjoint. Kept for the
-/// `is_promoted_bare_name` unit tests below; actual duplicate detection is
-/// `native_owner` in `build`, keyed by every declared (ecosystem, name), not
-/// just each path's primary name.
-#[cfg(test)]
-fn claiming_sets_disjoint(a: &BTreeSet<Ecosystem>, b: &BTreeSet<Ecosystem>) -> bool {
-    a.is_disjoint(b)
-}
-
-/// Returns true iff `paths.len() > 1` AND every distinct pair of paths in `paths`
-/// has disjoint claiming-ecosystem sets in `claiming_ecosystems`.
-///
-/// Overlapping claiming sets indicate a true duplicate package error (handled
-/// separately during graph construction), NOT a valid multi-ecosystem promotion.
-#[cfg(test)]
-fn is_promoted_bare_name(paths: &[PathBuf], claiming_ecosystems: &BTreeMap<PathBuf, BTreeSet<Ecosystem>>) -> bool {
-    if paths.len() <= 1 {
-        return false;
-    }
-    let mut seen = BTreeSet::new();
-    for path in paths {
-        if let Some(ecos) = claiming_ecosystems.get(path) {
-            for eco in ecos {
-                if !seen.insert(*eco) {
-                    return false;
-                }
-            }
-        }
-    }
-    true
-}
-
 /// A manifest the graph build could not resolve. Dropping it silently would shrink the release without a trace, so it
 /// is reported as an error-level diagnostic that makes loading the workspace for planning fail.
 fn unresolved(manifest: &Path, what: &str, cause: impl std::fmt::Display) -> Diagnostic {
