@@ -103,9 +103,9 @@ command+=(--emit-decision "$INPUT_DECISION_PATH" --emit-preview "$preview_file")
 
 if [[ -n "$existing_pr" ]]; then
   existing_body=$(gh_retry pr view "$existing_pr" --json body --jq '.body')
-  report=$(printf '%s' "$existing_body" | callisto compose-pr-body --preview "$preview_file" --publish-plan --existing-body - --branch "$INPUT_BRANCH" --format json)
+  report=$(printf '%s' "$existing_body" | callisto compose-pr-body --preview "$preview_file" --publish-plan --existing-body - --branch "$release_branch" --format json)
 else
-  report=$(callisto compose-pr-body --preview "$preview_file" --publish-plan --branch "$INPUT_BRANCH" --format json)
+  report=$(callisto compose-pr-body --preview "$preview_file" --publish-plan --branch "$release_branch" --format json)
 fi
 rm -f "$preview_file"
 body=$(jq -r '.body' <<< "$report")

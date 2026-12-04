@@ -146,8 +146,8 @@ pub fn render_pr_body_from_preview(preview: &ReleasePreview, opts: &PrBodyOption
 fn workflow_instructions(branch: &str) -> String {
     let mut out = String::new();
     out.push_str("<details>\n<summary><b>Release Workflow Instructions</b></summary>\n\n");
-    out.push_str("- **Merging this PR**: Merging into `main` will automatically publish all updated packages to their release registries.\n");
-    out.push_str("- **Adding more changesets**: If additional changesets are pushed to `main`, Callisto will automatically re-calculate and update this PR.\n");
+    out.push_str("- **Merging this PR**: Merging publishes all updated packages to their release registries.\n");
+    out.push_str("- **Adding more changesets**: If additional changesets land on the base branch, Callisto will automatically re-calculate and update this PR.\n");
     out.push_str(&format!(
         "- **Manual edits**: You can make manual adjustments directly on the `{branch}` branch if needed.\n\n"
     ));
