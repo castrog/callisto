@@ -88,7 +88,6 @@ jobs:
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          components: clippy
       - run: just fmt-check
       - run: just lint
       - run: just doc-check
