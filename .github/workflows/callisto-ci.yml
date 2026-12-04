@@ -97,7 +97,7 @@ jobs:
       - run: just machete
       - run: just features-boundary
       # A version only moves on the release PR, so that is where the public API is compared with the published one.
-      - if: github.head_ref == 'callisto/version-packages'
+      - if: startsWith(github.head_ref, 'callisto/version-packages')
         run: just check-api
 
   msrv:
