@@ -1,5 +1,7 @@
 //! Per-ecosystem manifest read/write for callisto.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
+
 use std::path::Path;
 use std::sync::Arc;
 

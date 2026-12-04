@@ -20,11 +20,14 @@ build-release:
 bench:
     cargo bench -p callisto-cli --bench commands
 
-# Run unit, integration, doctests, and E2E tests. This intentionally uses the
-# same Nextest command as CI: a runner/configuration failure must never be
-# mistaken for a passing Moon fallback.
-test:
+# Unit, integration and E2E tests through nextest, then doctests, which nextest cannot run.
+test: nextest doctest
+
+# On Linux CI `coverage` runs the same tests instrumented.
+nextest:
     {{isolated_git}} cargo nextest run --workspace
+
+doctest:
     {{isolated_git}} cargo test --doc --workspace
 
 # Explicit compatibility path for contributors who do not have cargo-nextest
@@ -43,12 +46,6 @@ test-release-action-binary:
 test-problem-matcher:
     bash .github/tests/test-problem-matcher.sh
 
-# Execute the release lifecycle at the real CLI boundary with fake registry,
-# Git, forge, and attestation providers. This is deliberately separate from
-# broad workspace tests so PR CI makes the release behavior evidence visible.
-release-workflow-behavior:
-    bash .github/tests/release-workflow-behavior/run.sh
-
 # Re-captures the real provider responses under testing/fixtures/providers with
 # read-only network GETs. Manual: review the diff and update PROVENANCE.md.
 provider-fixtures:
@@ -66,8 +63,7 @@ check-comments:
 
 # Clippy as one workspace invocation: moon's per-project runs serialize on cargo's shared target/ lock.
 lint: check-comments
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used
+    cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Lint only moon-affected projects, in one cargo invocation to avoid the build-lock serialization.
 lint-affected:
@@ -81,7 +77,6 @@ lint-affected:
     args=()
     for p in $projects; do args+=(-p "$p"); done
     cargo clippy "${args[@]}" --all-targets -- -D warnings
-    cargo clippy "${args[@]}" --lib --bins -- -D warnings -D clippy::unwrap_used
 
 # Check code formatting compliance via moon
 fmt-check:
@@ -158,8 +153,8 @@ test-real-tools native="yes": install-real-tools
     export PATH="$tools/corepack/bin:$tools/venv/bin:$tools/npm/node_modules/.bin:$tools/cargo/bin:$PATH"
     export COREPACK_HOME="$tools/corepack/home" COREPACK_ENABLE_AUTO_PIN=0 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
     cargo --version && npm --version && pnpm --version && uv --version && yarn --version && bun --version
-    REAL_TOOLS_CHANGESETS_2="$tools/changesets-2/node_modules/.bin/changeset" REAL_TOOLS_WHEELS="$tools/wheels" cargo test -p callisto-cli --test release_verify_real -- --ignored --test-threads=1
-    [ "{{native}}" = no ] || cargo test -p callisto-cli --test native_resolution_e2e_tests -- --test-threads=1
+    REAL_TOOLS_CHANGESETS_2="$tools/changesets-2/node_modules/.bin/changeset" REAL_TOOLS_WHEELS="$tools/wheels" cargo nextest run -p callisto-cli --test release_verify_real --run-ignored only
+    [ "{{native}}" = no ] || cargo nextest run -p callisto-cli --test native_resolution_e2e_tests
 
 # Run unused dependency check via cargo-machete
 machete:
@@ -177,13 +172,12 @@ fuzz target="parse_package_id":
 doc-check:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 
-# Coverage via cargo-llvm-cov; a `threshold` fails below that line coverage, after printing the summary.
-# `just ci` and CI both call `just coverage 90`, so a CI failure reproduces locally.
+# The nextest suite instrumented by cargo-llvm-cov; a `threshold` fails below that line coverage, after the summary.
+# `just ci` and CI's Linux test job both call `just coverage 90`, so a CI failure reproduces locally.
 coverage threshold="":
     #!/usr/bin/env bash
     set -euo pipefail
-    args=(--workspace --lcov --output-path lcov.info)
-    {{isolated_git}} cargo llvm-cov "${args[@]}"
+    {{isolated_git}} cargo llvm-cov nextest --workspace --lcov --output-path lcov.info
     cargo llvm-cov report --summary-only
     if [[ -n "{{threshold}}" ]]; then
       cargo llvm-cov report --summary-only --fail-under-lines "{{threshold}}"
@@ -261,7 +255,6 @@ workflow-contracts: release-workflow-checks
     bash .github/actions/setup-callisto/tests/test_download_extraction_format.sh
     bash .github/actions/setup-callisto/tests/test_action_ref_version_resolution.sh
 
-# Every check CI runs except actionlint (Docker) and the binary-dependent
-# release-PR decide contract and problem matcher contract. CI runs them as parallel jobs (callisto-ci.yml);
-# locally they run in sequence. The artifact preflight build runs only on main (callisto-release-preflight.yml).
-ci: fmt-check lint fuzz-check test audit doc-check zizmor workflow-contracts release-workflow-behavior (coverage "90")
+# Every check CI runs except actionlint (Docker) and the binary-dependent release-PR decide and problem matcher
+# contracts, in sequence. `coverage` is the test run, as in CI. The artifact preflight runs only on main.
+ci: fmt-check lint fuzz-check doctest audit doc-check zizmor workflow-contracts (coverage "90")

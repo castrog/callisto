@@ -2,6 +2,7 @@
 //! for callisto.
 
 #![allow(clippy::result_large_err)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 // Advisory stderr goes through `note::advise`, which a closed stream cannot turn into a failure.
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 

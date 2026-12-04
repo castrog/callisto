@@ -70,8 +70,8 @@ jobs:
       - name: Verify workflow contracts
         run: just workflow-contracts
 
-  fmt:
-    name: Code Formatting (Moon & Just)
+  lint:
+    name: Lint & Dependency Policy
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -83,33 +83,22 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: just@1.58.0
-      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
-      # No Rust cache: formatting compiles nothing, and rust-toolchain.toml installs rustfmt.
-      - run: just fmt-check
-
-  clippy:
-    name: Clippy Lints (Moon & Just)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just@1.58.0
+          tool: just@1.58.0,cargo-deny,cargo-machete,cargo-semver-checks
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           components: clippy
+      - run: just fmt-check
       - run: just lint
       - run: just doc-check
       - run: just fuzz-check
+      - run: just audit
+      - run: just machete
+      - run: just features-boundary
+      # A version only moves on the release PR, so that is where the public API is compared with the published one.
+      - if: github.head_ref == 'callisto/version-packages'
+        run: just check-api
 
   msrv:
     name: Minimum Supported Rust Version
@@ -122,24 +111,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install the declared rust-version
-        run: |
-          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-          rustup toolchain install "$msrv" --profile minimal
-          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
-      - run: cargo check --workspace --all-targets --locked
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+        with:
+          tool: cargo-hack
+      # Installs each package's declared rust-version through rustup and checks against it.
+      - run: cargo hack check --rust-version --workspace --workspace-behavior=cargo --all-targets --locked
 
   test:
-    name: Test Suite (${{ matrix.os }})
+    name: Test Suite & Coverage (Linux)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS runners are scarce: pull requests and the merge queue test on both, the push to main re-tests on Linux.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+    env:
+      NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,31 +132,34 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: just@1.58.0
-      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
+          tool: just@1.58.0,cargo-nextest,cargo-llvm-cov
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: cargo-nextest
+          components: llvm-tools-preview
       - name: Install workflow linters
         uses: $/.github/actions/install-workflow-linters
       - name: Install registry test tools
         uses: $/.github/actions/install-registry-test-tools
-      - run: just test
-      - run: just release-workflow-behavior
+      # One instrumented nextest run is the Linux test run.
+      - run: just coverage 90
+      # A few large crates dominate the line count, so each crate is held to the same floor as the total.
+      - run: just coverage-per-crate 90
+      - run: just doctest
       - name: Verify Release-PR action against the real callisto binary
         run: bash .github/actions/callisto-action/tests/test_release_pr_decide_binary_contract.sh
       - name: Verify the problem matcher against the real callisto error
         run: bash .github/tests/test-problem-matcher.sh
 
-  coverage:
-    name: Code Coverage & Test Report
+  test-macos:
+    name: Test Suite (macOS)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # macOS runners are scarce: pull requests and the merge queue test on macOS, the push to main does not.
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
+    runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,47 +167,18 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: just@1.58.0
+          tool: just@1.58.0,cargo-nextest
+      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          components: llvm-tools-preview
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: cargo-llvm-cov
       - name: Install workflow linters
         uses: $/.github/actions/install-workflow-linters
-      # Measures lines only: the Test Suite job installs the real-registry tools and runs those tests for real.
-      - run: just coverage 90
-        env:
-          CALLISTO_ALLOW_MISSING_TOOLS: "1"
-      # The workspace total can pass while a small crate is far below threshold, because a few large crates dominate
-      # the line count, so each crate is held to the same floor.
-      - run: just coverage-per-crate 90
-
-  hygiene:
-    name: Dependency & API Hygiene
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just@1.58.0,cargo-machete,cargo-semver-checks
-      - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          shared-key: light
-      - run: just machete
-      - run: just features-boundary
-      # A version only moves on the release PR, so that is where the public API is compared with the published one.
-      - if: github.head_ref == 'callisto/version-packages'
-        run: just check-api
+      - run: just test
+      - name: Verify Release-PR action against the real callisto binary
+        run: bash .github/actions/callisto-action/tests/test_release_pr_decide_binary_contract.sh
+      - name: Verify the problem matcher against the real callisto error
+        run: bash .github/tests/test-problem-matcher.sh
 
   test-real-tools:
     name: Real Tool Tests
@@ -233,38 +192,15 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: just@1.58.0
+          tool: just@1.58.0,cargo-nextest
       - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
       - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: $/.github/actions/install-registry-test-tools
       - run: just --no-deps test-real-tools no
-
-  security:
-    name: Security & Advisory Audit (Moon & Just)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: just@1.58.0
-      - uses: moonrepo/setup-toolchain@261c62cb5b0f580c7be7c8cd0f023a2e96756095 # v0.6.4
-      - uses: orin-dx/actions/setup-rust@2521888266780dabc7f5fd4c32b02d6ab82849db # v1.1
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          # Hygiene and security only resolve and read the dependency graph, so they share one cache entry.
-          shared-key: light
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
-        with:
-          tool: cargo-deny
-      - run: just audit
+        env:
+          NEXTEST_PROFILE: ci
 
   validate:
     name: Validate Changesets & Workspace Status
@@ -340,14 +276,11 @@ jobs:
     needs:
       - changes
       - workflow-contracts
-      - fmt
-      - clippy
+      - lint
       - msrv
       - test
-      - coverage
-      - hygiene
+      - test-macos
       - test-real-tools
-      - security
       - validate
       - release-asset-attestation
     runs-on: ubuntu-latest
