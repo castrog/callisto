@@ -497,6 +497,8 @@ impl GitAccess<'_> {
         let args = [
             "log",
             "--no-show-signature",
+            "--no-follow",
+            "--root",
             "--diff-filter=A",
             "--format=%H",
             "-1",
@@ -514,9 +516,16 @@ impl GitAccess<'_> {
     /// The commits on HEAD's first-parent line that changed `pathspecs`, newest first. A merge commit counts when
     /// it changes them relative to its first parent, so a squash or merge landing a release is one entry.
     pub fn first_parent_commits_touching(&self, pathspecs: &[PathBuf]) -> Result<Vec<String>, VcsError> {
-        let mut args: Vec<String> = ["log", "--no-show-signature", "--first-parent", "--format=%H", "--"]
-            .map(str::to_owned)
-            .into();
+        let mut args: Vec<String> = [
+            "log",
+            "--no-show-signature",
+            "--no-follow",
+            "--first-parent",
+            "--format=%H",
+            "--",
+        ]
+        .map(str::to_owned)
+        .into();
         args.extend(pathspecs.iter().map(|path| Pathspec::literal(path).as_str().to_owned()));
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let output = GitStdout::of(self.runner.run("git", &arg_refs, &self.root)?)
@@ -531,10 +540,15 @@ impl GitAccess<'_> {
         if paths.is_empty() {
             return Ok(touches);
         }
-        // `-z` keeps odd file names unquoted and frames each commit's id and files with NUL.
+        // `-z` frames entries with NUL. The flags and scoped config pin the read against user config; Git < 2.31 ignores
+        // `log.diffMerges` and `-m` alone does the same there.
         let mut args: Vec<String> = [
+            "-c",
+            "log.diffMerges=first-parent",
             "log",
             "--no-show-signature",
+            "--no-follow",
+            "--no-renames",
             "--first-parent",
             "-m",
             "--root",
@@ -670,6 +684,8 @@ impl GitAccess<'_> {
         let mut args: Vec<String> = vec![
             "log".to_string(),
             "--no-show-signature".to_string(),
+            // A configured `log.follow` would trace a lone path back past a rename.
+            "--no-follow".to_string(),
             "--no-merges".to_string(),
             "--full-history".to_string(),
             "-z".to_string(),

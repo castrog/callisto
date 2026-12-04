@@ -963,7 +963,7 @@ fn first_parent_commits_by_path_reads_every_path_in_one_log() {
     assert_eq!(touches.touching(&[PathBuf::from("odd\u{1}name")]), ["c2"]);
     let calls = runner.calls.lock().unwrap();
     assert_eq!(calls.len(), 1, "{calls:?}");
-    assert!(calls[0].starts_with(&["log".to_owned()]), "{calls:?}");
+    assert!(calls[0].contains(&"log".to_owned()), "{calls:?}");
 }
 
 #[test]
@@ -979,4 +979,119 @@ fn first_parent_commits_by_path_without_paths_runs_nothing() {
         .unwrap();
 
     assert!(touches.touching(&[PathBuf::from("Cargo.toml")]).is_empty());
+}
+
+/// `a.txt` added in the root commit, and `b.txt` landed on `main` by a merge commit.
+fn merge_history() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    real_git(&root, &["init", "-q", "-b", "main"]);
+    std::fs::write(root.join("a.txt"), "1\n").unwrap();
+    real_git(&root, &["add", "a.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "a"]);
+    real_git(&root, &["switch", "-q", "-c", "side"]);
+    std::fs::write(root.join("b.txt"), "1\n").unwrap();
+    real_git(&root, &["add", "b.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "b"]);
+    real_git(&root, &["switch", "-q", "main"]);
+    std::fs::write(root.join("a.txt"), "2\n").unwrap();
+    real_git(&root, &["commit", "-q", "-am", "a again"]);
+    real_git(&root, &["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+    (dir, root)
+}
+
+/// A rename's history: `old.txt` created, renamed to `new.txt`, then `new.txt` changed, in a repository whose
+/// configuration follows renames for single-path logs.
+fn renamed_under_log_follow() -> (tempfile::TempDir, PathBuf, [String; 3]) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    real_git(&root, &["init", "-q", "-b", "main"]);
+    real_git(&root, &["config", "log.follow", "true"]);
+    std::fs::write(root.join("old.txt"), "one\ntwo\nthree\n").unwrap();
+    real_git(&root, &["add", "old.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "create"]);
+    real_git(&root, &["mv", "old.txt", "new.txt"]);
+    real_git(&root, &["commit", "-q", "-m", "rename"]);
+    std::fs::write(root.join("new.txt"), "one\ntwo\nthree\nfour\n").unwrap();
+    real_git(&root, &["commit", "-q", "-am", "change"]);
+    let sha = |rev: &str| {
+        let out = crate::vcs::tests::hermetic("git")
+            .args(["rev-parse", rev])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let shas = [sha("HEAD~2"), sha("HEAD~1"), sha("HEAD")];
+    (dir, root, shas)
+}
+
+/// A path's history is the commits that changed that path: a configured `log.follow` does not reach back past a
+/// rename, and the answer for one path does not depend on which other paths are asked about with it.
+#[test]
+fn path_histories_ignore_log_follow_and_rename_pairing() {
+    let (_dir, root, [create, rename, change]) = renamed_under_log_follow();
+    let git = GitAccess::new(root, &RealGit);
+    let (old, new) = (PathBuf::from("old.txt"), PathBuf::from("new.txt"));
+
+    let shas = |commits: Vec<GitCommit>| {
+        commits
+            .into_iter()
+            .map(|c| c.sha.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shas(git.commits_since(None, std::slice::from_ref(&new)).unwrap()),
+        [change.clone(), rename.clone()]
+    );
+    assert_eq!(
+        git.first_parent_commits_touching(std::slice::from_ref(&new)).unwrap(),
+        [change.clone(), rename.clone()]
+    );
+    assert_eq!(git.commit_adding(&new).unwrap().as_deref(), Some(rename.as_str()));
+    let alone = git.first_parent_commits_by_path(std::slice::from_ref(&old)).unwrap();
+    let both = git.first_parent_commits_by_path(&[old.clone(), new.clone()]).unwrap();
+    assert_eq!(
+        alone.touching(std::slice::from_ref(&old)),
+        [rename.as_str(), create.as_str()]
+    );
+    assert_eq!(
+        both.touching(std::slice::from_ref(&old)),
+        [rename.as_str(), create.as_str()]
+    );
+    assert_eq!(
+        both.touching(std::slice::from_ref(&new)),
+        [change.as_str(), rename.as_str()]
+    );
+}
+
+/// A configured `log.diffMerges` does not hide the files a first-parent merge changed.
+#[test]
+fn first_parent_history_ignores_diff_merges_config() {
+    let (_dir, root) = merge_history();
+    let git = GitAccess::new(root.clone(), &RealGit);
+    let b = [PathBuf::from("b.txt")];
+    let expected: Vec<String> = git
+        .first_parent_commits_by_path(&b)
+        .unwrap()
+        .touching(&b)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(expected.len(), 1, "{expected:?}");
+
+    real_git(&root, &["config", "log.diffMerges", "off"]);
+    assert_eq!(git.first_parent_commits_by_path(&b).unwrap().touching(&b), expected);
+}
+
+/// A configured `log.showRoot=false` does not hide a file the initial commit added.
+#[test]
+fn commit_adding_ignores_show_root_config() {
+    let (_dir, root) = merge_history();
+    let git = GitAccess::new(root.clone(), &RealGit);
+    let expected = git.commit_adding(Path::new("a.txt")).unwrap();
+    assert!(expected.is_some());
+
+    real_git(&root, &["config", "log.showRoot", "false"]);
+    assert_eq!(git.commit_adding(Path::new("a.txt")).unwrap(), expected);
 }

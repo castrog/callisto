@@ -65,7 +65,7 @@ impl callisto_model::CommandRunner for Counting {
         self.0
             .lock()
             .unwrap()
-            .push(args.first().copied().unwrap_or_default().to_owned());
+            .push(callisto_fixtures::git::subcommand(args).unwrap_or_default().to_owned());
         RealGitRunner.run(program, args, cwd)
     }
 
@@ -79,7 +79,7 @@ impl callisto_model::CommandRunner for Counting {
         self.0
             .lock()
             .unwrap()
-            .push(args.first().copied().unwrap_or_default().to_owned());
+            .push(callisto_fixtures::git::subcommand(args).unwrap_or_default().to_owned());
         RealGitRunner.run_with_stdin(program, args, cwd, stdin)
     }
 }
