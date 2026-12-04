@@ -49,18 +49,6 @@ impl ReleasePrConfigV1 {
         })
     }
 
-    pub fn schema_version(&self) -> u8 {
-        self.schema_version
-    }
-
-    pub fn base_branch(&self) -> &str {
-        &self.base_branch
-    }
-
-    pub fn release_branch(&self) -> &str {
-        &self.release_branch
-    }
-
     /// The deterministic staging branch this config's release branch commits
     /// through before any managed-branch ref is moved.
     pub fn staging_branch(&self) -> String {
@@ -134,19 +122,6 @@ impl ReleasePrSnapshotV2 {
             base_commit,
             open_pull_requests,
         })
-    }
-
-    pub fn schema_version(&self) -> u8 {
-        self.schema_version
-    }
-
-    pub fn base_branch(&self) -> &str {
-        &self.base_branch
-    }
-
-    /// Sorted by number, each number once.
-    pub fn open_pull_requests(&self) -> &[ReleasePrPullRequestV2] {
-        &self.open_pull_requests
     }
 }
 
@@ -324,10 +299,6 @@ impl ReleasePrDecisionV2 {
                 staging_branch,
             },
         })
-    }
-
-    pub fn schema_version(&self) -> u8 {
-        self.schema_version
     }
 
     /// Rejects any post-decision forge state change before the executor mutates.

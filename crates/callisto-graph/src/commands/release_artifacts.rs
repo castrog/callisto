@@ -297,7 +297,7 @@ fn verify_github_attestation<R: CommandRunner>(
     entry: &callisto_model::ArtifactManifestEntryV1,
     runner: &R,
 ) -> Result<(), GraphError> {
-    let attestation_policy = entry.slot.attestation_policy();
+    let attestation_policy = &entry.slot.attestation_policy;
     let repository_slug = attestation_policy.repository.as_slug();
     let workflow = format!("{repository_slug}/{}", attestation_policy.workflow_path());
     let path_argument = path.to_string_lossy();

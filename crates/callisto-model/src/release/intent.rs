@@ -199,12 +199,12 @@ fn digest_intent(
         transcript.push_str("artifact-slot.asset", slot.asset_name());
         transcript.push_str(
             "artifact-slot.repository",
-            &slot.attestation_policy().repository.as_slug(),
+            &slot.attestation_policy.repository.as_slug(),
         );
-        transcript.push_str("artifact-slot.workflow-path", slot.attestation_policy().workflow_path());
+        transcript.push_str("artifact-slot.workflow-path", slot.attestation_policy.workflow_path());
         transcript.push_str(
             "artifact-slot.workflow-commit",
-            slot.attestation_policy().workflow_commit.as_str(),
+            slot.attestation_policy.workflow_commit.as_str(),
         );
     }
     IntentDigest::from_transcript(&transcript)
@@ -256,9 +256,9 @@ pub(super) fn operation_id_text(id: &ReleaseOperationId) -> String {
             "artifact-upload:{}:{}:{}:{}:{}:{}",
             slot.platform(),
             slot.asset_name(),
-            slot.attestation_policy().repository,
-            slot.attestation_policy().workflow_path(),
-            slot.attestation_policy().workflow_commit.as_str(),
+            slot.attestation_policy.repository,
+            slot.attestation_policy.workflow_path(),
+            slot.attestation_policy.workflow_commit.as_str(),
             slot.version().render(),
         ),
         ReleaseOperationRole::ForgePublish => "forge-publish".to_string(),

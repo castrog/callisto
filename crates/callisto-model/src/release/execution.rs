@@ -137,7 +137,7 @@ impl ReleaseRunEnvelopeV1 {
         // revision the slots' attestation policy pins; a receipt must not be
         // able to name a coordinator that did not produce these artifacts.
         for slot in intent.artifact_slots() {
-            if slot.attestation_policy().workflow_commit != self.orchestration_revision {
+            if slot.attestation_policy.workflow_commit != self.orchestration_revision {
                 return Err(ReleaseRunEnvelopeError::MismatchedOrchestrationRevision);
             }
         }

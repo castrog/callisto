@@ -664,11 +664,11 @@ fn artifact_manifest(args: ReleaseArtifactManifestArgs, global: &GlobalArgs) -> 
             digest: digest.clone(),
             byte_length,
             attestation: GitHubArtifactAttestationV1 {
-                repository: slot.attestation_policy().repository.clone(),
-                workflow_path: slot.attestation_policy().workflow_path().to_owned(),
-                workflow_commit: slot.attestation_policy().workflow_commit.clone(),
+                repository: slot.attestation_policy.repository.clone(),
+                workflow_path: slot.attestation_policy.workflow_path().to_owned(),
+                workflow_commit: slot.attestation_policy.workflow_commit.clone(),
                 subject_digest: digest,
-                source_commit: slot.attestation_policy().workflow_commit.clone(),
+                source_commit: slot.attestation_policy.workflow_commit.clone(),
             },
         });
     }
@@ -947,11 +947,11 @@ fn execute(args: ReleaseExecuteArgs, global: &GlobalArgs) -> Result<ExitCode, Cl
         && let Some(slot) = intent
             .artifact_slots()
             .iter()
-            .find(|slot| slot.attestation_policy().repository != *configured)
+            .find(|slot| slot.attestation_policy.repository != *configured)
     {
         return Err(CliError::ReleaseForgeRepositoryMismatch {
             configured: configured.as_slug(),
-            requested: slot.attestation_policy().repository.as_slug(),
+            requested: slot.attestation_policy.repository.as_slug(),
             from_flag: false,
         });
     }

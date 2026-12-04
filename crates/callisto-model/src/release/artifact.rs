@@ -20,7 +20,7 @@ pub struct ArtifactSlotId {
     version: Version,
     platform: String,
     asset_name: String,
-    attestation_policy: GitHubAttestationPolicyV1,
+    pub attestation_policy: GitHubAttestationPolicyV1,
 }
 
 #[derive(Deserialize)]
@@ -41,15 +41,12 @@ impl<'de> Deserialize<'de> for ArtifactSlotId {
         let wire = ArtifactSlotIdWire::deserialize(deserializer)?;
         let version =
             Version::parse_for_ecosystem(&wire.version, wire.package.ecosystem()).map_err(serde::de::Error::custom)?;
-        let policy = wire.attestation_policy;
-        Self::new(
+        Self::with_policy(
             wire.package,
             version,
             wire.platform,
             wire.asset_name,
-            policy.repository.clone(),
-            policy.workflow_path(),
-            policy.workflow_commit.clone(),
+            wire.attestation_policy,
         )
         .map_err(serde::de::Error::custom)
     }
@@ -65,15 +62,23 @@ impl ArtifactSlotId {
         workflow_path: impl Into<String>,
         workflow_commit: CommitSha,
     ) -> Result<Self, ArtifactSlotError> {
+        let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
+        Self::with_policy(package, version, platform.into(), asset_name.into(), policy)
+    }
+
+    fn with_policy(
+        package: ReleasePackageId,
+        version: Version,
+        platform: String,
+        asset_name: String,
+        attestation_policy: GitHubAttestationPolicyV1,
+    ) -> Result<Self, ArtifactSlotError> {
         package
             .check_version(&version)
             .map_err(|source| ArtifactSlotError::ForeignVersion {
                 package: package.clone(),
                 source,
             })?;
-        let platform = platform.into();
-        let asset_name = asset_name.into();
-        let policy = GitHubAttestationPolicyV1::new(repository, workflow_path, workflow_commit)?;
         if !is_safe_artifact_component(&platform) || !is_safe_artifact_component(&asset_name) {
             return Err(ArtifactSlotError::UnsafeSlotComponent);
         }
@@ -82,7 +87,7 @@ impl ArtifactSlotId {
             version,
             platform,
             asset_name,
-            attestation_policy: policy,
+            attestation_policy,
         })
     }
 
@@ -100,10 +105,6 @@ impl ArtifactSlotId {
 
     pub fn asset_name(&self) -> &str {
         &self.asset_name
-    }
-
-    pub fn attestation_policy(&self) -> &GitHubAttestationPolicyV1 {
-        &self.attestation_policy
     }
 }
 

@@ -167,9 +167,9 @@ fn manifest_entry(slot: ArtifactSlotId) -> ArtifactManifestEntryV1 {
     let digest = ArtifactDigest::from_bytes(b"binary");
     ArtifactManifestEntryV1 {
         attestation: GitHubArtifactAttestationV1 {
-            repository: slot.attestation_policy().repository.clone(),
-            workflow_path: slot.attestation_policy().workflow_path().to_owned(),
-            workflow_commit: slot.attestation_policy().workflow_commit.clone(),
+            repository: slot.attestation_policy.repository.clone(),
+            workflow_path: slot.attestation_policy.workflow_path().to_owned(),
+            workflow_commit: slot.attestation_policy.workflow_commit.clone(),
             subject_digest: digest.clone(),
             source_commit: CommitSha::parse(&"b".repeat(40)).unwrap(),
         },

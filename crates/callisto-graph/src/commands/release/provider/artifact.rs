@@ -56,7 +56,7 @@ impl ReleaseProvider for ArtifactUploadProvider {
             requirement: ReleasePreconditionRequirement::VerifiedArtifactManifest,
         })?;
         let path = artifacts.path_for(&operation.slot)?;
-        let repository = operation.slot.attestation_policy().repository.as_slug();
+        let repository = operation.slot.attestation_policy.repository.as_slug();
         confirmed_evidence(
             observe_until_visible(context.sleeper(), || {
                 observed_draft_or_published_release(context, &operation.tag, operation.prerelease, &repository)
@@ -112,7 +112,7 @@ fn observe_artifact_upload(
         });
     };
     let entry = artifacts.entry_for(&operation.slot)?;
-    let repository = operation.slot.attestation_policy().repository.as_slug();
+    let repository = operation.slot.attestation_policy.repository.as_slug();
     let release = match github_release_for_tag(
         context.root(),
         context.runner(),
