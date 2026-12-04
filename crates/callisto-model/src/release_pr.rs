@@ -25,10 +25,10 @@ use crate::{CommitSha, GitHubRepository};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrConfigWireV1", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrConfigV1 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub repository: GitHubRepository,
-    pub base_branch: String,
-    pub release_branch: String,
+    base_branch: String,
+    release_branch: String,
 }
 
 impl ReleasePrConfigV1 {
@@ -47,6 +47,18 @@ impl ReleasePrConfigV1 {
             base_branch,
             release_branch,
         })
+    }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    pub fn base_branch(&self) -> &str {
+        &self.base_branch
+    }
+
+    pub fn release_branch(&self) -> &str {
+        &self.release_branch
     }
 
     /// The deterministic staging branch this config's release branch commits
@@ -92,11 +104,11 @@ impl TryFrom<ReleasePrConfigWireV1> for ReleasePrConfigV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrSnapshotWireV2", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrSnapshotV2 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub repository: GitHubRepository,
-    pub base_branch: String,
+    base_branch: String,
     pub base_commit: CommitSha,
-    pub open_pull_requests: Vec<ReleasePrPullRequestV2>,
+    open_pull_requests: Vec<ReleasePrPullRequestV2>,
 }
 
 impl ReleasePrSnapshotV2 {
@@ -122,6 +134,19 @@ impl ReleasePrSnapshotV2 {
             base_commit,
             open_pull_requests,
         })
+    }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
+    }
+
+    pub fn base_branch(&self) -> &str {
+        &self.base_branch
+    }
+
+    /// Sorted by number, each number once.
+    pub fn open_pull_requests(&self) -> &[ReleasePrPullRequestV2] {
+        &self.open_pull_requests
     }
 }
 
@@ -227,7 +252,7 @@ pub enum ReleasePrNoopReasonV1 {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "ReleasePrDecisionWireV2", rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleasePrDecisionV2 {
-    pub schema_version: u8,
+    schema_version: u8,
     pub config: ReleasePrConfigV1,
     pub snapshot: ReleasePrSnapshotV2,
     pub action: ReleasePrActionV2,
@@ -299,6 +324,10 @@ impl ReleasePrDecisionV2 {
                 staging_branch,
             },
         })
+    }
+
+    pub fn schema_version(&self) -> u8 {
+        self.schema_version
     }
 
     /// Rejects any post-decision forge state change before the executor mutates.

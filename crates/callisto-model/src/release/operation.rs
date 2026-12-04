@@ -273,8 +273,8 @@ impl ReleaseOperationId {
 
     pub fn artifact_upload(slot: ArtifactSlotId) -> Self {
         Self {
-            package: slot.package.clone(),
-            version: slot.version.clone(),
+            package: slot.package().clone(),
+            version: slot.version().clone(),
             role: ReleaseOperationRole::ArtifactUpload { slot },
         }
     }
@@ -306,7 +306,7 @@ impl ReleaseOperationId {
         let Some(slot) = self.role.artifact_slot() else {
             return Ok(());
         };
-        if slot.package != self.package || slot.version != self.version {
+        if slot.package() != &self.package || slot.version() != &self.version {
             return Err(ReleaseOperationError::MismatchedArtifactSlot);
         }
         Ok(())
@@ -323,7 +323,7 @@ impl std::fmt::Display for ReleaseOperationId {
             ReleaseOperationRole::Tag => "tag".to_owned(),
             ReleaseOperationRole::ForgeRelease => "forge release draft".to_owned(),
             ReleaseOperationRole::ArtifactUpload { slot } => {
-                format!("artifact upload {} ({})", slot.asset_name, slot.platform)
+                format!("artifact upload {} ({})", slot.asset_name(), slot.platform())
             }
             ReleaseOperationRole::ForgePublish => "forge release publication".to_owned(),
             ReleaseOperationRole::PlatformPublish { registry, platform } => format!(

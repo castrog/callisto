@@ -115,11 +115,11 @@ pub(crate) fn artifact_policy_from_intent(intent: &ReleaseIntentV1) -> Result<Op
     let Some(first) = intent.artifact_slots().first() else {
         return Ok(None);
     };
-    let policy = &first.attestation_policy;
+    let policy = first.attestation_policy();
     if intent
         .artifact_slots()
         .iter()
-        .any(|slot| slot.attestation_policy != *policy)
+        .any(|slot| slot.attestation_policy() != policy)
     {
         return Err(GraphError::ReleaseInvariant {
             detail: "release intent mixes artifact attestation policies".to_owned(),
@@ -127,7 +127,7 @@ pub(crate) fn artifact_policy_from_intent(intent: &ReleaseIntentV1) -> Result<Op
     }
     Ok(Some(ArtifactBuildPolicy {
         repository: policy.repository.clone(),
-        workflow_path: policy.workflow_path.clone(),
+        workflow_path: policy.workflow_path().to_owned(),
         workflow_commit: policy.workflow_commit.clone(),
     }))
 }

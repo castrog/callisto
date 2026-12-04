@@ -17,7 +17,7 @@ fn durable_native_artifact_manifests_preserve_slots_and_exact_digest_bytes() {
             vec![ArtifactManifestEntryV1 {
                 attestation: GitHubArtifactAttestationV1 {
                     repository: slot.attestation_policy.repository.clone(),
-                    workflow_path: slot.attestation_policy.workflow_path.clone(),
+                    workflow_path: slot.attestation_policy.workflow_path().to_owned(),
                     workflow_commit: slot.attestation_policy.workflow_commit.clone(),
                     subject_digest: digest.clone(),
                     source_commit: slot.attestation_policy.workflow_commit.clone(),

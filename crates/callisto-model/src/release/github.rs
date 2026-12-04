@@ -157,7 +157,7 @@ pub const RELEASE_COORDINATOR_WORKFLOW_PATH: &str = ".github/workflows/callisto-
 )]
 pub struct GitHubAttestationPolicyV1 {
     pub repository: GitHubRepository,
-    pub workflow_path: String,
+    workflow_path: String,
     pub workflow_commit: CommitSha,
 }
 
@@ -184,6 +184,10 @@ impl GitHubAttestationPolicyV1 {
             workflow_path,
             workflow_commit,
         })
+    }
+
+    pub fn workflow_path(&self) -> &str {
+        &self.workflow_path
     }
 }
 

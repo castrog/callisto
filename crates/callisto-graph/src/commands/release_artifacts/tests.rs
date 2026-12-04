@@ -46,8 +46,8 @@ fn intent_with_slot(slot: ArtifactSlotId) -> ReleaseIntentV1 {
     let source = callisto_model::CommitSha::parse("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
     let snapshot = ReleaseInputSnapshotV1::new(SourceIdentity::GitCommit { sha: source.clone() }, vec![]).unwrap();
     let decision = ReleaseDecisionV1::new(vec![ReleaseDecisionEntry {
-        package: slot.package.clone(),
-        target_version: slot.version.clone(),
+        package: slot.package().clone(),
+        target_version: slot.version().clone(),
         reasons: vec![ReleaseInclusionReason::ExplicitSelection],
     }])
     .unwrap();
@@ -65,11 +65,11 @@ fn intent_with_slot(slot: ArtifactSlotId) -> ReleaseIntentV1 {
 fn manifest_for(intent: &ReleaseIntentV1, digest: ArtifactDigest, length: u64) -> ArtifactManifestV1 {
     let slot = intent.artifact_slots()[0].clone();
     let attestation = GitHubArtifactAttestationV1 {
-        repository: slot.attestation_policy.repository.clone(),
-        workflow_path: slot.attestation_policy.workflow_path.clone(),
-        workflow_commit: slot.attestation_policy.workflow_commit.clone(),
+        repository: slot.attestation_policy().repository.clone(),
+        workflow_path: slot.attestation_policy().workflow_path().to_owned(),
+        workflow_commit: slot.attestation_policy().workflow_commit.clone(),
         subject_digest: digest.clone(),
-        source_commit: slot.attestation_policy.workflow_commit.clone(),
+        source_commit: slot.attestation_policy().workflow_commit.clone(),
     };
     ArtifactManifestV1::new(
         intent,
@@ -106,8 +106,8 @@ fn intent_with_slot_and_npm_publish(slot: ArtifactSlotId) -> ReleaseIntentV1 {
     let source = callisto_model::CommitSha::parse("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
     let snapshot = ReleaseInputSnapshotV1::new(SourceIdentity::GitCommit { sha: source }, vec![]).unwrap();
     let decision = ReleaseDecisionV1::new(vec![ReleaseDecisionEntry {
-        package: slot.package.clone(),
-        target_version: slot.version.clone(),
+        package: slot.package().clone(),
+        target_version: slot.version().clone(),
         reasons: vec![ReleaseInclusionReason::ExplicitSelection],
     }])
     .unwrap();
@@ -117,7 +117,7 @@ fn intent_with_slot_and_npm_publish(slot: ArtifactSlotId) -> ReleaseIntentV1 {
     )
     .unwrap();
     let publish =
-        ReleaseOperation::registry_publish(slot.package.clone(), slot.version.clone(), registry, vec![]).unwrap();
+        ReleaseOperation::registry_publish(slot.package().clone(), slot.version().clone(), registry, vec![]).unwrap();
     let upload = ReleaseOperation::artifact_upload(slot.clone(), vec![]).unwrap();
     ReleaseIntentV1::new(
         decision,
