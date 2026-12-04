@@ -1,0 +1,189 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M91D9TFKZQXQ05P1BNKHGMJS",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-04T20:53:12.713129Z",
+  "branch": "wp-changeset-wording-0-23",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "4def4f1a4fc7",
+  "checkpoint_transcript_start": 32317,
+  "transcript_lines_at_start": 32317,
+  "compact_transcript_start": 2723,
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 10178,
+    "cache_read_tokens": 2724251,
+    "output_tokens": 3426,
+    "api_call_count": 3,
+    "subagent_tokens": {
+      "input_tokens": 124,
+      "cache_creation_tokens": 289226,
+      "cache_read_tokens": 4203875,
+      "output_tokens": 20097,
+      "api_call_count": 64
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4878,
+    "cache_creation_tokens": 19697605,
+    "cache_read_tokens": 1079145009,
+    "output_tokens": 1357401,
+    "api_call_count": 2171,
+    "subagent_tokens": {
+      "input_tokens": 5515,
+      "cache_creation_tokens": 10072790,
+      "cache_read_tokens": 245374858,
+      "output_tokens": 1532667,
+      "api_call_count": 2812
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 522,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 27,
+      "credentialed_uri": 14,
+      "entropy": 473,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 512
+  },
+  "summary": {
+    "intent": "Verify the unverified Inkling/Codex architecture claims about the callisto codebase against the code, fix only the proven ones minimally, and pre-check the 0.23.0 release notes ahead of shipping the release.",
+    "outcome": "The visible verification results confirmed one low-severity issue (test-only duplicated predicates in walk.rs, cleaned up in #679) and refuted the other claims shown; part of the result was truncated. Two release fixes (release PR body branch name and two changeset rewordings) were still running, and 0.23.0 had not yet shipped.",
+    "learnings": {
+      "repo": [
+        "Decision, intent, snapshot, registry binding and package fingerprint digests are built from CanonicalTranscript (length-prefixed, versioned, domain-separated, fields pushed explicitly), not from serialized structs.",
+        "Two digests do depend on serde field order: ArtifactManifestV1::digest and the ReleaseInclusionReason hashing inside decision_digest. Neither is a practical problem under the pre-1.0 contract that a build reads only file versions it writes.",
+        "The Kahn sort in toposort/tests.rs is a deliberate test-only proptest oracle; production ordering uses michi_graph only.",
+        "Bump arithmetic has a single implementation, groups::versioned_bump, used by both fixed-group and cascade paths.",
+        "VersionGrammar::Maven is intentionally declared but unimplemented and yields typed errors.",
+        "Production duplicate-detection behaviour is covered by Workspace::load tests; it rejects any shared (ecosystem, native name), including non-primary names."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-graph/src/walk.rs",
+          "line": 127,
+          "end_line": 158,
+          "finding": "cfg(test) helpers claiming_sets_disjoint and is_promoted_bare_name copied, and diverged from, production native_owner logic in IdentityAssigner::assign, so their tests could not catch production changes."
+        },
+        {
+          "path": "crates/callisto-graph/src/walk/tests.rs",
+          "line": 487,
+          "end_line": 545,
+          "finding": "Four unit tests exercised only the test-only helpers; deleting them with the helpers (92 lines) passed clippy -D warnings and the 100 walk:: tests."
+        },
+        {
+          "path": "crates/callisto-model/src/release/artifact.rs",
+          "line": 264,
+          "finding": "ArtifactManifestV1::digest hashes serde_json bytes, so it follows field declaration order; it is recorded in the run envelope and only checked for presence."
+        },
+        {
+          "path": "crates/callisto-model/src/release/decision.rs",
+          "line": 244,
+          "finding": "decision_digest hashes serde_json of each ReleaseInclusionReason and is re-verified on read (line 131), so reordering variant fields would break cross-build loading."
+        },
+        {
+          "path": "crates/callisto-graph/src/apply.rs",
+          "line": 97,
+          "end_line": 116,
+          "finding": "classify_manifest_writes excludes resolver-routed paths from both batched sets, preventing the mixed-routing hazard; mutating the exclusion makes three regression tests fail."
+        },
+        {
+          "path": "crates/callisto-graph/src/groups.rs",
+          "line": 81,
+          "finding": "versioned_bump is the single bump-target implementation."
+        },
+        {
+          "path": "crates/callisto-model/src/format/bump.rs",
+          "line": 44,
+          "finding": "versioning_for uses a wildcard arm for Maven where AGENTS.md prefers an exhaustive arm; optional nit."
+        }
+      ],
+      "workflow": null
+    },
+    "friction": [
+      "The workflow result was truncated in the task notification (about 7240 chars), requiring a read of the output file.",
+      "The assistant was blocked from deleting the 16 closed-PR branches on GitHub."
+    ],
+    "open_items": [
+      "Finish and merge the two release fixes (release PR body branch name, two changeset rewordings).",
+      "User to merge #675, #676, #679, and #677 once its re-run is green.",
+      "Re-check the regenerated #628 release PR body, then user merges it to ship 0.23.0.",
+      "User decision on deleting 16 closed-PR branches on GitHub.",
+      "User decision on 3 finished local leftovers (wp-git-boundary-b stays).",
+      "User to run `rm -rf .moon` in the main checkout.",
+      "Optional: replace the wildcard arm in versioning_for with an explicit Maven arm.",
+      "If decisions are ever read across builds, encode ReleaseInclusionReason fields explicitly in the transcript."
+    ]
+  }
+}
