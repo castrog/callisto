@@ -3,13 +3,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # Tests ignore the machine's global, system and command-line git config, so a developer's insteadOf, hooks or signing never reach them.
 isolated_git := "env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"
 
-# Default recipe: fast local CI pipeline (no coverage) via moon & just.
+# Default recipe: fast local CI pipeline (no coverage).
 # Use `just ci` explicitly for full CI parity including coverage.
 default: ci
 
-# Build debug workspace binaries via moon
+# Build debug workspace binaries
 build:
-    moon run :build
+    cargo build --workspace
 
 # Build release CLI binary
 build-release:
@@ -28,12 +28,6 @@ nextest:
     {{isolated_git}} cargo nextest run --workspace
 
 doctest:
-    {{isolated_git}} cargo test --doc --workspace
-
-# Explicit compatibility path for contributors who do not have cargo-nextest
-# installed. It is never used by CI or pre-merge verification.
-test-moon:
-    {{isolated_git}} moon run :test
     {{isolated_git}} cargo test --doc --workspace
 
 # Compiles callisto and runs the Release-PR action's jq extraction against
@@ -61,30 +55,17 @@ provider-contract:
 check-comments:
     bash testing/check-comments.sh
 
-# Clippy as one workspace invocation: moon's per-project runs serialize on cargo's shared target/ lock.
+# Clippy as one workspace invocation.
 lint: check-comments
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Lint only moon-affected projects, in one cargo invocation to avoid the build-lock serialization.
-lint-affected:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    projects=$(moon query projects --affected 2>/dev/null | jq -r '.projects[].id')
-    if [ -z "$projects" ]; then
-        echo "No projects affected — skipping lint."
-        exit 0
-    fi
-    args=()
-    for p in $projects; do args+=(-p "$p"); done
-    cargo clippy "${args[@]}" --all-targets -- -D warnings
-
-# Check code formatting compliance via moon
+# Check code formatting compliance
 fmt-check:
-    moon run :format-check
+    cargo fmt --all -- --check
 
-# Format code automatically via moon
+# Format code automatically
 fmt:
-    moon run :format
+    cargo fmt --all
 
 # Security advisory, ban, license & source check via cargo-deny (workspace root, one pass)
 audit: license-boundary
@@ -212,17 +193,16 @@ coverage-per-crate threshold="90":
     echo "$report" | awk -F'\t' '{printf "%-25s lines=%-6s covered=%-6s cover=%6s%%  %s\n", $1, $2, $3, $4, $5}'
     if grep -q FAIL <<<"$report"; then exit 1; fi
 
-# Clean build targets, Moon task caches, and generated artifacts
+# Clean build targets and generated artifacts
 clean:
-    moon clean 2>/dev/null || true
     cargo clean
     rm -f lcov.info callisto-schema.json
 
 # Fast pre-commit hook validation (<500ms formatting check)
 pre-commit: fmt-check
 
-# Pre-push hook validation: formatting check plus clippy on affected projects only
-pre-push: fmt-check lint-affected
+# Pre-push hook validation: formatting check plus clippy
+pre-push: fmt-check lint
 
 # Install native Git pre-commit and pre-push hooks
 hooks:

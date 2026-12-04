@@ -23,7 +23,6 @@ Rules for AI agents working in this repo.
 - Commits must be signed: the ruleset requires it. Never pass `-c commit.gpgsign=false`. After pushing, `gh api repos/orin-dx/callisto/commits/<sha> --jq .commit.verification.reason` must say `valid`.
 - Performance: `just bench` times `status`, `version --dry-run` and `release --dry-run` over generated workspaces and counts the git processes each starts (`CALLISTO_BENCH_SHAPES=1` lists which). A change that adds a git process per package fails review.
 - Scoped iteration: one `cargo test -p <crate>` or `cargo clippy -p <crate> --all-targets -- -D warnings` at a time.
-  - Not `moon run <project>:test`: its per-project fan-out serializes on `target/`'s build lock.
   - Never run cargo builds in parallel in the same checkout.
 - Never `git checkout -- Cargo.lock` as cleanup. A lockfile diff means investigate, not discard.
 

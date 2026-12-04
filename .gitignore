@@ -3,10 +3,6 @@
 /bin-dist
 .DS_Store
 
-# moon
-.moon/cache
-.moon/docker
-
 # generated artifacts
 callisto-schema.json
 lcov.info
