@@ -1,0 +1,200 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M91XQBC284729YH3RCRE038M",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-05T01:40:33.347546Z",
+  "branch": "wp-init-preview-test-offline",
+  "checkpoints_count": 4,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "4a7679ae1092",
+  "checkpoint_transcript_start": 32713,
+  "transcript_lines_at_start": 32713,
+  "compact_transcript_start": 2743,
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 960848,
+    "cache_read_tokens": 9366454,
+    "output_tokens": 9389,
+    "api_call_count": 11,
+    "subagent_tokens": {
+      "input_tokens": 259,
+      "cache_creation_tokens": 523707,
+      "cache_read_tokens": 8873133,
+      "output_tokens": 59548,
+      "api_call_count": 134
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4928,
+    "cache_creation_tokens": 20671130,
+    "cache_read_tokens": 1099540684,
+    "output_tokens": 1376368,
+    "api_call_count": 2194,
+    "subagent_tokens": {
+      "input_tokens": 5878,
+      "cache_creation_tokens": 10807006,
+      "cache_read_tokens": 257642549,
+      "output_tokens": 1612801,
+      "api_call_count": 3000
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 541,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 29,
+      "credentialed_uri": 14,
+      "entropy": 490,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 520
+  },
+  "summary": {
+    "intent": "Finish the Callisto fixes needed before releasing 0.23.0 (release PR body, changeset wording, setup-rust and exhaustive-match follow-ups), then act on a new post-remediation audit that reported three medium and two low-severity findings.",
+    "outcome": "#680 (changeset wording) was merged, #681 (release PR body) and #682 (exhaustive `versioning_for`) were reported green with zero findings and awaiting approval, and the `orin-dx/actions` setup-rust fix was pushed but its PR could not be opened. A parallel workflow was launched to reproduce and fix audit findings F1–F5, with no results yet in this session.",
+    "learnings": {
+      "repo": [
+        "The release PR body must direct manual edits to the release branch (`callisto/version-packages` or its `--<sha>` fallback, from the decision's `.action.branch`), not the base branch; the body no longer hard-codes `main`.",
+        "Changeset text surfaces in the release PR's 'Read before merging' section, so it should be user-facing and say exactly who must take the action.",
+        "The Entire Gates check shows as failing while only the owner's Approvals gate is unmet; the Checks and Findings gates are reported separately.",
+        "Each audit finding is reproduced on current `origin/main` before any fix; if it cannot be reproduced, the agent stops and reports. The user's local checkout is older than main.",
+        "The audit's recurring failure pattern is domain information lost at handoffs: display identity vs native ownership, optional product config vs required publication effects, and verified metadata vs mutable file bytes. It recommends small shared operations over new frameworks or an async runtime.",
+        "Version and release decision building rejects LF-containing tracked paths with E164, but the audit found `status` instead fails with E301 on such paths after tagging.",
+        "Release decision schemas 1 and 2 are now rejected; unfinished older releases must be completed with the Callisto build that wrote them."
+      ],
+      "code": [
+        {
+          "path": ".github/actions/callisto-action/scripts/create-or-update-release-pr.sh",
+          "finding": "Passed `--branch \"$INPUT_BRANCH\"` (the base branch) to `compose-pr-body`; #681 changes it to `\"$release_branch\"`, with the assertion added in `tests/test_release_pr_contract.sh`."
+        },
+        {
+          "path": "crates/callisto-model/src/format/bump.rs",
+          "finding": "`versioning_for` now names `VersionGrammar::Maven => None` instead of `_ => None`, so a new grammar fails to compile until handled. The other wildcard arm, at line 198 in `pep440_prerelease_letter`, matches a &str and stays."
+        },
+        {
+          "path": "crates/callisto-graph/src/lib.rs",
+          "line": 375,
+          "end_line": 417,
+          "finding": "Audit F1: `assign_promoted_pre_keys` builds candidates from primary display names only (filter at 388-390) and its direct-key branch can drop a baseline and continue, losing secondary native owners; this causes baseline deletion or a false E245. `tags.rs` has a similar filter to inspect."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/pending.rs",
+          "line": 55,
+          "end_line": 66,
+          "finding": "Audit F2 (also lines 136-139): forge discovery happens only when `product_release` exists, and `.ok().flatten()` turns a missing binding into no check, so a tagged package with a missing required GitHub release is not reported pending. `derive.rs:654-695` derives the requirement independently."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/provider/artifact.rs",
+          "line": 61,
+          "end_line": 96,
+          "finding": "Audit F3: the verified artifact manifest keeps mutable paths and does not recheck size or digest before `gh release upload`, so changed bytes can reach a draft asset before post-upload rejection. npm and Python sealed publishing already recheck."
+        },
+        {
+          "path": "crates/callisto-model/src/vcs/access.rs",
+          "line": 764,
+          "end_line": 791,
+          "finding": "Audit F4: `object_ids` uses newline-delimited `cat-file --batch-check` input, which breaks on paths containing a literal newline."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/init/tests.rs",
+          "line": 467,
+          "finding": "Audit F5: full `LocalReleasePlan` equality depends on npm advisory success because init preview disables the taken-name check while loaded release enables it (`names_unchecked` differs)."
+        },
+        {
+          "path": "docs/architecture/wire-compat.md",
+          "line": 32,
+          "finding": "Stale statement that snapshots lack a standalone decode gate; `snapshot.rs:68-80` implements one."
+        },
+        {
+          "path": "setup-rust/action.yml",
+          "finding": "In `orin-dx/actions`: the old rust-cache pin e9d7b9f was a tag object SHA, not a commit. The fix pins commit d1527c8 (v2.9.3), passes inputs via `env:` to remove template injection, and runs a no-argument `rustup toolchain install` when a rust-toolchain file exists and no toolchain input is given."
+        }
+      ],
+      "workflow": null
+    },
+    "friction": [
+      "`orin-dx/actions` PR creation was blocked: the gh guard could not mint an `orin-dx-pr-bot` token because the Secure Enclave age key failed with OSStatus -25308. The guard was not bypassed.",
+      "That repo's CI runs only on pull requests and pushes to main, so the pushed branch has had no CI.",
+      "zsh word-splitting caused four gate commands to record exit 127 and be rerun.",
+      "The unsandboxed `$TMPDIR` differed from the sandboxed one and already held an unrelated `gates.txt`, so the test result went to a separate file.",
+      "The audit run hit a CLI aggregate test timeout, restricted npm/uv caches, a Git-context requirement in one CLI test, and an advisory-dependent graph test failure."
+    ],
+    "open_items": [
+      "Owner to approve and merge #681 and #682 (trail #511), and #677 once green; then #628 regenerates as 0.23.0 and its body needs rechecking before merge.",
+      "Open the `orin-dx/actions` PR from `fix-setup-rust-toolchain` (7c661f8) once token minting works, merge after CI, and tag a new v1.x so Callisto's setup-rust pin can be bumped.",
+      "Confirm the no-argument `rustup toolchain install --profile minimal` behavior on a GitHub runner.",
+      "In-progress fixes awaiting results: F1 (`wp-pre-key-native-owners`, #462), F2 (`wp-pending-checks-forge-release`, #462), F3 (`wp-upload-rechecks-artifact-bytes`, #459), F4 (`wp-status-refuses-lf-paths`, #462), F5 plus wire-compat doc (`wp-init-preview-test-offline`, #490).",
+      "Remove the `wp-exhaustive-versioning-for` worktree and branch after #682 merges.",
+      "Documented model/API limitations remain: receipt parent/nested version tracking, artifact standalone decode gate placement, and same-role proof-token provenance.",
+      "The audit did not run full `just ci`, the coverage gate, a fresh lint/doc-check, Docker workflow lint, the platform matrix, old Git binaries, benchmarks or real-registry scenarios."
+    ]
+  }
+}
