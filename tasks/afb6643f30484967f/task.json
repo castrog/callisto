@@ -1,0 +1,14 @@
+{
+  "tool_use_id": "afb6643f30484967f",
+  "agent_id": "afb6643f30484967f",
+  "subagent_type": "workflow-subagent",
+  "token_usage": {
+    "input_tokens": 65,
+    "cache_creation_tokens": 74498,
+    "cache_read_tokens": 2583298,
+    "output_tokens": 12759,
+    "api_call_count": 34
+  },
+  "started_at": "2026-12-04T18:58:41.128862-07:00",
+  "completed_at": "2026-12-04T19:04:55.184593-07:00"
+}
