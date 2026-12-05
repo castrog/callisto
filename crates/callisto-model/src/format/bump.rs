@@ -41,7 +41,7 @@ pub fn versioning_for(grammar: VersionGrammar) -> Option<&'static dyn Versioning
     match grammar {
         VersionGrammar::SemVer => Some(&SEMVER_VERSIONING),
         VersionGrammar::Pep440 => Some(&PEP440_VERSIONING),
-        _ => None,
+        VersionGrammar::Maven => None,
     }
 }
 
