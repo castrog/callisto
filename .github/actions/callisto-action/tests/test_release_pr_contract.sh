@@ -254,11 +254,11 @@ else
 fi
 assert_verify_flags create "$output" ''
 
-if [[ "$output" != *'--emit-preview '*'callisto compose-pr-body --preview '*' --publish-plan '* ]]; then
-  echo "FAIL: the version command writes the preview before compose-pr-body reads it: $output"
+if [[ "$output" != *'--emit-preview '*'callisto compose-pr-body --preview '*' --publish-plan --branch callisto/version-packages '* ]]; then
+  echo "FAIL: the version command writes the preview before compose-pr-body reads it for the release branch: $output"
   fail=1
 else
-  echo 'PASS: composes the body, with the publish plan, from the preview the version command wrote'
+  echo 'PASS: composes the body, with the publish plan and release branch, from the preview the version command wrote'
 fi
 
 # Callisto's catalog decides the labels; the script creates and adds the applied ones and removes only applied-off ones on the PR.
