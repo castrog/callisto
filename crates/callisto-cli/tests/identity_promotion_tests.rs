@@ -896,4 +896,28 @@ fn a_bare_baseline_follows_its_npm_owner_beside_lookalikes() {
             "{lookalikes} lookalikes"
         );
     }
+
+    // Before `pre.json` is committed, the package whose display id wrote the bare key keeps it.
+    let dir = empty_repo();
+    let root = dir.path();
+    write_manifest(root, "crates/foo/Cargo.toml", cargo_manifest("foo", "1.0.0"));
+    write_manifest(root, "packages/bar/Cargo.toml", cargo_manifest("owner", "1.0.0"));
+    write_manifest(root, "packages/bar/package.json", npm_manifest("foo", "1.0.0"));
+    for dir in ["crates/foo", "packages/bar"] {
+        fs::write(root.join(dir).join("lib.rs"), "\n").unwrap();
+    }
+    fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/foo\", \"packages/bar\"]\nresolver = \"2\"\n",
+    )
+    .unwrap();
+    commit(root, "cargo foo beside owner with an npm foo");
+    run_ok(root, &["pre", "enter", "beta"]);
+    fs::write(
+        root.join(".changeset/first.md"),
+        "---\n\"cargo/foo\": patch\n---\n\nChange.\n",
+    )
+    .unwrap();
+    run_ok(root, &["version", "--no-refresh-lockfiles"]);
+    assert_eq!(cargo_foo_version(root), "1.0.1-beta.0");
 }

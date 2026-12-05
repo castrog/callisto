@@ -373,33 +373,22 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
     let mut added = None;
     for key in &keys {
         let qualified = PackageId::parse(key).is_ok_and(|parsed| parsed.ecosystem().is_some());
-        // A bare key names every package called that natively in any ecosystem, not just by its display id.
-        let candidates: Vec<&callisto_model::Package> = graph
-            .packages()
-            .filter(|p| {
-                pre_json_key(&p.id) == *key
-                    || !qualified
-                        && (p.id.name() == key.as_str() || identity.native_names(&p.id).any(|(_, name)| name == key))
-            })
-            .collect();
+        // A bare key names every package called that natively in any ecosystem; a qualified key names one package.
+        let candidates: Vec<&callisto_model::Package> = if qualified {
+            match graph.packages().find(|p| pre_json_key(&p.id) == *key) {
+                Some(package) => vec![package],
+                None => match identity.resolve(key) {
+                    Ok(id) => graph.packages().filter(|p| p.id == id).collect(),
+                    Err(GraphError::UnknownPackage { .. }) => Vec::new(),
+                    Err(error) => return Err(error),
+                },
+            }
+        } else {
+            let named = identity.named(key);
+            graph.packages().filter(|p| named.contains(&p.id)).collect()
+        };
         let owner = match candidates.as_slice() {
-            [] => match identity.resolve(key) {
-                Ok(id) => {
-                    let package = graph.packages().find(|p| p.id == id);
-                    package.filter(|package| {
-                        qualified
-                            || bare_key_may_belong(git, &mut added, pre_json, key, package, identity, &mut rosters)
-                    })
-                }
-                Err(GraphError::UnknownPackage { .. }) => None,
-                Err(GraphError::AmbiguousName { candidates, .. }) => {
-                    return Err(GraphError::AmbiguousPreJsonKey {
-                        key: key.clone(),
-                        candidates,
-                    });
-                }
-                Err(error) => return Err(error),
-            },
+            [] => None,
             [package] => {
                 if qualified || bare_key_may_belong(git, &mut added, pre_json, key, package, identity, &mut rosters) {
                     Some(*package)
@@ -414,7 +403,8 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
             _ => {
                 let owner = match commit_added(&mut added, git, pre_json)? {
                     Some(rev) => history::sole_owner_at(git, rev, key, &candidates, identity, &mut rosters)?,
-                    None => None,
+                    // Without history the current ids wrote the key, so its display-id match owns it.
+                    None => candidates.iter().copied().find(|p| pre_json_key(&p.id) == *key),
                 };
                 Some(owner.ok_or_else(|| GraphError::AmbiguousPreJsonKey {
                     key: key.clone(),
