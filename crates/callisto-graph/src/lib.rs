@@ -372,29 +372,22 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
     let mut rosters = history::Rosters::new(graph, identity);
     let mut added = None;
     for key in &keys {
-        if let Some(owner) = graph.packages().find(|p| pre_json_key(&p.id) == *key) {
-            if owner.id.ecosystem().is_some()
-                || bare_key_may_belong(git, &mut added, pre_json, key, owner, identity, &mut rosters)
-            {
-                owners.insert(key.clone(), owner);
-            } else {
-                // Another package's baseline: it must not pin this package's version either.
-                if let Some(initial) = state.initial_versions_mut() {
-                    initial.shift_remove(key);
-                }
-            }
-            continue;
-        }
-        let same: Vec<&callisto_model::Package> = graph
+        let qualified = PackageId::parse(key).is_ok_and(|parsed| parsed.ecosystem().is_some());
+        // A bare key names every package called that natively in any ecosystem, not just by its display id.
+        let candidates: Vec<&callisto_model::Package> = graph
             .packages()
-            .filter(|p| p.id.ecosystem().is_some() && p.id.name() == key.as_str())
+            .filter(|p| {
+                pre_json_key(&p.id) == *key
+                    || !qualified
+                        && (p.id.name() == key.as_str() || identity.native_names(&p.id).any(|(_, name)| name == key))
+            })
             .collect();
-        let owner = if same.is_empty() {
-            match identity.resolve(key) {
+        let owner = match candidates.as_slice() {
+            [] => match identity.resolve(key) {
                 Ok(id) => {
                     let package = graph.packages().find(|p| p.id == id);
                     package.filter(|package| {
-                        PackageId::parse(key).is_ok_and(|parsed| parsed.ecosystem().is_some())
+                        qualified
                             || bare_key_may_belong(git, &mut added, pre_json, key, package, identity, &mut rosters)
                     })
                 }
@@ -406,16 +399,28 @@ pub(crate) fn assign_promoted_pre_keys<D: DependencyResolver>(
                     });
                 }
                 Err(error) => return Err(error),
+            },
+            [package] => {
+                if qualified || bare_key_may_belong(git, &mut added, pre_json, key, package, identity, &mut rosters) {
+                    Some(*package)
+                } else {
+                    // Another package's baseline: it must not pin this package's version either.
+                    if let Some(initial) = state.initial_versions_mut() {
+                        initial.shift_remove(key);
+                    }
+                    None
+                }
             }
-        } else {
-            let owner = match commit_added(&mut added, git, pre_json)? {
-                Some(rev) => history::sole_owner_at(git, rev, key, &same, identity, &mut rosters)?,
-                None => None,
-            };
-            Some(owner.ok_or_else(|| GraphError::AmbiguousPreJsonKey {
-                key: key.clone(),
-                candidates: same.iter().map(|p| p.id.clone()).collect(),
-            })?)
+            _ => {
+                let owner = match commit_added(&mut added, git, pre_json)? {
+                    Some(rev) => history::sole_owner_at(git, rev, key, &candidates, identity, &mut rosters)?,
+                    None => None,
+                };
+                Some(owner.ok_or_else(|| GraphError::AmbiguousPreJsonKey {
+                    key: key.clone(),
+                    candidates: candidates.iter().map(|p| p.id.clone()).collect(),
+                })?)
+            }
         };
         if let Some(owner) = owner {
             owners.insert(key.clone(), owner);
