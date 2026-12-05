@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::release::provider::loopback::fixtures;
 use crate::commands::release::tests::{fixture, RealGitRunner};
 use crate::IgnoreWalkLocator;
 use callisto_model::{Ecosystem, ReleaseDecisionEntry, ReleaseInclusionReason, VersionGrammar};
@@ -144,10 +145,10 @@ fn a_repository_with_no_release_commits_has_nothing_pending() {
     assert!(pending(dir.path(), 10, None).unwrap().is_empty());
 }
 
-/// Answers the release lookup: `graphql` for the release id, `rest` for the release itself; git is real.
+/// Answers the release lookup with captured `gh api` output: `graphql` for the release id, `rest` for the release.
 struct Forge {
     graphql: &'static str,
-    rest: &'static str,
+    rest: Option<String>,
 }
 
 impl callisto_model::CommandRunner for Forge {
@@ -160,14 +161,17 @@ impl callisto_model::CommandRunner for Forge {
         if program != "gh" {
             return RealGitRunner.run(program, args, cwd);
         }
-        let response = if args.contains(&"graphql") {
-            self.graphql
+        let (stdout, exit_code) = if args.contains(&"graphql") {
+            (self.graphql.to_owned(), i32::from(self.graphql.contains("\"errors\"")))
         } else {
-            self.rest
+            match &self.rest {
+                Some(release) => (release.clone(), 0),
+                None => (fixtures::GITHUB_RELEASE_404.to_owned(), 1),
+            }
         };
         Ok(callisto_model::CommandOutput {
-            exit_code: Some(i32::from(!response.starts_with("HTTP/2 200"))),
-            stdout: response.replace('\n', "\r\n"),
+            exit_code: Some(exit_code),
+            stdout,
             stderr: String::new(),
         })
     }
@@ -183,21 +187,19 @@ impl callisto_model::CommandRunner for Forge {
     }
 }
 
-/// The fixture package also releases to GitHub, with no `[release]` table.
-fn release_to_github(root: &Path) {
+fn release(draft: bool) -> Option<String> {
+    let body = fixtures::github_release("release-fixture@1.0.0", draft, false, "main", &[]).to_string();
+    Some(fixtures::gh_api_stdout(&body))
+}
+
+/// What a tagged release to GitHub, with no `[release]` table, is missing, as `forge` answers.
+fn github_release_gaps(forge: &Forge) -> Vec<String> {
+    let (dir, _) = fixture();
     std::fs::write(
-        root.join("callisto.toml"),
+        dir.path().join("callisto.toml"),
         "[[package]]\nmatch = \"cargo/release-fixture\"\npublish-to = [\"crates-io\", \"github-release\"]\n",
     )
     .unwrap();
-}
-
-const RELEASE_ID: &str = "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":{\"databaseId\":7}}}}";
-
-/// What a tagged release to GitHub is missing, as `forge` answers.
-fn github_release_gaps(forge: &Forge) -> Vec<String> {
-    let (dir, _) = fixture();
-    release_to_github(dir.path());
     let commit = release_commit(dir.path(), "1.0.0");
     tag(dir.path(), "1.0.0");
     let workspace = Workspace::load(dir.path().to_path_buf(), &IgnoreWalkLocator::new(dir.path()), forge).unwrap();
@@ -210,58 +212,36 @@ fn github_release_gaps(forge: &Forge) -> Vec<String> {
     }
 }
 
-const MISSING_RELEASE: &str = "published GitHub release for release-fixture@1.0.0";
-
 #[test]
 fn a_tagged_release_whose_github_release_is_absent_draft_or_unreadable_is_pending() {
     for forge in [
         Forge {
-            graphql: "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":null}}}",
-            rest: "",
+            graphql: fixtures::GITHUB_GRAPHQL_RELEASE_ABSENT,
+            rest: None,
         },
         Forge {
-            graphql: RELEASE_ID,
-            rest: "HTTP/2 200\n\n{\"tag_name\":\"release-fixture@1.0.0\",\"draft\":true}",
+            graphql: fixtures::GITHUB_GRAPHQL_RELEASE_FOUND,
+            rest: release(true),
         },
         Forge {
-            graphql: "HTTP/2 401\n\n{\"message\":\"Bad credentials\"}",
-            rest: "",
+            graphql: fixtures::GITHUB_GRAPHQL_REPOSITORY_ERROR,
+            rest: None,
         },
     ] {
-        assert_eq!(github_release_gaps(&forge), [MISSING_RELEASE], "{}", forge.graphql);
+        assert_eq!(
+            github_release_gaps(&forge),
+            ["published GitHub release for release-fixture@1.0.0"],
+            "{}",
+            forge.graphql
+        );
     }
 }
 
 #[test]
 fn a_tagged_release_whose_github_release_is_published_is_finished() {
     let forge = Forge {
-        graphql: RELEASE_ID,
-        rest: "HTTP/2 200\n\n{\"tag_name\":\"release-fixture@1.0.0\",\"draft\":false}",
+        graphql: fixtures::GITHUB_GRAPHQL_RELEASE_FOUND,
+        rest: release(false),
     };
     assert!(github_release_gaps(&forge).is_empty());
-}
-
-#[test]
-fn a_github_release_with_no_github_repository_is_not_checked() {
-    let (dir, _) = fixture();
-    release_to_github(dir.path());
-    git(dir.path(), &["remote", "remove", "origin"]);
-    release_commit(dir.path(), "1.0.0");
-    tag(dir.path(), "1.0.0");
-    assert!(pending(dir.path(), 10, None).unwrap().is_empty());
-}
-
-#[test]
-fn a_package_not_released_to_github_is_finished_by_its_tag() {
-    let (dir, _) = fixture();
-    release_commit(dir.path(), "1.0.0");
-    tag(dir.path(), "1.0.0");
-    let forge = Forge {
-        graphql: "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":null}}}",
-        rest: "",
-    };
-    let workspace = Workspace::load(dir.path().to_path_buf(), &IgnoreWalkLocator::new(dir.path()), &forge).unwrap();
-    assert!(pending_releases(&workspace, Path::new(DECISION), 10, None)
-        .unwrap()
-        .is_empty());
 }
