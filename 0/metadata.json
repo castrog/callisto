@@ -1,0 +1,174 @@
+{
+  "cli_version": "0.13.6-nightly.202612020622.87812dcc1",
+  "checkpoint_id": "01M921C9N2ZG6FMH5P9Z9YMHZY",
+  "session_id": "d58474bb-d86a-4bc1-a0f7-dfd7661b6cbe",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-05T02:44:06.852894Z",
+  "branch": "wp-pending-checks-forge-release",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "crates/callisto-graph/src/commands/release/pending/tests.rs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "162620f227c6",
+  "checkpoint_transcript_start": 33485,
+  "transcript_lines_at_start": 33485,
+  "compact_transcript_start": 2771,
+  "token_usage": {
+    "input_tokens": 50,
+    "cache_creation_tokens": 147672,
+    "cache_read_tokens": 3208174,
+    "output_tokens": 8322,
+    "api_call_count": 24,
+    "subagent_tokens": {
+      "input_tokens": 51,
+      "cache_creation_tokens": 381610,
+      "cache_read_tokens": 1975614,
+      "output_tokens": 9692,
+      "api_call_count": 27
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 4998,
+    "cache_creation_tokens": 20828623,
+    "cache_read_tokens": 1112347289,
+    "output_tokens": 1391289,
+    "api_call_count": 2228,
+    "subagent_tokens": {
+      "input_tokens": 6386,
+      "cache_creation_tokens": 12485325,
+      "cache_read_tokens": 277675829,
+      "output_tokens": 1721499,
+      "api_call_count": 3265
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 582,
+    "layers": {
+      "betterleaks": 18,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 29,
+      "credentialed_uri": 14,
+      "entropy": 531,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-send-to-project-2026-12-01T19:10:17.995915Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "send-to-project"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "ef06b2d0e408",
+      "timestamp": "2026-12-01T19:10:17.995915Z",
+      "native": {
+        "command": "/send-to-project"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/send-to-project",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_013RwkJ5d5DCzi9x94XgANdc",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "workflow-authoring"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "27f89c4611ae",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 27709,
+        "end": 27710,
+        "entry_ids": [
+          "b4448200-86cf-4a93-a5ee-22728fd88efd"
+        ],
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013RwkJ5d5DCzi9x94XgANdc"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: workflow-authoring",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 524
+  },
+  "summary": {
+    "intent": "Lead the Callisto coordination session to fix the confirmed findings of the 2026-12-04 audit (three mediums, two lows, one doc fix), each reproduced first, minimal, reviewed, with green CI and zero Entire findings, for the owner to merge ahead of the 0.23.0 release.",
+    "outcome": "Five audit-fix PRs (#682–#687 range: #683, #684, #685, #686, #687) were reported open with green CI and no findings except one low on #687, a ~30s sleeping test. That was fixed (now 0.4s), the local gate's four commands exited 0, and a commit-and-push with signature verification was issued, though its result and #687's CI are not shown.",
+    "learnings": {
+      "repo": [
+        "In pre.json key promotion, a bare key's candidates now come from the shared `IdentityIndex::named(name)` lookup, which `resolve_id` also uses; walk.rs registers every package's primary name in the native index, so separate id/primary-name checks are redundant.",
+        "`pre enter` followed by `version` before pre.json is committed is a normal flow: with no history, a bare key shared by several packages must go to the package whose display id equals it, and E245 applies only when none matches exactly.",
+        "`release pending` now asks the forge binding directly for GitHub releases, without requiring `product_release` and without swallowing errors with `.ok()`.",
+        "Artifact byte verification is consolidated into `check_artifact_bytes`, shared by npm, PyPI, artifact verify and the upload-time recheck.",
+        "In forge-backed tests, some unreadable-release error cases go through a real retry loop that sleeps; a GitHub 404 fixture settles immediately and still exercises the 'stays pending' path.",
+        "Commits must be signed; PRs get one push and are merged only by the owner."
+      ],
+      "code": [
+        {
+          "path": "crates/callisto-graph/src/lib.rs",
+          "finding": "`assign_promoted_pre_keys` previously built two inconsistent candidate lists (display-name match vs primary names only), which silently deleted a baseline with one same-named lookalike and raised a false E245 with two. It now handles zero, one or many candidates from a single lookup."
+        },
+        {
+          "path": "crates/callisto-graph/src/identity.rs",
+          "finding": "`IdentityIndex::named(name)` returns every package with a manifest of that name in any ecosystem and is reused by `resolve_id`."
+        },
+        {
+          "path": "crates/callisto-cli/tests/identity_promotion_tests.rs",
+          "finding": "`a_bare_baseline_follows_its_npm_owner_beside_lookalikes` drives the real binary against a control and was extended to cover the uncommitted-pre.json regression; the original version committed pre.json via add_changeset and so never reached that path."
+        },
+        {
+          "path": "crates/callisto-graph/src/commands/release/pending/tests.rs",
+          "finding": "A test case for an unreadable release slept ~30s in the retry loop; switching to a 404 response cut it to 0.4s while keeping the assertion."
+        }
+      ],
+      "workflow": [
+        "Dynamic workflows with reproduce-first, review and ship stages caught a medium regression in the first pre-key fix before it shipped.",
+        "Reviewer codex exec could not run (sandbox blocked its app-server and network, unsandboxed run denied), so it contributed no findings.",
+        "Gate commands are run with exit codes recorded to a results file and read back before committing and pushing.",
+        "Reading the PR diffs directly before reporting helps judge whether growth in file count is cleanup or new machinery."
+      ]
+    },
+    "friction": [
+      "Codex review was unavailable inside the workflow due to sandbox restrictions.",
+      "A single test sleeping ~30s produced a low Entire finding on #687, and locating a non-retrying fixture took many searches.",
+      "The first cargo fmt check on the pre-key fix failed until cargo fmt was run.",
+      "The first pre-key fix introduced a regression (E245 on uncommitted pre.json) that needed a follow-up fix.",
+      "The session had run out of context and continued from a compaction summary."
+    ],
+    "open_items": [
+      "Confirm the #687 push (signature, CI green, finding resolved).",
+      "Owner to approve and merge #682–#686, then #687 once green.",
+      "Owner to approve the release PR's CI run and merge #628 to ship 0.23.0, re-checking its body after release fixes merge.",
+      "Remove finished worktrees after their PRs merge; wp-git-boundary-b (Rev/GitPath refactor) is kept unshipped.",
+      "Deferred lows from earlier work: bare pre.json keys without an owner remain a provisional guess, non-UTF-8 batch fallback, generic E238 help, receivepack, setup-rust downloading stable before the pinned toolchain, and the `versioning_for` `_ => None` nit."
+    ]
+  }
+}
