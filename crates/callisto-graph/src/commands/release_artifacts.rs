@@ -116,6 +116,22 @@ pub(crate) struct SealedFile {
     pub(crate) sha256: String,
 }
 
+/// Re-hashes a verified file just before it is uploaded: bytes changed after verification must not leave the machine.
+pub(crate) fn recheck_verified_bytes(path: &Path, sha256: &str) -> Result<(), GraphError> {
+    // Not atomic: the uploader opens the file again after this rehash.
+    let unchanged = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+        && File::open(path)
+            .and_then(callisto_model::ArtifactDigest::from_reader)
+            .is_ok_and(|(digest, _)| digest.as_str() == sha256);
+    if unchanged {
+        Ok(())
+    } else {
+        Err(GraphError::ArtifactBytesMismatch {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
 /// A manifest whose exact local bytes and GitHub provenance have been checked.
 ///
 /// The constructor is private: callers can obtain this capability only with

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use callisto_model::{is_pypi_sdist, is_pypi_wheel, pypi_dist_belongs_to, CommandError, Version};
 
+use crate::commands::release_artifacts::recheck_verified_bytes;
 use crate::error::GraphError;
 
 /// One file entry of a PEP 691 JSON simple-index response: only the fields the release path reads.
@@ -138,15 +139,9 @@ impl BuiltSet {
         if !self.sealed {
             return Ok(());
         }
-        for file in files {
-            let metadata = std::fs::symlink_metadata(&file.path).map_err(io_error)?;
-            if !metadata.is_file() || file_sha256(&file.path)? != file.sha256 {
-                return Err(GraphError::ArtifactBytesMismatch {
-                    path: file.path.clone(),
-                });
-            }
-        }
-        Ok(())
+        files
+            .iter()
+            .try_for_each(|file| recheck_verified_bytes(&file.path, &file.sha256))
     }
 
     pub(super) fn mark_uploaded(&self, files: &[&BuiltFile]) {

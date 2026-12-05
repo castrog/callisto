@@ -4,6 +4,7 @@ use callisto_model::{
     ExactEvidence, ProviderConflictReason, ProviderEvidenceV1, ProviderIndeterminateCause, ProviderObservationV1,
 };
 
+use crate::commands::release_artifacts::recheck_verified_bytes;
 use crate::error::{CommandFailure, ReleasePreconditionRequirement, RemoteConflict};
 use crate::GraphError;
 
@@ -64,6 +65,7 @@ impl ReleaseProvider for ArtifactUploadProvider {
             request.id,
             RemoteConflict::ForgeReleaseNotObservedAfterCreate,
         )?;
+        recheck_verified_bytes(&path, artifacts.entry_for(&operation.slot)?.digest.as_str())?;
         let path_argument = path.to_string_lossy();
         let args = [
             "release",
