@@ -143,3 +143,125 @@ fn a_repository_with_no_release_commits_has_nothing_pending() {
     let (dir, _) = fixture();
     assert!(pending(dir.path(), 10, None).unwrap().is_empty());
 }
+
+/// Answers the release lookup: `graphql` for the release id, `rest` for the release itself; git is real.
+struct Forge {
+    graphql: &'static str,
+    rest: &'static str,
+}
+
+impl callisto_model::CommandRunner for Forge {
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        if program != "gh" {
+            return RealGitRunner.run(program, args, cwd);
+        }
+        let response = if args.contains(&"graphql") {
+            self.graphql
+        } else {
+            self.rest
+        };
+        Ok(callisto_model::CommandOutput {
+            exit_code: Some(i32::from(!response.starts_with("HTTP/2 200"))),
+            stdout: response.replace('\n', "\r\n"),
+            stderr: String::new(),
+        })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        stdin: &[u8],
+    ) -> Result<callisto_model::CommandOutput, callisto_model::CommandError> {
+        RealGitRunner.run_with_stdin(program, args, cwd, stdin)
+    }
+}
+
+/// The fixture package also releases to GitHub, with no `[release]` table.
+fn release_to_github(root: &Path) {
+    std::fs::write(
+        root.join("callisto.toml"),
+        "[[package]]\nmatch = \"cargo/release-fixture\"\npublish-to = [\"crates-io\", \"github-release\"]\n",
+    )
+    .unwrap();
+}
+
+const RELEASE_ID: &str = "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":{\"databaseId\":7}}}}";
+
+/// What a tagged release to GitHub is missing, as `forge` answers.
+fn github_release_gaps(forge: &Forge) -> Vec<String> {
+    let (dir, _) = fixture();
+    release_to_github(dir.path());
+    let commit = release_commit(dir.path(), "1.0.0");
+    tag(dir.path(), "1.0.0");
+    let workspace = Workspace::load(dir.path().to_path_buf(), &IgnoreWalkLocator::new(dir.path()), forge).unwrap();
+    assert!(workspace.config.product_release.is_none());
+    let found = pending_releases(&workspace, Path::new(DECISION), 10, None).unwrap();
+    match found.as_slice() {
+        [] => Vec::new(),
+        [release] if release.source == commit => release.missing.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+const MISSING_RELEASE: &str = "published GitHub release for release-fixture@1.0.0";
+
+#[test]
+fn a_tagged_release_whose_github_release_is_absent_draft_or_unreadable_is_pending() {
+    for forge in [
+        Forge {
+            graphql: "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":null}}}",
+            rest: "",
+        },
+        Forge {
+            graphql: RELEASE_ID,
+            rest: "HTTP/2 200\n\n{\"tag_name\":\"release-fixture@1.0.0\",\"draft\":true}",
+        },
+        Forge {
+            graphql: "HTTP/2 401\n\n{\"message\":\"Bad credentials\"}",
+            rest: "",
+        },
+    ] {
+        assert_eq!(github_release_gaps(&forge), [MISSING_RELEASE], "{}", forge.graphql);
+    }
+}
+
+#[test]
+fn a_tagged_release_whose_github_release_is_published_is_finished() {
+    let forge = Forge {
+        graphql: RELEASE_ID,
+        rest: "HTTP/2 200\n\n{\"tag_name\":\"release-fixture@1.0.0\",\"draft\":false}",
+    };
+    assert!(github_release_gaps(&forge).is_empty());
+}
+
+#[test]
+fn a_github_release_with_no_github_repository_is_not_checked() {
+    let (dir, _) = fixture();
+    release_to_github(dir.path());
+    git(dir.path(), &["remote", "remove", "origin"]);
+    release_commit(dir.path(), "1.0.0");
+    tag(dir.path(), "1.0.0");
+    assert!(pending(dir.path(), 10, None).unwrap().is_empty());
+}
+
+#[test]
+fn a_package_not_released_to_github_is_finished_by_its_tag() {
+    let (dir, _) = fixture();
+    release_commit(dir.path(), "1.0.0");
+    tag(dir.path(), "1.0.0");
+    let forge = Forge {
+        graphql: "HTTP/2 200\n\n{\"data\":{\"repository\":{\"release\":null}}}",
+        rest: "",
+    };
+    let workspace = Workspace::load(dir.path().to_path_buf(), &IgnoreWalkLocator::new(dir.path()), &forge).unwrap();
+    assert!(pending_releases(&workspace, Path::new(DECISION), 10, None)
+        .unwrap()
+        .is_empty());
+}
