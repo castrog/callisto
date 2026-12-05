@@ -206,7 +206,7 @@ impl RegistryEcosystem for NpmRegistry {
                         missing: "sealed npm tarball",
                     });
                 };
-                recheck_verified_bytes(&sealed.path, &sealed.sha256)?;
+                check_artifact_bytes(&sealed.path, &sealed.sha256, sealed.byte_length)?;
                 sealed.path
             }
             None if context.route() == PublishRoute::Ci => {

@@ -114,16 +114,18 @@ pub(crate) struct SealedFile {
     pub(crate) filename: String,
     pub(crate) path: PathBuf,
     pub(crate) sha256: String,
+    pub(crate) byte_length: u64,
 }
 
-/// Re-hashes a verified file just before it is uploaded: bytes changed after verification must not leave the machine.
-pub(crate) fn recheck_verified_bytes(path: &Path, sha256: &str) -> Result<(), GraphError> {
-    // Not atomic: the uploader opens the file again after this rehash.
-    let unchanged = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
-        && File::open(path)
-            .and_then(callisto_model::ArtifactDigest::from_reader)
-            .is_ok_and(|(digest, _)| digest.as_str() == sha256);
-    if unchanged {
+/// Streams `path` and checks it holds exactly the expected bytes; run at verification and again just before upload.
+pub(crate) fn check_artifact_bytes(path: &Path, sha256: &str, byte_length: u64) -> Result<(), GraphError> {
+    let (digest, length) = File::open(path)
+        .and_then(callisto_model::ArtifactDigest::from_reader)
+        .map_err(|error| GraphError::ArtifactRead {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        })?;
+    if digest.as_str() == sha256 && length == byte_length {
         Ok(())
     } else {
         Err(GraphError::ArtifactBytesMismatch {
@@ -178,6 +180,7 @@ impl<'a> VerifiedArtifactManifest<'a> {
                     filename: file.filename.clone(),
                     path: self.root.join(&file.filename),
                     sha256: file.digest.as_str().to_owned(),
+                    byte_length: file.byte_length,
                 })
                 .collect(),
         )
@@ -220,35 +223,12 @@ pub fn verify_artifact_manifest<'a, R: CommandRunner>(
     let root = canonical_artifact_root(artifact_root)?;
     for entry in &manifest.entries {
         let path = resolve_asset_path(&root, entry.slot.asset_name())?;
-        let file = File::open(&path).map_err(|error| GraphError::ArtifactRead {
-            path: path.clone(),
-            message: error.to_string(),
-        })?;
-        let (digest, length) =
-            callisto_model::ArtifactDigest::from_reader(file).map_err(|error| GraphError::ArtifactRead {
-                path: path.clone(),
-                message: error.to_string(),
-            })?;
-        if digest != entry.digest || length != entry.byte_length {
-            return Err(GraphError::ArtifactBytesMismatch { path });
-        }
-
+        check_artifact_bytes(&path, entry.digest.as_str(), entry.byte_length)?;
         verify_github_attestation(&path, entry, runner)?;
     }
     for file in manifest.distributions.iter().flat_map(|set| &set.files) {
         let path = resolve_asset_path(&root, &file.filename)?;
-        let opened = File::open(&path).map_err(|error| GraphError::ArtifactRead {
-            path: path.clone(),
-            message: error.to_string(),
-        })?;
-        let (digest, length) =
-            callisto_model::ArtifactDigest::from_reader(opened).map_err(|error| GraphError::ArtifactRead {
-                path: path.clone(),
-                message: error.to_string(),
-            })?;
-        if digest != file.digest || length != file.byte_length {
-            return Err(GraphError::ArtifactBytesMismatch { path });
-        }
+        check_artifact_bytes(&path, file.digest.as_str(), file.byte_length)?;
     }
     Ok(VerifiedArtifactManifest { manifest, root })
 }

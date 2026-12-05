@@ -354,10 +354,10 @@ fn rejects_symlink_artifacts_without_attestation_lookup() {
     assert!(runner.calls.lock().unwrap().is_empty());
 }
 
-/// A fake `gh` whose release holds whatever was uploaded through it.
+/// A fake `gh` whose draft release holds no asset and that records every upload.
 #[derive(Default)]
 struct UploadRecordingGh {
-    uploaded: std::sync::Mutex<Vec<Vec<u8>>>,
+    uploads: std::sync::Mutex<usize>,
 }
 
 impl CommandRunner for UploadRecordingGh {
@@ -365,26 +365,13 @@ impl CommandRunner for UploadRecordingGh {
         let stdout = if args.first() == Some(&"attestation") {
             String::new()
         } else if args.starts_with(&["release", "upload"]) {
-            self.uploaded.lock().unwrap().push(fs::read(args[3]).unwrap());
+            *self.uploads.lock().unwrap() += 1;
             String::new()
         } else if args.contains(&"graphql") {
             "HTTP/2 200 OK\n\n{\"data\":{\"repository\":{\"release\":{\"databaseId\":1}}}}".to_owned()
         } else {
-            let assets: Vec<serde_json::Value> = self
-                .uploaded
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|bytes| {
-                    serde_json::json!({
-                        "name": "app.tar.gz",
-                        "size": bytes.len(),
-                        "digest": format!("sha256:{}", ArtifactDigest::from_bytes(bytes).as_str()),
-                    })
-                })
-                .collect();
             let release = serde_json::json!({
-                "id": 1, "tag_name": "package@1.0.0", "prerelease": false, "draft": true, "assets": assets,
+                "id": 1, "tag_name": "package@1.0.0", "prerelease": false, "draft": true, "assets": [],
             });
             format!("HTTP/2 200 OK\n\n{release}")
         };
@@ -451,5 +438,15 @@ fn an_artifact_changed_after_verification_never_reaches_upload() {
         matches!(result, Err(GraphError::ArtifactBytesMismatch { .. })),
         "{result:?}"
     );
-    assert!(runner.uploaded.lock().unwrap().is_empty());
+    assert_eq!(*runner.uploads.lock().unwrap(), 0);
+}
+
+#[test]
+fn an_unreadable_artifact_is_reported_as_a_read_failure_not_changed_bytes() {
+    let dir = tempdir().unwrap();
+    let missing = dir.path().join("gone.tar.gz");
+
+    let result = check_artifact_bytes(&missing, ArtifactDigest::from_bytes(b"x").as_str(), 1);
+
+    assert!(matches!(result, Err(GraphError::ArtifactRead { .. })), "{result:?}");
 }
