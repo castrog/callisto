@@ -224,7 +224,7 @@ fn a_tagged_release_whose_github_release_is_absent_draft_or_unreadable_is_pendin
             rest: release(true),
         },
         Forge {
-            graphql: fixtures::GITHUB_GRAPHQL_REPOSITORY_ERROR,
+            graphql: fixtures::GITHUB_RELEASE_404,
             rest: None,
         },
     ] {
