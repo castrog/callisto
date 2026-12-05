@@ -297,7 +297,7 @@ pub struct ComposePrBodyArgs {
     /// Existing PR body text to merge with, or `-` to read it from stdin.
     #[arg(long, value_name = "TEXT|-")]
     pub existing_body: Option<String>,
-    /// Branch name to reference in the generated PR body.
+    /// The release branch the body tells readers to make manual edits on.
     #[arg(long)]
     pub branch: Option<String>,
     /// Render from the preview `version --emit-preview` wrote, instead of
